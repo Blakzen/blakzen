@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Genera los CSS de GTK de Orbe (modo oscuro y claro) para el perfil del usuario y skel.
+
+GTK 4 lleva las dos paletas en un mismo archivo con @media (prefers-color-scheme), así las apps
+cambian de modo en vivo. El acento va aparte (orbe-accent.css), lo reescribe orbe-style.
+GTK 3 no entiende @media: orbe-style copia la paleta del modo activo a gtk-3.0/orbe-colors.css.
+"""
+import os
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+HOMES = ["iso/airootfs/home/orbe/.config", "iso/airootfs/etc/skel/.config"]
+SHARE = "iso/airootfs/usr/share/orbe/gtk"
+
+DARK = {
+    "window-bg": "#0b0c11", "window-fg": "#e9ebf1",
+    "view-bg": "#0e1016", "view-fg": "#e9ebf1",
+    "headerbar-bg": "#0b0c11", "headerbar-fg": "#e9ebf1", "headerbar-backdrop": "#0b0c11",
+    "headerbar-border": "rgba(255, 255, 255, 0.12)", "headerbar-shade": "rgba(0, 0, 0, 0.36)",
+    "sidebar-bg": "#090a0e", "sidebar-fg": "#e9ebf1", "sidebar-backdrop": "#090a0e",
+    "sidebar-shade": "rgba(0, 0, 0, 0.36)",
+    "secondary-sidebar-bg": "#0b0c11", "secondary-sidebar-fg": "#e9ebf1",
+    "card-bg": "rgba(255, 255, 255, 0.05)", "card-fg": "#e9ebf1", "card-shade": "rgba(0, 0, 0, 0.36)",
+    "dialog-bg": "#111319", "dialog-fg": "#e9ebf1",
+    "popover-bg": "#14161d", "popover-fg": "#e9ebf1",
+    "shade": "rgba(0, 0, 0, 0.36)", "scrollbar-outline": "rgba(0, 0, 0, 0.5)",
+}
+LIGHT = {
+    "window-bg": "#f7f8fa", "window-fg": "#14161d",
+    "view-bg": "#ffffff", "view-fg": "#14161d",
+    "headerbar-bg": "#f7f8fa", "headerbar-fg": "#14161d", "headerbar-backdrop": "#f7f8fa",
+    "headerbar-border": "rgba(0, 0, 0, 0.10)", "headerbar-shade": "rgba(0, 0, 0, 0.07)",
+    "sidebar-bg": "#eef0f4", "sidebar-fg": "#14161d", "sidebar-backdrop": "#f2f3f6",
+    "sidebar-shade": "rgba(0, 0, 0, 0.07)",
+    "secondary-sidebar-bg": "#f3f4f7", "secondary-sidebar-fg": "#14161d",
+    "card-bg": "#ffffff", "card-fg": "#14161d", "card-shade": "rgba(0, 0, 0, 0.07)",
+    "dialog-bg": "#fbfbfc", "dialog-fg": "#14161d",
+    "popover-bg": "#ffffff", "popover-fg": "#14161d",
+    "shade": "rgba(0, 0, 0, 0.07)", "scrollbar-outline": "rgba(255, 255, 255, 0.5)",
+}
+ACCENT_DEFAULT = ("#7cf5c8", "#0b9a72")
+
+def variables(p, indent="    "):
+    return "\n".join(f"{indent}--{k}-color: {v};" for k, v in p.items())
+
+def defines(p):
+    return "\n".join(f"@define-color {k.replace('-', '_')}_color {v};" for k, v in p.items())
+
+GTK4 = f"""/* Orbe · paleta para GTK 4. Generado por tools/gen_gtk.py: no editar a mano. */
+@import url("orbe-accent.css");
+
+@media (prefers-color-scheme: dark) {{
+  :root {{
+{variables(DARK)}
+  }}
+}}
+
+@media (prefers-color-scheme: light) {{
+  :root {{
+{variables(LIGHT)}
+  }}
+}}
+"""
+
+def accent4(dark, light):
+    return f"""/* Generado por orbe-style: no editar a mano. */
+@media (prefers-color-scheme: dark) {{ :root {{ --accent-color: {dark}; --accent-bg-color: {dark}; --accent-fg-color: #06120d; }} }}
+@media (prefers-color-scheme: light) {{ :root {{ --accent-color: {light}; --accent-bg-color: {light}; --accent-fg-color: #ffffff; }} }}
+"""
+
+def gtk3(p, acc, fg):
+    return f"""/* Orbe · paleta para GTK 3. Generado por orbe-style: no editar a mano. */
+@define-color accent_color {acc};
+@define-color accent_bg_color {acc};
+@define-color accent_fg_color {fg};
+{defines(p)}
+"""
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        f.write(text)
+
+def main():
+    for h in HOMES:
+        base = os.path.join(ROOT, h)
+        write(f"{base}/gtk-4.0/gtk.css", GTK4)
+        write(f"{base}/gtk-4.0/orbe-accent.css", accent4(*ACCENT_DEFAULT))
+        write(f"{base}/gtk-3.0/gtk.css", '/* Orbe: la paleta la escribe orbe-style según el modo. */\n@import url("orbe-colors.css");\n')
+        write(f"{base}/gtk-3.0/orbe-colors.css", gtk3(DARK, ACCENT_DEFAULT[0], "#06120d"))
+    # Plantillas de GTK 3 para orbe-style (sin acento: lo añade el script).
+    share = os.path.join(ROOT, SHARE)
+    write(f"{share}/gtk3-dark.css", defines(DARK) + "\n")
+    write(f"{share}/gtk3-light.css", defines(LIGHT) + "\n")
+    print("ok")
+
+if __name__ == "__main__":
+    main()

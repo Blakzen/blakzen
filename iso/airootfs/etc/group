@@ -1,0 +1,4 @@
+root:x:0:root
+adm:x:4:orbe
+wheel:x:10:orbe
+orbe:x:1000:

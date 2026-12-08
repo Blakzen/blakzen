@@ -1,0 +1,114 @@
+# Orbe OS — planteamiento
+
+> El proyecto empezó llamándose Atlas; se renombró a Orbe el 8 dic 2026 porque ya existe una distro "Atlas Linux".
+
+## La idea en una frase
+
+Un Linux con base mínima y siempre actualizada, y un escritorio propio donde **todo** (arranque, login, shell, apps, ajustes) habla el mismo lenguaje visual.
+
+## Por qué Linux se ve feo (y qué atacamos)
+
+El problema no es que falten escritorios, es la **inconsistencia**: dos toolkits (GTK y Qt) que no se parecen, iconos de tres familias distintas, tipografías mal configuradas, un arranque con texto parpadeando, un login que no pega con el escritorio y diálogos de cada padre y madre. El proyecto gana o pierde en esa coherencia, no en escribir un gestor de ventanas.
+
+## Decisiones clave
+
+| Capa | Elección | Por qué | Alternativa |
+|---|---|---|---|
+| Base | **Arch Linux** (perfil `archiso` propio) | Rolling: kernel, Mesa y Wayland siempre al día. Base en modo texto ~120–150 MB de RAM. `archiso` genera una ISO propia desde un directorio versionable. glibc = compatibilidad total (Steam, Nvidia, Electron). | Void Linux (runit, aún más ligera, menos paquetes). Alpine queda descartada para escritorio: musl rompe software propietario. |
+| Sesión gráfica | **Wayland** únicamente | X11 está en mantenimiento; todo lo nuevo (HDR, escalado fraccional, VRR) va por Wayland. | — |
+| Compositor (fase 1) | **Hyprland** | Ya trae blur, esquinas redondeadas, animaciones y tiling. Permite centrarse en el diseño. | niri, labwc |
+| Shell del escritorio | **Quickshell** (QML) | Barra, dock, lanzador, notificaciones y panel rápido se escriben como componentes declarativos, con animaciones en GPU. Es donde vive el 90 % de la identidad visual. | Astal/AGS (GTK + TypeScript) |
+| Login | **greetd** + greeter propio en Quickshell | El login usa los mismos componentes que el escritorio. | — |
+| Arranque | **Plymouth** con tema propio + arranque silencioso | Del firmware al login sin una sola línea de texto. | — |
+| Compositor (fase futura) | Propio, sobre **Smithay** (Rust) | Solo si Hyprland limita el diseño. Es el camino que siguió COSMIC. | wlroots (C) |
+
+**Lo que NO hacemos:** Linux From Scratch (meses de trabajo sin nada visible y un sistema imposible de mantener solo), ni un compositor propio antes de tener el diseño validado.
+
+## Arquitectura
+
+```
+┌────────────────────────────────────────────────┐
+│ Apps (GTK4/libadwaita y Qt6, tematizadas)      │
+├────────────────────────────────────────────────┤
+│ Shell Orbe: barra · dock · lanzador ·         │
+│ notificaciones · panel rápido · login          │  ← Quickshell (QML)
+├────────────────────────────────────────────────┤
+│ Compositor Wayland (Hyprland → propio)         │
+├────────────────────────────────────────────────┤
+│ PipeWire · NetworkManager · greetd · Plymouth  │
+├────────────────────────────────────────────────┤
+│ Arch base: kernel · systemd · pacman           │
+└────────────────────────────────────────────────┘
+```
+
+## Principios de diseño
+
+1. **Una sola voz.** Una tipografía de interfaz, una monoespaciada, una familia de iconos de trazo fino, un color de acento.
+2. **El contenido manda.** Ventanas sin barras de título pesadas; el cromo es una línea de 1 px.
+3. **Teclado primero.** Todo se alcanza desde el lanzador. El ratón es opcional.
+4. **Calma.** Fondo casi negro, mucho aire, animaciones de 150–200 ms. Nada de neón ni de efectos porque sí.
+5. **Sin configuración obligatoria.** Sale bonito de fábrica; los ajustes son pocos y están en un solo sitio.
+
+## Objetivos medibles
+
+- Modo texto tras el arranque: **< 150 MB** de RAM.
+- Escritorio completo en reposo: **< 500 MB** de RAM.
+- Del gestor de arranque al login: **< 5 s** en SSD.
+- ISO instalable: **< 1,5 GB**.
+
+## Fases
+
+**Fase 0 — Base reproducible.** Perfil `archiso` en este repositorio, script que construye la ISO y la arranca en QEMU hasta una TTY. Medir RAM y tiempo de arranque.
+*Hecho cuando:* un comando genera la ISO y arranca en la máquina virtual.
+
+**Fase 1 — Escritorio mínimo.** greetd → Hyprland → shell en Quickshell con barra, lanzador y dock, siguiendo el mock.
+*Hecho cuando:* se puede iniciar sesión, abrir un terminal y un navegador sin tocar una TTY.
+
+**Fase 2 — Identidad.** Tema GTK y Qt, iconos, cursor, tipografías, fondo, Plymouth, login, notificaciones y panel rápido.
+*Hecho cuando:* no queda ninguna pantalla, del arranque al apagado, con el aspecto por defecto de otro proyecto.
+
+**Fase 3 — Sistema completo.** Instalador gráfico (Calamares con tema propio), aplicación de ajustes, selección de apps por defecto.
+*Hecho cuando:* alguien que no eres tú lo instala en un portátil real sin ayuda.
+
+**Fase 4 — Distribución.** Repositorio de paquetes propio, ISOs publicadas, web. Valorar actualizaciones atómicas con vuelta atrás (instantáneas Btrfs).
+
+## Riesgos
+
+- **Alcance.** Un escritorio es un proyecto de años. El mock y las fases existen para tener algo usable pronto y no perderse.
+- **Apps de terceros.** Electron, Flatpak y apps antiguas nunca encajarán del todo. Se mitiga con temas y eligiendo bien las apps por defecto.
+- **Rolling release.** Arch puede romper cosas; hará falta un repositorio propio con un pequeño retraso y pruebas antes de publicar.
+- **Nvidia y hardware raro.** Probar pronto en hardware real, no solo en QEMU.
+- **Dependencia de Hyprland.** Mantener el shell independiente del compositor para poder cambiarlo.
+
+## Pendiente para más adelante
+
+- **Bajar el consumo de memoria en modo texto.** Medido en la Fase 0 (8 dic 2026): ~260 MiB según `free` en la ISO live, frente al objetivo de < 150 MiB. Los procesos solo ocupan ~35 MiB; falta averiguar cuánto es kernel y cuánto sobrecarga del sistema live, y medirlo en un sistema instalado en disco. Aplazado por decisión propia hasta después de la Fase 1.
+- **Identidad del sistema.** `/etc/os-release` sigue diciendo "Arch Linux"; requiere un paquete propio (Fase 2).
+- **Firmware de hardware.** La ISO no incluye `linux-firmware`; hará falta para probar en un equipo real.
+
+## Siguiente paso
+
+Fase 0: crear el perfil `archiso` y el script de construcción y arranque en QEMU.
+
+### Pendiente del tema de apps (fase 2)
+
+- Iconos: las carpetas ya son propias (tema Orbe, `tools/gen_icons.py`), pero con el menta fijo. Las apps propias del sistema también (Archivos, Foot, Ajustes de Qt6); Firefox conserva su logo. Cada app nueva que se instale traerá su icono original.
+- Modo claro/oscuro y acento: `orbe-style` (lo llama el shell) los lleva a GTK 4 (en vivo, vía `@media (prefers-color-scheme)`), GTK 3, iconos, Firefox (tema claro/oscuro y acento en vivo, vía `orbe.cfg`), foot (en vivo con SIGUSR1/2) y Hyprland, y los guarda en `~/.config/orbe/`. Las apps que ya están abiertas no actualizan sus iconos hasta reiniciarse (Archivos sigue vivo en segundo plano aunque se cierre su ventana, y el lanzador guarda en caché los iconos de apps hasta reiniciar el shell).
+- Monitor del sistema (Ctrl+Mayús+Esc, lanzador o panel rápido): datos de `orbe-stats` (gawk sobre /proc). Falta GPU y temperatura en hardware real sin probar; «Finalizar» solo puede con procesos del propio usuario.
+- Sistema en vivo: espacio de escritura subido a `cow_spacesize=50%` (256 MB se llenaban con la caché de Firefox) y caché de disco de Firefox desactivada. **Al instalar, volver a activar `browser.cache.disk.enable`.**
+- Manejo de ventanas (`/usr/share/orbe/hypr/windows.lua`, capa `SnapOverlay.qml`):
+  - Por defecto, mosaico.
+  - Al arrastrar una ventana (Super + arrastrar, o la barra de título si la app la dibuja) aparecen zonas sugeridas: los bordes de la pantalla (mitades, esquinas en cuartos, arriba maximiza) y una barra de distribuciones arriba (½·½, ⅔·⅓, ⅓·⅔, cuartos, maximizar y «volver al mosaico»).
+  - Una ventana del mosaico arrastrada fuera de las zonas propone su hueco en el mosaico (la mitad de la ventana bajo el cursor, partida como lo hace dwindle) y se queda ahí al soltarla. Una libre se queda libre donde cae. Con Alt no se sugiere nada y cualquiera queda libre, con su último tamaño libre.
+  - En modo mosaico, las zonas también colocan las ventanas del mosaico sin sacarlas de él:
+    - mitades y tercios: un corte en la raíz de dwindle (`movetoroot`, `swapsplit`, `splitratio … exact`);
+    - cuartos: su columna de media pantalla más una compañera de la otra columna (con una sola ventana más, se queda en media pantalla);
+    - maximizar: pantalla completa «maximizada», que respeta la barra; Super + ↓ la devuelve.
+    Las ventanas libres siguen encajando libres.
+  - Como el clic llega cuando Hyprland ya ha levantado la ventana, el módulo apunta en cada evento (foco, abrir, cerrar, cambiar de espacio) qué ventanas están en el mosaico.
+  - Super + ↑/↓ maximiza o la devuelve al mosaico. Super + ←/→ la mueve por el mosaico, o la encaja en una mitad si es libre. El foco pasa a Super + Alt + flechas.
+  - El borde de cualquier ventana sirve para redimensionarla, y las libres se imantan entre sí.
+  - «Ordenar ventanas» en el panel rápido apaga el mosaico: todas pasan a libres, sin moverse; al reactivarlo, vuelven las que soltó el sistema. Se guarda en `~/.config/orbe/tiling`.
+  - Limitaciones: Lua de Hyprland no tiene eventos de ratón, así que el arrastre se sigue con un temporizador de 16 ms activo solo mientras el botón está pulsado; las zonas no consideran varios monitores a la vez (sí el monitor bajo el cursor).
+- Paleta Qt (qt6ct) sin probar: no hay ninguna app Qt instalada.
+- Diálogos GTK3 y selector de archivos del portal sin revisar.

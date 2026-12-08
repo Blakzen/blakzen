@@ -1,0 +1,28 @@
+/* Orbe · paleta para GTK 3. Generado por orbe-style: no editar a mano. */
+@define-color accent_color #7cf5c8;
+@define-color accent_bg_color #7cf5c8;
+@define-color accent_fg_color #06120d;
+@define-color window_bg_color #0b0c11;
+@define-color window_fg_color #e9ebf1;
+@define-color view_bg_color #0e1016;
+@define-color view_fg_color #e9ebf1;
+@define-color headerbar_bg_color #0b0c11;
+@define-color headerbar_fg_color #e9ebf1;
+@define-color headerbar_backdrop_color #0b0c11;
+@define-color headerbar_border_color rgba(255, 255, 255, 0.12);
+@define-color headerbar_shade_color rgba(0, 0, 0, 0.36);
+@define-color sidebar_bg_color #090a0e;
+@define-color sidebar_fg_color #e9ebf1;
+@define-color sidebar_backdrop_color #090a0e;
+@define-color sidebar_shade_color rgba(0, 0, 0, 0.36);
+@define-color secondary_sidebar_bg_color #0b0c11;
+@define-color secondary_sidebar_fg_color #e9ebf1;
+@define-color card_bg_color rgba(255, 255, 255, 0.05);
+@define-color card_fg_color #e9ebf1;
+@define-color card_shade_color rgba(0, 0, 0, 0.36);
+@define-color dialog_bg_color #111319;
+@define-color dialog_fg_color #e9ebf1;
+@define-color popover_bg_color #14161d;
+@define-color popover_fg_color #e9ebf1;
+@define-color shade_color rgba(0, 0, 0, 0.36);
+@define-color scrollbar_outline_color rgba(0, 0, 0, 0.5);

@@ -1,0 +1,181 @@
+import Quickshell
+import Quickshell.Wayland
+import Quickshell.Hyprland
+import Quickshell.Services.Pipewire
+import QtQuick
+
+// Panel rápido: fecha, ajustes de la barra, volumen, color de acento y apagado.
+PanelWindow {
+    id: panel
+    required property var bar
+
+    visible: Ui.panelOpen
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.namespace: "orbe-panel"
+    exclusionMode: ExclusionMode.Ignore
+    anchors { bottom: true; right: true }
+    margins { bottom: Theme.barHeight + Theme.gap * 2; right: Theme.gap }
+    implicitWidth: 340
+    implicitHeight: column.implicitHeight + 32
+    color: "transparent"
+
+    readonly property var sink: Pipewire.defaultAudioSink
+    PwObjectTracker { objects: [panel.sink] }
+    SystemClock { id: clock; precision: SystemClock.Minutes }
+
+    // un clic fuera del panel o de la barra lo cierra
+    HyprlandFocusGrab {
+        active: panel.visible
+        windows: [panel, panel.bar]
+        onCleared: Ui.panelOpen = false
+    }
+
+    component Label: Text {
+        color: Theme.dim
+        font { family: Theme.mono; pixelSize: 11; weight: Font.Medium; letterSpacing: 1.2; capitalization: Font.AllUppercase }
+    }
+
+    component Tile: Rectangle {
+        id: tile
+        property string title
+        property string subtitle: on ? "activado" : "apagado"
+        property bool on: false
+        signal toggled()
+        width: (column.width - 8) / 2
+        height: 58
+        radius: 12
+        color: on ? Theme.alpha(Theme.accent, 0.16) : Theme.hover
+        border { width: 1; color: on ? Theme.alpha(Theme.accent, 0.4) : "transparent" }
+        Column {
+            anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
+            spacing: 2
+            Text { text: tile.title; color: Theme.text; font { family: Theme.ui; pixelSize: 14; weight: Font.DemiBold } }
+            Text { text: tile.subtitle; color: Theme.dim; font { family: Theme.mono; pixelSize: 11 } }
+        }
+        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: tile.toggled() }
+    }
+
+    component TextButton: Rectangle {
+        id: tb
+        property string title
+        signal clicked()
+        width: (column.width - 16) / 3
+        height: 38
+        radius: 10
+        color: tbArea.containsMouse ? Theme.alpha(Theme.text, 0.14) : Theme.hover
+        Text { anchors.centerIn: parent; text: tb.title; color: Theme.text; font { family: Theme.ui; pixelSize: 13; weight: Font.Medium } }
+        MouseArea { id: tbArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tb.clicked() }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        radius: 16
+        color: Theme.surfaceSolid
+        border { width: 1; color: Theme.border }
+
+        Column {
+            id: column
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 16 }
+            spacing: 16
+
+            Text {
+                text: Qt.locale("es_ES").toString(clock.date, "dddd, d 'de' MMMM")
+                color: Theme.text
+                font { family: Theme.ui; pixelSize: 15; weight: Font.DemiBold }
+            }
+
+            Grid {
+                columns: 2
+                spacing: 8
+                Tile { title: "Ocultar barra"; on: Ui.barHidden; onToggled: Ui.barHidden = !Ui.barHidden }
+                Tile {
+                    title: "Silencio"
+                    on: panel.sink?.audio?.muted ?? false
+                    onToggled: if (panel.sink?.audio) panel.sink.audio.muted = !panel.sink.audio.muted
+                }
+                Tile { title: "Modo claro"; on: Theme.light; onToggled: Theme.mode = Theme.light ? "dark" : "light" }
+                Tile {
+                    title: "Ordenar ventanas"
+                    subtitle: Ui.tiling ? "mosaico" : "libres"
+                    on: Ui.tiling
+                    onToggled: Ui.setTiling(!Ui.tiling)
+                }
+                Tile {
+                    title: "Monitor"
+                    subtitle: "rendimiento"
+                    on: Ui.monitorOpen
+                    onToggled: { Ui.monitorOpen = !Ui.monitorOpen; Ui.panelOpen = false }
+                }
+            }
+
+            // volumen
+            Row {
+                width: parent.width
+                spacing: 14
+                Label { text: "Volumen"; width: 70; anchors.verticalCenter: parent.verticalCenter }
+                Item {
+                    id: slider
+                    readonly property real value: panel.sink?.audio?.volume ?? 0
+                    width: parent.width - 84
+                    height: 22
+                    anchors.verticalCenter: parent.verticalCenter
+                    Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 5; radius: 3; color: Theme.line }
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width * Math.min(1, slider.value); height: 5; radius: 3
+                        color: Theme.accent
+                    }
+                    Rectangle {
+                        x: (parent.width - width) * Math.min(1, slider.value)
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 16; height: 16; radius: 8
+                        color: Theme.accent
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        function set(mx) { if (panel.sink?.audio) panel.sink.audio.volume = Math.max(0, Math.min(1, mx / width)); }
+                        onPressed: mouse => set(mouse.x)
+                        onPositionChanged: mouse => { if (pressed) set(mouse.x); }
+                    }
+                }
+            }
+
+            // acento
+            Row {
+                width: parent.width
+                spacing: 14
+                Label { text: "Acento"; width: 70; anchors.verticalCenter: parent.verticalCenter }
+                Row {
+                    spacing: 12
+                    Repeater {
+                        model: Theme.accents
+                        Rectangle {
+                            required property color modelData
+                            required property int index
+                            width: 22; height: 22; radius: 11
+                            color: modelData
+                            Rectangle {
+                                visible: Theme.accentIndex === parent.index
+                                anchors { fill: parent; margins: -4 }
+                                radius: width / 2
+                                color: "transparent"
+                                border { width: 1.5; color: parent.modelData }
+                            }
+                            MouseArea { anchors { fill: parent; margins: -4 } cursorShape: Qt.PointingHandCursor; onClicked: Theme.accentIndex = parent.index }
+                        }
+                    }
+                }
+            }
+
+            Rectangle { width: parent.width; height: 1; color: Theme.line }
+
+            Row {
+                spacing: 8
+                TextButton { title: "Apagar"; onClicked: Quickshell.execDetached(["systemctl", "poweroff"]) }
+                TextButton { title: "Reiniciar"; onClicked: Quickshell.execDetached(["systemctl", "reboot"]) }
+                TextButton { title: "Salir"; onClicked: Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.exit()"]) }
+            }
+        }
+    }
+}

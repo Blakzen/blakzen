@@ -1,0 +1,118 @@
+{
+  "policies": {
+    "OverrideFirstRunPage": "",
+    "OverridePostUpdatePage": "",
+    "DontCheckDefaultBrowser": true,
+    "NoDefaultBookmarks": true,
+    "DisableTelemetry": true,
+    "DisablePocket": true,
+    "RequestedLocales": [
+      "es-ES",
+      "en-US"
+    ],
+    "UserMessaging": {
+      "SkipOnboarding": true,
+      "ExtensionRecommendations": false,
+      "FeatureRecommendations": false,
+      "MoreFromMozilla": false
+    },
+    "FirefoxHome": {
+      "SponsoredTopSites": false,
+      "SponsoredStories": false,
+      "Stories": false,
+      "Highlights": false,
+      "TopSites": true,
+      "Search": true,
+      "Widgets": {
+        "Enabled": false
+      }
+    },
+    "Preferences": {
+      "browser.tabs.inTitlebar": {
+        "Value": 0,
+        "Status": "default"
+      },
+      "browser.aboutwelcome.enabled": {
+        "Value": false,
+        "Status": "default"
+      },
+      "browser.uidensity": {
+        "Value": 0,
+        "Status": "default"
+      },
+      "browser.newtabpage.activity-stream.showWeather": {
+        "Value": false,
+        "Status": "default"
+      },
+      "browser.newtabpage.activity-stream.system.showWeather": {
+        "Value": false,
+        "Status": "default"
+      },
+      "extensions.activeThemeID": {
+        "Value": "tema@orbe.os",
+        "Status": "default"
+      },
+      "widget.gtk.non-native-titlebar-buttons.enabled": {
+        "Value": true,
+        "Status": "default"
+      },
+      "browser.newtabpage.activity-stream.widgets.system.enabled": {
+        "Value": false,
+        "Status": "user"
+      },
+      "browser.newtabpage.activity-stream.widgets.enabled": {
+        "Value": false,
+        "Status": "user"
+      },
+      "browser.newtabpage.activity-stream.widgets.clocks.enabled": {
+        "Value": false,
+        "Status": "user"
+      },
+      "browser.newtabpage.activity-stream.widgets.crossword.enabled": {
+        "Value": false,
+        "Status": "user"
+      },
+      "browser.newtabpage.activity-stream.widgets.horoscopes.enabled": {
+        "Value": false,
+        "Status": "user"
+      },
+      "browser.newtabpage.activity-stream.widgets.lists.enabled": {
+        "Value": false,
+        "Status": "user"
+      },
+      "browser.newtabpage.activity-stream.widgets.privacy.enabled": {
+        "Value": false,
+        "Status": "user"
+      },
+      "browser.newtabpage.activity-stream.widgets.solitaire.enabled": {
+        "Value": false,
+        "Status": "user"
+      },
+      "browser.newtabpage.activity-stream.widgets.stocks.enabled": {
+        "Value": false,
+        "Status": "user"
+      },
+      "browser.newtabpage.activity-stream.widgets.focusTimer.enabled": {
+        "Value": false,
+        "Status": "user"
+      },
+      "browser.newtabpage.activity-stream.widgets.travel.enabled": {
+        "Value": false,
+        "Status": "user"
+      },
+      "browser.newtabpage.activity-stream.widgets.weather.enabled": {
+        "Value": false,
+        "Status": "user"
+      },
+      "browser.newtabpage.activity-stream.widgets.wrexhamAFC.enabled": {
+        "Value": false,
+        "Status": "user"
+      },
+      "browser.cache.disk.enable": {
+        "Value": false,
+        "Status": "default"
+      }
+    },
+    "DisplayBookmarksToolbar": "never"
+  }
+}

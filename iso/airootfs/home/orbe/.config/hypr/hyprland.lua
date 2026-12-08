@@ -1,0 +1,91 @@
+-- Orbe OS · sesión Hyprland
+local accent   = "rgba(7cf5c8cc)"
+local terminal = "foot"
+local browser  = "firefox"
+local files    = "nautilus"
+local shell    = "qs -c orbe"
+
+hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })
+
+hl.env("XCURSOR_SIZE", "24")
+hl.env("QT_QPA_PLATFORM", "wayland")
+hl.env("XCURSOR_THEME", "Adwaita")
+hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")
+
+hl.on("hyprland.start", function()
+    hl.exec_cmd(shell)
+end)
+
+hl.config({
+    general = {
+        gaps_in     = 5,
+        gaps_out    = 10,
+        border_size = 2,
+        col = {
+            active_border   = accent,
+            inactive_border = "rgba(ffffff1f)",
+        },
+        layout = "dwindle",
+        -- ventanas manejables: se agarran por el borde y las libres se imantan entre sí
+        resize_on_border        = true,
+        extend_border_grab_area = 12,
+        hover_icon_on_border    = true,
+        snap = { enabled = true, window_gap = 14, monitor_gap = 18, respect_gaps = true },
+    },
+    decoration = {
+        rounding       = 14,
+        rounding_power = 2,
+        shadow = { enabled = true, range = 30, render_power = 3, color = 0x99000000 },
+        blur   = { enabled = true, size = 8, passes = 3, vibrancy = 0.17 },
+    },
+    animations = { enabled = true },
+    dwindle = { preserve_split = true },
+    misc = {
+        force_default_wallpaper = 0,
+        disable_hyprland_logo   = true,
+        disable_splash_rendering = true,
+        background_color        = 0xff07080b,
+    },
+    input = {
+        kb_layout    = "es",
+        follow_mouse = 1,
+        touchpad     = { natural_scroll = true },
+    },
+})
+
+hl.curve("orbe", { type = "bezier", points = { {0.2, 0.8}, {0.2, 1} } })
+hl.animation({ leaf = "global",     enabled = true, speed = 3, bezier = "orbe" })
+hl.animation({ leaf = "windowsIn",  enabled = true, speed = 3, bezier = "orbe", style = "popin 92%" })
+hl.animation({ leaf = "windowsOut", enabled = true, speed = 2, bezier = "orbe", style = "popin 92%" })
+hl.animation({ leaf = "workspaces", enabled = true, speed = 3, bezier = "orbe", style = "fade" })
+
+-- las superficies del shell (barra, lanzador) desenfocan lo que tienen detrás
+hl.layer_rule({ name = "orbe-blur", match = { namespace = "^orbe-(bar|launcher|panel)$" }, blur = true, ignore_alpha = 0.5 })
+
+local mod = "SUPER"
+hl.bind(mod .. " + Return", hl.dsp.exec_cmd(terminal))
+hl.bind(mod .. " + B",      hl.dsp.exec_cmd(browser))
+hl.bind(mod .. " + E",      hl.dsp.exec_cmd(files))
+hl.bind(mod .. " + space",  hl.dsp.exec_cmd(shell .. " ipc call launcher toggle"))
+hl.bind(mod .. " + Q",      hl.dsp.window.close())
+hl.bind(mod .. " + V",      function() orbe.toggle_float() end)
+hl.bind(mod .. " + F",      hl.dsp.window.fullscreen())
+hl.bind(mod .. " + SHIFT + E", hl.dsp.exit())
+hl.bind("CTRL + SHIFT + Escape", hl.dsp.exec_cmd(shell .. " ipc call monitor toggle"))
+
+-- Super + flechas coloca la ventana; Super + Alt + flechas cambia el foco
+for _, dir in ipairs({ "left", "right", "up", "down" }) do
+    hl.bind(mod .. " + " .. dir,         function() orbe.key(dir) end)
+    hl.bind(mod .. " + ALT + " .. dir,   hl.dsp.focus({ direction = dir }))
+end
+
+for i = 1, 9 do
+    hl.bind(mod .. " + " .. i,           hl.dsp.focus({ workspace = i }))
+    hl.bind(mod .. " + SHIFT + " .. i,   hl.dsp.window.move({ workspace = i }))
+end
+
+hl.bind(mod .. " + mouse:272", hl.dsp.window.drag(),   { mouse = true })
+hl.bind(mod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
+
+-- manejo de ventanas (arrastre con zonas sugeridas, modo libre): /usr/share/orbe/hypr/windows.lua
+dofile("/usr/share/orbe/hypr/windows.lua")

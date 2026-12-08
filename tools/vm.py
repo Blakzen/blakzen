@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""Máquina virtual de desarrollo: arranca la ISO con gráficos acelerados y sin ventana,
+y permite ejecutar órdenes dentro y sacar capturas de pantalla.
+
+  tools/vm.py start [--uefi]     arranca y espera a la consola
+  tools/vm.py sh '<orden>'       ejecuta una orden como root dentro de la VM
+  tools/vm.py user '<orden>'     la ejecuta como el usuario del escritorio, dentro de su sesión
+  tools/vm.py shot <archivo.png> captura la pantalla del escritorio
+  tools/vm.py dump <archivo.png> captura lo que haya en pantalla, también durante el arranque
+  (start --2d arranca sin aceleración gráfica)
+  tools/vm.py key <teclas>       pulsa teclas (formato de QEMU: meta_l-spc, ret, a ...)
+  tools/vm.py type '<texto>'     escribe texto sencillo (letras, números y espacios)
+  tools/vm.py mouse <x> <y>      lleva el cursor a esa posición (no puede hacer clic)
+  tools/vm.py reload             vuelve a cargar el shell desde la carpeta del proyecto
+  tools/vm.py stop               apaga la VM
+
+La carpeta shell/ del proyecto se comparte con la VM, así que `reload` prueba los
+cambios del shell sin reconstruir la ISO.
+"""
+import glob, os, re, shlex, shutil, socket, subprocess, sys, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RUN = os.path.join(ROOT, ".cache", "vm")
+SERIAL, MONITOR, PID, VNC = (os.path.join(RUN, n) for n in ("serial.sock", "monitor.sock", "pid", "vnc.sock"))
+SHOTS = os.path.join(RUN, "shots")
+SHELL_DIR = os.path.realpath(os.path.join(ROOT, "shell"))
+SESSION = ("export XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-1; "
+           "export HYPRLAND_INSTANCE_SIGNATURE=$(ls -t $XDG_RUNTIME_DIR/hypr | head -1); ")
+
+
+def connect(path):
+    s = socket.socket(socket.AF_UNIX)
+    s.connect(path)
+    return s
+
+
+def read_until(s, text, timeout):
+    buf, end = "", time.time() + timeout
+    s.settimeout(0.2)
+    while time.time() < end and text not in buf:
+        try:
+            chunk = s.recv(65536)
+            if not chunk:
+                break
+            buf += chunk.decode(errors="replace")
+        except socket.timeout:
+            pass
+    return buf
+
+
+def clean(out):
+    out = re.sub(r"\x1b\][^\x07\x1b]*(\x07|\x1b\\)", "", out)
+    return re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", out).replace("\r", "")
+
+
+def sh(command, timeout=60):
+    s = connect(SERIAL)
+    s.sendall(f"{command}; echo __FIN__$?\n".encode())
+    buf = clean(read_until(s, "__FIN__", timeout))
+    s.close()
+    # descartar el eco de la orden y el marcador
+    body = buf.split("__FIN__")[0]
+    return body.split("\n", 1)[1].strip("\n") if "\n" in body else body
+
+
+def monitor(command):
+    s = connect(MONITOR)
+    read_until(s, "(qemu)", 3)
+    s.sendall((command + "\n").encode())
+    out = read_until(s, "(qemu)", 10)
+    s.close()
+    return out
+
+
+def vnc_dump(path):
+    """Captura la pantalla por VNC (cliente RFB mínimo): sirve en cualquier momento del arranque."""
+    import struct
+    from PIL import Image
+    s = connect(VNC)
+    s.settimeout(5)
+
+    def read(n):
+        buf = b""
+        while len(buf) < n:
+            chunk = s.recv(n - len(buf))
+            if not chunk:
+                raise SystemExit("VNC: conexión cerrada")
+            buf += chunk
+        return buf
+
+    read(12); s.sendall(b"RFB 003.008\n")
+    read(read(1)[0]); s.sendall(b"\x01")          # sin autenticación
+    read(4); s.sendall(b"\x01")                   # resultado; sesión compartida
+    w, h = struct.unpack(">HH", read(4)); read(16); read(struct.unpack(">I", read(4))[0])
+    # 32 bits, little-endian, color real, R en el byte 2 -> BGRX
+    s.sendall(struct.pack(">BxxxBBBBHHHBBBxxx", 0, 32, 24, 0, 1, 255, 255, 255, 16, 8, 0))
+    s.sendall(struct.pack(">BxHi", 2, 1, 0))      # solo codificación raw
+    s.sendall(struct.pack(">BBHHHH", 3, 0, 0, 0, w, h))
+    frame = Image.new("RGB", (w, h))
+    got = 0
+    while got < w * h:
+        kind = read(1)[0]
+        if kind != 0:
+            raise SystemExit(f"VNC: mensaje inesperado {kind}")
+        read(1)
+        for _ in range(struct.unpack(">H", read(2))[0]):
+            x, y, rw, rh, enc = struct.unpack(">HHHHi", read(12))
+            if enc != 0:
+                raise SystemExit(f"VNC: codificación inesperada {enc}")
+            frame.paste(Image.frombytes("RGB", (rw, rh), read(rw * rh * 4), "raw", "BGRX"), (x, y))
+            got += rw * rh
+    s.close()
+    frame.save(path)
+
+
+def start(uefi, flat=False):
+    isos = sorted(glob.glob(os.path.join(ROOT, "out", "*.iso")), key=os.path.getmtime)
+    if not isos:
+        sys.exit("No hay ISO en out/. Ejecuta ./build.sh primero.")
+    stop(quiet=True)
+    os.makedirs(SHOTS, exist_ok=True)
+    os.chmod(SHOTS, 0o777)
+    cmd = ["qemu-system-x86_64", "-enable-kvm", "-cpu", "host", "-smp", "4", "-m", "4G",
+           "-cdrom", isos[-1], "-boot", "d",
+           *(["-device", "virtio-vga,xres=1600,yres=1000"] if flat else
+             ["-device", "virtio-vga-gl,xres=1600,yres=1000", "-display", "egl-headless"]),
+           "-vga", "none",
+           "-serial", f"unix:{SERIAL},server,nowait", "-monitor", f"unix:{MONITOR},server,nowait",
+           "-virtfs", f"local,path={SHELL_DIR},mount_tag=shell,security_model=none,readonly=on",
+           "-virtfs", f"local,path={SHOTS},mount_tag=shots,security_model=none",
+           "-audiodev", "none,id=snd", "-device", "intel-hda", "-device", "hda-duplex,audiodev=snd",
+           "-vnc", f"unix:{VNC}", "-daemonize", "-pidfile", PID]
+    if uefi:
+        nvram = os.path.join(RUN, "vars.fd")
+        shutil.copy("/usr/share/OVMF/OVMF_VARS_4M.fd", nvram)
+        cmd += ["-machine", "q35",
+                "-drive", "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd",
+                "-drive", f"if=pflash,format=raw,file={nvram}"]
+    subprocess.run(cmd, check=True)
+    s = connect(SERIAL)
+    buf = read_until(s, "root@orbe", 180)
+    s.close()
+    if "root@orbe" not in buf:
+        sys.exit("La ISO no llegó a la consola en 180 s.\n" + clean(buf)[-2000:])
+    sh("stty -echo cols 200; export SYSTEMD_COLORS=0 SYSTEMD_PAGER=cat")
+    sh("modprobe 9pnet_virtio; mkdir -p /mnt/shots; mount -t 9p -o trans=virtio,access=any shots /mnt/shots")
+    print("VM arrancada:", os.path.basename(isos[-1]))
+
+
+def stop(quiet=False):
+    try:
+        pid = int(open(PID).read())
+        os.kill(pid, 15)
+        for _ in range(50):
+            os.kill(pid, 0)
+            time.sleep(0.1)
+    except (FileNotFoundError, ProcessLookupError, ValueError):
+        pass
+    if not quiet:
+        print("VM parada")
+
+
+def main():
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    op, args = sys.argv[1], sys.argv[2:]
+    if op == "start":
+        start("--uefi" in args, "--2d" in args)
+    elif op == "stop":
+        stop()
+    elif op == "sh":
+        print(sh(args[0]))
+    elif op == "user":
+        print(sh(f"sudo -u orbe bash -c {shlex.quote(SESSION + args[0])}"))
+    elif op == "shot":
+        path = os.path.abspath(args[0])
+        # QEMU no puede volcar la pantalla con gráficos acelerados: se captura desde dentro con grim
+        err = sh("sudo -u orbe bash -c " + shlex.quote(SESSION + "grim /tmp/shot.png") + " && cp /tmp/shot.png /mnt/shots/shot.png")
+        if err.strip():
+            sys.exit(err)
+        shutil.copy(os.path.join(SHOTS, "shot.png"), path)
+        print(path)
+    elif op == "dump":
+        vnc_dump(os.path.abspath(args[0]))
+    elif op == "key":
+        for k in args:
+            monitor(f"sendkey {k}")
+            time.sleep(0.15)
+    elif op == "mouse":
+        # QEMU no entrega el ratón simulado a la VM: el cursor se mueve desde el propio compositor
+        print(sh("sudo -u orbe bash -c " + shlex.quote(
+            SESSION + f"hyprctl dispatch 'hl.dsp.cursor.move({{ x = {int(args[0])}, y = {int(args[1])} }})'")))
+    elif op == "type":
+        for ch in args[0]:
+            monitor("sendkey " + ("spc" if ch == " " else ch))
+            time.sleep(0.05)
+    elif op == "reload":
+        sh("mountpoint -q /etc/xdg/quickshell/orbe || { modprobe 9pnet_virtio; "
+           "mount -t 9p -o trans=virtio,ro shell /etc/xdg/quickshell/orbe; }")
+        print(sh("sudo -u orbe bash -c " + shlex.quote(
+            SESSION + "pkill -x qs; pkill -x quickshell; sleep 0.5; "
+            "(setsid qs -c orbe >/tmp/shell.log 2>&1 &); sleep 2; grep -E 'WARN|ERROR|rror' /tmp/shell.log | head -20")))
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main()

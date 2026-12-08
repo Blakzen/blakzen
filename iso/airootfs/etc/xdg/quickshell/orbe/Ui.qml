@@ -1,0 +1,33 @@
+pragma Singleton
+
+import Quickshell
+import Quickshell.Io
+import QtQuick
+
+// Estado compartido del shell.
+Singleton {
+    property bool barHidden: false
+    property bool panelOpen: false
+    property bool launcherOpen: false
+    property bool monitorOpen: false
+    property string monitorTab: "perf"        // perf | procs
+    property string monitorSection: "cpu"     // cpu | mem | disk | net | bat
+
+    // arrastre de ventanas (lo alimenta /usr/share/orbe/hypr/windows.lua)
+    property bool snapActive: false
+    property string snapZone: "none"
+    property rect snapRect: Qt.rect(0, 0, 0, 0)
+    property bool snapAlt: false
+
+    // mosaico automático (apagado = «Ordenar ventanas» desactivado, todas libres)
+    property bool tiling: true
+    function setTiling(on) {
+        tiling = on;
+        Quickshell.execDetached(["hyprctl", "eval", "orbe.set_tiling(" + (on ? "true" : "false") + ")"]);
+    }
+    Process {
+        running: true
+        command: ["sh", "-c", "cat \"${XDG_CONFIG_HOME:-$HOME/.config}/orbe/tiling\" 2>/dev/null"]
+        stdout: StdioCollector { onStreamFinished: if (text.trim() === "off") tiling = false }
+    }
+}

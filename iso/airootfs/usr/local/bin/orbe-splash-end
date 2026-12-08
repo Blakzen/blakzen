@@ -1,0 +1,8 @@
+#!/bin/sh
+# Espera (máx. 15 s) a que Hyprland esté en marcha y entonces cierra Plymouth dejando su imagen.
+i=0
+while [ $i -lt 150 ]; do
+    ls /run/user/*/hypr/*/.socket.sock >/dev/null 2>&1 && break
+    i=$((i + 1)); sleep 0.1
+done
+exec plymouth quit --retain-splash

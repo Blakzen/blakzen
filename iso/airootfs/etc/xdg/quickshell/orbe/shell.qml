@@ -1,0 +1,61 @@
+//@ pragma IconTheme Orbe
+
+import Quickshell
+import Quickshell.Io
+import QtQuick
+
+ShellRoot {
+    Launcher { id: launcher }
+    Monitor {}
+
+    // órdenes externas: qs -c orbe ipc call panel toggle
+    IpcHandler {
+        target: "panel"
+        function toggle(): void { Ui.panelOpen = !Ui.panelOpen }
+    }
+    IpcHandler {
+        target: "theme"
+        function accent(index: int): void { Theme.accentIndex = Math.max(0, Math.min(Theme.accentsDark.length - 1, index)) }
+        function mode(name: string): void { if (name === "light" || name === "dark") Theme.mode = name }
+        function toggleMode(): void { Theme.mode = Theme.light ? "dark" : "light" }
+    }
+    IpcHandler {
+        target: "monitor"
+        function toggle(): void { Ui.monitorOpen = !Ui.monitorOpen }
+        function open(): void { Ui.monitorOpen = true }
+        // qs -c orbe ipc call monitor view procs ""  ·  monitor view perf mem
+        function view(tab: string, section: string): void {
+            if (tab) Ui.monitorTab = tab;
+            if (section) Ui.monitorSection = section;
+            Ui.monitorOpen = true;
+        }
+    }
+    IpcHandler {
+        target: "snap"
+        function update(active: bool, zone: string, x: int, y: int, w: int, h: int, alt: bool): void {
+            if (w > 0) Ui.snapRect = Qt.rect(x, y, w, h);
+            Ui.snapZone = zone;
+            Ui.snapAlt = alt;
+            Ui.snapActive = active;
+        }
+    }
+    IpcHandler {
+        target: "bar"
+        function toggleHidden(): void { Ui.barHidden = !Ui.barHidden }
+    }
+
+    Variants {
+        model: Quickshell.screens
+
+        Scope {
+            id: perScreen
+            required property var modelData
+
+            Wallpaper { screen: perScreen.modelData }
+            Bar { id: bar; screen: perScreen.modelData }
+            QuickPanel { screen: perScreen.modelData; bar: bar }
+            SnapOverlay { screen: perScreen.modelData }
+            FadeIn { screen: perScreen.modelData }
+        }
+    }
+}
