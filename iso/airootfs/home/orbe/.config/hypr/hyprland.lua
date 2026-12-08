@@ -72,6 +72,7 @@ hl.bind(mod .. " + V",      function() orbe.toggle_float() end)
 hl.bind(mod .. " + F",      hl.dsp.window.fullscreen())
 hl.bind(mod .. " + SHIFT + E", hl.dsp.exit())
 hl.bind("CTRL + SHIFT + Escape", hl.dsp.exec_cmd(shell .. " ipc call monitor toggle"))
+hl.bind(mod .. " + I",      hl.dsp.exec_cmd(shell .. " ipc call settings open"))
 
 -- Super + flechas coloca la ventana; Super + Alt + flechas cambia el foco
 for _, dir in ipairs({ "left", "right", "up", "down" }) do
@@ -89,3 +90,12 @@ hl.bind(mod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
 
 -- manejo de ventanas (arrastre con zonas sugeridas, modo libre): /usr/share/orbe/hypr/windows.lua
 dofile("/usr/share/orbe/hypr/windows.lua")
+
+-- lo que se cambia en Ajustes (teclado, ratón, pantallas): lo genera la app en ~/.config/orbe/hypr.lua
+local ajustes = (os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")) .. "/orbe/hypr.lua"
+local fh = io.open(ajustes)
+if fh then
+    fh:close()
+    local ok, err = pcall(dofile, ajustes)
+    if not ok then print("orbe: error en " .. ajustes .. ": " .. tostring(err)) end
+end

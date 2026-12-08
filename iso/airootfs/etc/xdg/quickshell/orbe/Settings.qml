@@ -1,0 +1,934 @@
+import Quickshell
+import Quickshell.Io
+import Quickshell.Services.Pipewire
+import Quickshell.Networking
+import QtQuick
+import QtQuick.Effects
+
+// Ajustes del sistema: red, pantalla, sonido, apariencia, ventanas, teclado y ratón, fecha y hora, y acerca de.
+FloatingWindow {
+    id: win
+    title: "Ajustes"
+    visible: Ui.settingsOpen
+    implicitWidth: 980
+    implicitHeight: 680
+    color: Theme.window
+    onVisibleChanged: if (!visible) Ui.settingsOpen = false
+
+    readonly property var sections: [
+        { key: "red", name: "Red", icon: "wifi-3" },
+        { key: "pantalla", name: "Pantalla", icon: "display" },
+        { key: "sonido", name: "Sonido", icon: "volume" },
+        { key: "apariencia", name: "Apariencia", icon: "palette" },
+        { key: "ventanas", name: "Ventanas", icon: "windows" },
+        { key: "teclado", name: "Teclado y ratón", icon: "keyboard" },
+        { key: "fecha", name: "Fecha y hora", icon: "clock" },
+        { key: "acerca", name: "Acerca de", icon: "info" }
+    ]
+    readonly property string section: Ui.settingsSection
+    function shows(key) { return win.visible && win.section === key; }
+
+    readonly property var es: Qt.locale("es_ES")
+    function fmt(x, d) { return Number(x).toLocaleString(es, 'f', d); }
+    function gb(bytes) { return fmt(bytes / 1e9, bytes >= 1e11 ? 0 : 1) + " GB"; }
+
+    // órdenes que pueden fallar (permisos de polkit): el error se enseña en la sección
+    property string actionError: ""
+    Process {
+        id: action
+        property string what: ""
+        property var after: null
+        stderr: StdioCollector { id: actionErr }
+        onExited: code => {
+            win.actionError = code === 0 ? "" : "No se pudo " + what + (/denied|uthoriz/i.test(actionErr.text) ? ": no se autorizó." : ".");
+            if (after) after();
+        }
+    }
+    function run(cmd, what, after) {
+        if (action.running) return;          // una cada vez: la anterior puede estar esperando la contraseña
+        action.what = what; action.after = after || null; action.command = cmd; action.running = true;
+    }
+
+    // ── piezas ───────────────────────────────────────────────
+    component Icon: Image {
+        id: ic
+        property color tint: Theme.text
+        sourceSize { width: 40; height: 40 }
+        width: 20; height: 20
+        layer.enabled: true
+        layer.effect: MultiEffect { colorization: 1; colorizationColor: ic.tint }
+    }
+
+    component Label: Text {
+        color: Theme.dim
+        topPadding: 10
+        font { family: Theme.mono; pixelSize: 11; weight: Font.Medium; letterSpacing: 1.3; capitalization: Font.AllUppercase }
+    }
+
+    component Title: Column {
+        property string title
+        property string subtitle
+        spacing: 6
+        width: parent ? parent.width : 400
+        bottomPadding: 6
+        Text { text: parent.title; color: Theme.text; font { family: Theme.ui; pixelSize: 26; weight: Font.Bold } }
+        Text { text: parent.subtitle; visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; color: Theme.dim; lineHeight: 1.25; font { family: Theme.ui; pixelSize: 14 } }
+    }
+
+    component Card: Rectangle {
+        default property alias content: inner.data
+        width: parent ? parent.width : 600
+        height: inner.implicitHeight
+        radius: 14
+        color: Theme.alpha(Theme.text, Theme.light ? 0.035 : 0.04)
+        border { width: 1; color: Theme.alpha(Theme.text, 0.06) }
+        Column { id: inner; width: parent.width }
+    }
+
+    component Divider: Rectangle {
+        anchors { top: parent.top; left: parent.left; right: parent.right; leftMargin: 16; rightMargin: 16 }
+        height: 1
+        color: Theme.line
+    }
+
+    // fila de ajuste: título y explicación a la izquierda, control a la derecha
+    component Setting: Item {
+        id: st
+        property string title
+        property string subtitle
+        property bool first: false
+        default property alias control: slot.data
+        width: parent ? parent.width : 600
+        height: Math.max(58, texts.implicitHeight + 26)
+        Divider { visible: !st.first }
+        Column {
+            id: texts
+            anchors { left: parent.left; leftMargin: 16; right: slot.left; rightMargin: 16; verticalCenter: parent.verticalCenter }
+            spacing: 3
+            Text { width: parent.width; text: st.title; elide: Text.ElideRight; color: Theme.text; font { family: Theme.ui; pixelSize: 14; weight: Font.Medium } }
+            Text { width: parent.width; visible: text !== ""; text: st.subtitle; wrapMode: Text.WordWrap; color: Theme.dim; font { family: Theme.ui; pixelSize: 12 } }
+        }
+        Row { id: slot; anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter } spacing: 10 }
+    }
+
+    // opción de una lista: se elige con un clic y la elegida lleva una marca
+    component Option: Rectangle {
+        id: op
+        property string title
+        property string detail
+        property bool selected: false
+        property bool first: false
+        signal picked()
+        width: parent ? parent.width : 600
+        height: 46
+        radius: 14
+        color: opArea.containsMouse ? Theme.hover : "transparent"
+        Divider { visible: !op.first && !opArea.containsMouse }
+        Text {
+            anchors { left: parent.left; leftMargin: 16; right: opDetail.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+            text: op.title; elide: Text.ElideRight
+            color: op.selected ? Theme.accent : Theme.text
+            font { family: Theme.ui; pixelSize: 14; weight: op.selected ? Font.DemiBold : Font.Normal }
+        }
+        Text {
+            id: opDetail
+            anchors { right: opCheck.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+            text: op.detail; color: Theme.dim
+            font { family: Theme.mono; pixelSize: 11 }
+        }
+        Icon {
+            id: opCheck
+            anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
+            source: Qt.resolvedUrl("icons/check.svg"); tint: Theme.accent
+            width: 18; height: 18
+            opacity: op.selected ? 1 : 0
+        }
+        MouseArea { id: opArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: op.picked() }
+    }
+
+    component Switch: Rectangle {
+        id: sw
+        property bool checked: false
+        signal toggled()
+        width: 42; height: 24; radius: 12
+        color: checked ? Theme.accent : Theme.alpha(Theme.text, 0.18)
+        Behavior on color { ColorAnimation { duration: 140 } }
+        Rectangle {
+            y: 3; x: sw.checked ? sw.width - width - 3 : 3
+            width: 18; height: 18; radius: 9
+            color: sw.checked ? Theme.onAccent : "#ffffff"
+            Behavior on x { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+        }
+        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: sw.toggled() }
+    }
+
+    component Slider: Item {
+        id: sl
+        property real value: 0
+        property real from: 0
+        property real to: 1
+        signal moved(real v)
+        readonly property real frac: Math.max(0, Math.min(1, (value - from) / (to - from)))
+        width: 240; height: 24
+        Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 5; radius: 3; color: Theme.line }
+        Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width * sl.frac; height: 5; radius: 3; color: Theme.accent }
+        Rectangle {
+            x: (parent.width - width) * sl.frac
+            anchors.verticalCenter: parent.verticalCenter
+            width: 16; height: 16; radius: 8; color: Theme.accent
+        }
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            function set(mx) { sl.moved(sl.from + Math.max(0, Math.min(1, mx / width)) * (sl.to - sl.from)); }
+            onPressed: mouse => set(mouse.x)
+            onPositionChanged: mouse => { if (pressed) set(mouse.x); }
+        }
+    }
+
+    // selector en píldoras para pocas opciones
+    component Segmented: Row {
+        id: seg
+        property var options: []          // [{ label, value }]
+        property var current
+        signal picked(var value)
+        spacing: 4
+        Repeater {
+            model: seg.options
+            Rectangle {
+                required property var modelData
+                readonly property bool on: modelData.value === seg.current
+                width: segText.implicitWidth + 24; height: 32; radius: 9
+                color: on ? Theme.alpha(Theme.accent, 0.16) : segArea.containsMouse ? Theme.hover : Theme.alpha(Theme.text, 0.05)
+                border { width: 1; color: on ? Theme.alpha(Theme.accent, 0.5) : "transparent" }
+                Text { id: segText; anchors.centerIn: parent; text: modelData.label; color: on ? Theme.accent : Theme.text; font { family: Theme.ui; pixelSize: 13; weight: Font.Medium } }
+                MouseArea { id: segArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: seg.picked(modelData.value) }
+            }
+        }
+    }
+
+    component Button: Rectangle {
+        id: btn
+        property string text
+        property bool primary: false
+        signal clicked()
+        width: Math.max(96, btnText.implicitWidth + 30); height: 34; radius: 10
+        color: primary ? Theme.accent : btnArea.containsMouse ? Theme.alpha(Theme.text, 0.14) : Theme.alpha(Theme.text, 0.07)
+        Text { id: btnText; anchors.centerIn: parent; text: btn.text; color: btn.primary ? Theme.onAccent : Theme.text; font { family: Theme.ui; pixelSize: 13; weight: Font.DemiBold } }
+        MouseArea { id: btnArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: btn.clicked() }
+    }
+
+    // valor de solo lectura a la derecha de una fila
+    component Value: Text {
+        color: Theme.dim
+        horizontalAlignment: Text.AlignRight
+        font { family: Theme.ui; pixelSize: 14 }
+    }
+
+    component Error: Text {
+        visible: text !== ""
+        width: parent ? parent.width : 400
+        wrapMode: Text.WordWrap
+        color: "#ff8a8a"
+        font { family: Theme.ui; pixelSize: 13 }
+    }
+
+    // ── datos: pantalla ──────────────────────────────────────
+    property var monitors: []
+    Process {
+        id: monRead
+        running: win.shows("pantalla")
+        command: ["hyprctl", "monitors", "-j"]
+        stdout: StdioCollector { onStreamFinished: { try { win.monitors = JSON.parse(text).filter(m => !m.disabled); } catch (e) {} } }
+    }
+    Timer { id: monRefresh; interval: 900; onTriggered: monRead.running = true }
+    function modeOf(m) { return m.width + "x" + m.height + "@" + Number(m.refreshRate).toFixed(2); }
+    function modes(m) {
+        const seen = {}, out = [];
+        for (const s of m.availableModes || []) {
+            const r = /^(\d+)x(\d+)@([\d.]+)/.exec(s);
+            if (!r) continue;
+            const key = r[1] + "x" + r[2] + "@" + Number(r[3]).toFixed(0);
+            if (seen[key]) continue;
+            seen[key] = true;
+            out.push({ value: r[1] + "x" + r[2] + "@" + Number(r[3]).toFixed(2), w: +r[1], h: +r[2], hz: Number(r[3]) });
+        }
+        return out.sort((a, b) => b.w * b.h - a.w * a.h || b.hz - a.hz);
+    }
+    function modeLabel(w, h, hz) { return w + " × " + h + " · " + Math.round(hz) + " Hz"; }
+
+    // un cambio de resolución o escala se deshace solo si no se confirma (por si la pantalla queda en negro)
+    property var pending: null
+    property int pendingLeft: 0
+    Timer {
+        id: revertTimer
+        interval: 1000; repeat: true
+        onTriggered: if (--win.pendingLeft <= 0) win.revertMonitor()
+    }
+    function changeMonitor(m, mode, scale) {
+        if (!pending) pending = { name: m.name, mode: modeOf(m), scale: m.scale };
+        Prefs.setMonitor(m.name, mode, scale);
+        pendingLeft = 15; revertTimer.restart();
+        monRefresh.restart();
+    }
+    function revertMonitor() {
+        revertTimer.stop();
+        if (pending) Prefs.setMonitor(pending.name, pending.mode, pending.scale);
+        pending = null;
+        monRefresh.restart();
+    }
+    function keepMonitor() { revertTimer.stop(); pending = null; }
+    property string openMonitor: ""      // salida con la lista de resoluciones desplegada
+
+    // brillo (portátiles): se lee de /sys y se cambia a través de logind, sin permisos extra
+    property string blName: ""
+    property real blValue: 0
+    property real blMax: 0
+    Process {
+        running: win.shows("pantalla")
+        command: ["sh", "-c", "d=$(ls -d /sys/class/backlight/* 2>/dev/null | head -1); [ -n \"$d\" ] && echo \"$(basename \"$d\") $(cat \"$d/brightness\") $(cat \"$d/max_brightness\")\""]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const p = text.trim().split(" ");
+                if (p.length === 3) { win.blName = p[0]; win.blValue = +p[1]; win.blMax = +p[2]; }
+            }
+        }
+    }
+    Timer {
+        id: blSend
+        interval: 60
+        onTriggered: Quickshell.execDetached(["busctl", "call", "org.freedesktop.login1", "/org/freedesktop/login1/session/auto",
+            "org.freedesktop.login1.Session", "SetBrightness", "ssu", "backlight", win.blName, String(Math.round(win.blValue))])
+    }
+
+    // ── datos: sonido ────────────────────────────────────────
+    readonly property var audioNodes: Pipewire.nodes.values.filter(n => n.audio && !n.isStream)
+    readonly property var sinks: audioNodes.filter(n => n.isSink)
+    readonly property var sources: audioNodes.filter(n => !n.isSink)
+    PwObjectTracker { objects: win.visible ? win.audioNodes : [] }
+    function nodeName(n) { return n.description || n.nickname || n.name; }
+
+    // ── datos: fecha y hora ──────────────────────────────────
+    property string tz: ""
+    property bool ntp: false
+    property bool ntpSynced: false
+    property var zones: []
+    Process {
+        id: tdRead
+        running: win.shows("fecha")
+        command: ["timedatectl", "show", "-p", "Timezone", "-p", "NTP", "-p", "NTPSynchronized"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                for (const l of text.trim().split("\n")) {
+                    const [k, v] = l.split("=");
+                    if (k === "Timezone") win.tz = v;
+                    else if (k === "NTP") win.ntp = v === "yes";
+                    else if (k === "NTPSynchronized") win.ntpSynced = v === "yes";
+                }
+            }
+        }
+    }
+    Process {
+        running: win.shows("fecha") && win.zones.length === 0
+        command: ["timedatectl", "list-timezones"]
+        stdout: StdioCollector { onStreamFinished: win.zones = text.trim().split("\n").filter(z => z.indexOf("/") > 0) }
+    }
+    function readTime() { tdRead.running = true; }
+    SystemClock { id: clock; precision: SystemClock.Seconds; enabled: win.shows("fecha") }
+
+    // ── datos: acerca de ─────────────────────────────────────
+    property var about: ({})
+    Process {
+        running: win.shows("acerca")
+        command: ["sh", "-c", [
+            ". /etc/os-release; echo \"os=$NAME\"; echo \"ver=${IMAGE_VERSION:-$BUILD_ID}\"",
+            "echo \"host=$(cat /etc/hostname 2>/dev/null)\"",
+            "echo \"cpu=$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//')\"",
+            "echo \"cores=$(nproc)\"",
+            "echo \"mem=$(awk '/MemTotal/{print $2 * 1024}' /proc/meminfo)\"",
+            "echo \"gpu=$(lspci -mm 2>/dev/null | grep -E '\"(VGA|3D|Display)' | head -1 | awk -F'\"' '{print $4 \" \" $6}')\"",
+            "echo \"disk=$(df -B1 --output=size,avail / | tail -1 | tr -s ' ' ' ' | sed 's/^ //')\"",
+            "echo \"kernel=$(uname -r)\"",
+            "echo \"hypr=$(hyprctl version 2>/dev/null | head -1 | awk '{print $2}')\"",
+            "echo \"model=$(cat /sys/class/dmi/id/sys_vendor /sys/class/dmi/id/product_name 2>/dev/null | tr '\\n' ' ' | sed 's/ *$//')\"",
+            "echo \"live=$([ -d /run/archiso ] && echo 1)\""
+        ].join("; ")]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const a = {};
+                for (const l of text.split("\n")) { const i = l.indexOf("="); if (i > 0) a[l.slice(0, i)] = l.slice(i + 1); }
+                win.about = a;
+            }
+        }
+    }
+
+    // ── ventana ──────────────────────────────────────────────
+    Item {
+        anchors.fill: parent
+        focus: true
+        Keys.onEscapePressed: Ui.settingsOpen = false
+
+        // barra lateral con las secciones
+        Rectangle {
+            id: rail
+            anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+            width: 240
+            color: Theme.alpha(Theme.text, Theme.light ? 0.03 : 0.025)
+            Rectangle { anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: 1; color: Theme.line }
+
+            Row {
+                x: 24; y: 26
+                spacing: 10
+                Icon { anchors.verticalCenter: parent.verticalCenter; source: Qt.resolvedUrl("icons/gear.svg"); tint: Theme.accent; width: 22; height: 22 }
+                Text { anchors.verticalCenter: parent.verticalCenter; text: "Ajustes"; color: Theme.text; font { family: Theme.ui; pixelSize: 17; weight: Font.Bold } }
+            }
+
+            Column {
+                x: 16; y: 84
+                width: parent.width - 32
+                spacing: 2
+                Repeater {
+                    model: win.sections
+                    Rectangle {
+                        required property var modelData
+                        readonly property bool on: win.section === modelData.key
+                        width: parent.width; height: 40; radius: 10
+                        color: on ? Theme.alpha(Theme.text, Theme.light ? 0.07 : 0.08) : railArea.containsMouse ? Theme.hover : "transparent"
+                        Row {
+                            anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
+                            spacing: 12
+                            Icon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                source: Qt.resolvedUrl("icons/" + modelData.icon + ".svg")
+                                tint: on ? Theme.accent : Theme.dim
+                                width: 18; height: 18
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: modelData.name
+                                color: on ? Theme.text : Theme.dim
+                                font { family: Theme.ui; pixelSize: 14; weight: on ? Font.DemiBold : Font.Normal }
+                            }
+                        }
+                        MouseArea {
+                            id: railArea
+                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: { Ui.settingsSection = modelData.key; win.actionError = ""; flick.contentY = 0; }
+                        }
+                    }
+                }
+            }
+        }
+
+        // contenido de la sección
+        Flickable {
+            id: flick
+            anchors { left: rail.right; right: parent.right; top: parent.top; bottom: parent.bottom }
+            contentHeight: page.implicitHeight + 80
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+
+            Column {
+                id: page
+                width: Math.min(640, flick.width - 80)
+                x: Math.max(40, (flick.width - width) / 2)
+                y: 36
+                spacing: 12
+
+                // ── red ──
+                Column {
+                    visible: win.section === "red"
+                    width: parent.width; spacing: 12
+                    Title { title: "Red"; subtitle: "Wifi y cable. Las redes guardadas se conectan solas cuando están cerca." }
+                    Card {
+                        Setting {
+                            first: true
+                            title: "Wi-Fi"
+                            subtitle: !Net.wifi ? "Este equipo no tiene wifi." : Net.active ? "Conectada a " + Net.active.name : Net.wifiOn ? "Sin conectar" : "Apagada"
+                            Switch { visible: Net.wifi !== null; checked: Net.wifiOn; onToggled: Net.setWifi(!Net.wifiOn) }
+                        }
+                    }
+                    Label { visible: Net.wifi !== null && Net.wifiOn; text: Net.networks.length ? "Redes disponibles" : "Buscando redes…" }
+                    WifiList {
+                        visible: Net.wifi !== null && Net.wifiOn
+                        width: parent.width
+                        limit: 12
+                        active: win.shows("red")
+                    }
+                    Label { text: "Cable" }
+                    Card {
+                        Repeater {
+                            model: Net.devices.filter(d => d.type === DeviceType.Wired)
+                            Setting {
+                                required property var modelData
+                                required property int index
+                                first: index === 0
+                                title: modelData.name
+                                subtitle: modelData.connected ? "Conectado" : "Sin cable"
+                                Icon { source: Qt.resolvedUrl("icons/ethernet.svg"); tint: modelData.connected ? Theme.accent : Theme.dim }
+                            }
+                        }
+                        Setting {
+                            visible: !Net.devices.some(d => d.type === DeviceType.Wired)
+                            first: true
+                            title: "Sin puerto de red"
+                            subtitle: "Este equipo no tiene conexión por cable."
+                        }
+                    }
+                }
+
+                // ── pantalla ──
+                Column {
+                    visible: win.section === "pantalla"
+                    width: parent.width; spacing: 12
+                    Title { title: "Pantalla"; subtitle: "Resolución y tamaño de lo que se ve en cada pantalla." }
+
+                    // confirmar o deshacer un cambio
+                    Rectangle {
+                        visible: win.pending !== null
+                        width: parent.width; height: 64; radius: 14
+                        color: Theme.alpha(Theme.accent, 0.12)
+                        border { width: 1; color: Theme.alpha(Theme.accent, 0.4) }
+                        Text {
+                            anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter; right: keepRow.left; rightMargin: 12 }
+                            text: "¿Mantener estos cambios? Se desharán en " + win.pendingLeft + " s."
+                            wrapMode: Text.WordWrap
+                            color: Theme.text; font { family: Theme.ui; pixelSize: 14; weight: Font.Medium }
+                        }
+                        Row {
+                            id: keepRow
+                            anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                            spacing: 8
+                            Button { text: "Deshacer"; onClicked: win.revertMonitor() }
+                            Button { text: "Mantener"; primary: true; onClicked: win.keepMonitor() }
+                        }
+                    }
+
+                    Repeater {
+                        model: win.monitors
+                        Column {
+                            id: mon
+                            required property var modelData
+                            readonly property var m: modelData
+                            readonly property var list: win.modes(m)
+                            width: parent.width; spacing: 8
+                            Label { text: (m.make && m.make !== "Unknown" ? m.make + " " + m.model : m.description || m.name) + " · " + m.name }
+                            Card {
+                                Setting {
+                                    first: true
+                                    title: "Resolución"
+                                    subtitle: win.modeLabel(mon.m.width, mon.m.height, mon.m.refreshRate)
+                                    Button {
+                                        text: win.openMonitor === mon.m.name ? "Cerrar" : "Cambiar"
+                                        onClicked: win.openMonitor = win.openMonitor === mon.m.name ? "" : mon.m.name
+                                    }
+                                }
+                                Column {
+                                    visible: win.openMonitor === mon.m.name
+                                    width: parent.width
+                                    Repeater {
+                                        model: mon.list
+                                        Option {
+                                            required property var modelData
+                                            title: win.modeLabel(modelData.w, modelData.h, modelData.hz)
+                                            detail: modelData.w === mon.list[0].w && modelData.h === mon.list[0].h && modelData.hz === mon.list[0].hz ? "máxima" : ""
+                                            selected: modelData.w === mon.m.width && modelData.h === mon.m.height && Math.round(modelData.hz) === Math.round(mon.m.refreshRate)
+                                            onPicked: { win.openMonitor = ""; win.changeMonitor(mon.m, modelData.value, mon.m.scale); }
+                                        }
+                                    }
+                                }
+                                Setting {
+                                    title: "Tamaño"
+                                    subtitle: "Más grande se lee mejor; más pequeño cabe más."
+                                    Segmented {
+                                        options: [{ label: "100 %", value: 1 }, { label: "125 %", value: 1.25 }, { label: "150 %", value: 1.5 }, { label: "200 %", value: 2 }]
+                                        current: Math.round(mon.m.scale * 100) / 100
+                                        onPicked: value => win.changeMonitor(mon.m, win.modeOf(mon.m), value)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Label { visible: win.blMax > 0; text: "Brillo" }
+                    Card {
+                        visible: win.blMax > 0
+                        Setting {
+                            first: true
+                            title: "Brillo de la pantalla"
+                            Slider {
+                                width: 260
+                                value: win.blValue; from: Math.max(1, win.blMax * 0.02); to: win.blMax
+                                onMoved: v => { win.blValue = v; blSend.restart(); }
+                            }
+                        }
+                    }
+                }
+
+                // ── sonido ──
+                Column {
+                    visible: win.section === "sonido"
+                    width: parent.width; spacing: 12
+                    Title { title: "Sonido"; subtitle: "Por dónde suena y por dónde se escucha." }
+                    Label { text: "Salida" }
+                    Card {
+                        Setting {
+                            first: true
+                            title: "Volumen"
+                            Slider {
+                                width: 240
+                                value: Pipewire.defaultAudioSink?.audio?.volume ?? 0
+                                onMoved: v => { if (Pipewire.defaultAudioSink?.audio) Pipewire.defaultAudioSink.audio.volume = v; }
+                            }
+                            Text { anchors.verticalCenter: parent.verticalCenter; width: 40; horizontalAlignment: Text.AlignRight; text: Math.round((Pipewire.defaultAudioSink?.audio?.volume ?? 0) * 100) + " %"; color: Theme.dim; font { family: Theme.mono; pixelSize: 12 } }
+                        }
+                        Setting {
+                            title: "Silencio"
+                            Switch {
+                                checked: Pipewire.defaultAudioSink?.audio?.muted ?? false
+                                onToggled: if (Pipewire.defaultAudioSink?.audio) Pipewire.defaultAudioSink.audio.muted = !Pipewire.defaultAudioSink.audio.muted
+                            }
+                        }
+                        Repeater {
+                            model: win.sinks
+                            Option {
+                                required property var modelData
+                                title: win.nodeName(modelData)
+                                selected: Pipewire.defaultAudioSink === modelData
+                                onPicked: Pipewire.preferredDefaultAudioSink = modelData
+                            }
+                        }
+                    }
+                    Label { text: "Entrada" }
+                    Card {
+                        Setting {
+                            visible: win.sources.length > 0
+                            first: true
+                            title: "Volumen del micrófono"
+                            Slider {
+                                width: 240
+                                value: Pipewire.defaultAudioSource?.audio?.volume ?? 0
+                                onMoved: v => { if (Pipewire.defaultAudioSource?.audio) Pipewire.defaultAudioSource.audio.volume = v; }
+                            }
+                            Text { anchors.verticalCenter: parent.verticalCenter; width: 40; horizontalAlignment: Text.AlignRight; text: Math.round((Pipewire.defaultAudioSource?.audio?.volume ?? 0) * 100) + " %"; color: Theme.dim; font { family: Theme.mono; pixelSize: 12 } }
+                        }
+                        Repeater {
+                            model: win.sources
+                            Option {
+                                required property var modelData
+                                title: win.nodeName(modelData)
+                                selected: Pipewire.defaultAudioSource === modelData
+                                onPicked: Pipewire.preferredDefaultAudioSource = modelData
+                            }
+                        }
+                        Setting { visible: win.sources.length === 0; first: true; title: "No hay micrófono"; subtitle: "Conecta uno para elegirlo aquí." }
+                    }
+                }
+
+                // ── apariencia ──
+                Column {
+                    visible: win.section === "apariencia"
+                    width: parent.width; spacing: 12
+                    Title { title: "Apariencia"; subtitle: "Modo y color del sistema. Se aplica también a las apps." }
+                    Label { text: "Modo" }
+                    Row {
+                        spacing: 14
+                        Repeater {
+                            model: [{ key: "dark", name: "Oscuro" }, { key: "light", name: "Claro" }]
+                            Column {
+                                required property var modelData
+                                readonly property bool on: Theme.mode === modelData.key
+                                readonly property bool dark: modelData.key === "dark"
+                                spacing: 8
+                                Rectangle {
+                                    width: 200; height: 124; radius: 14
+                                    color: dark ? "#0b0c11" : "#eef0f4"
+                                    border { width: on ? 2 : 1; color: on ? Theme.accent : Theme.alpha(Theme.text, 0.12) }
+                                    // miniatura: una ventana y la barra
+                                    Rectangle {
+                                        x: 18; y: 16; width: 120; height: 70; radius: 8
+                                        color: dark ? "#161821" : "#ffffff"
+                                        Rectangle { x: 10; y: 12; width: 60; height: 6; radius: 3; color: dark ? "#e9ebf1" : "#14161d"; opacity: 0.8 }
+                                        Rectangle { x: 10; y: 26; width: 90; height: 5; radius: 2.5; color: dark ? "#9ba1b1" : "#5c6271"; opacity: 0.6 }
+                                        Rectangle { x: 10; y: 38; width: 76; height: 5; radius: 2.5; color: dark ? "#9ba1b1" : "#5c6271"; opacity: 0.6 }
+                                        Rectangle { x: 10; y: 52; width: 30; height: 10; radius: 5; color: dark ? Theme.accentsDark[Theme.accentIndex] : Theme.accentsLight[Theme.accentIndex] }
+                                    }
+                                    Rectangle {
+                                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 8 }
+                                        height: 16; radius: 6
+                                        color: dark ? "#1a1c25" : "#ffffff"
+                                    }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Theme.mode = modelData.key }
+                                }
+                                Text { text: modelData.name; color: on ? Theme.accent : Theme.text; font { family: Theme.ui; pixelSize: 14; weight: on ? Font.DemiBold : Font.Normal } }
+                            }
+                        }
+                    }
+                    Label { text: "Color de acento" }
+                    Card {
+                        Setting {
+                            first: true
+                            title: ["Menta", "Azul", "Lila", "Naranja", "Grafito"][Theme.accentIndex] ?? ""
+                            subtitle: "Bordes de la ventana activa, botones, selección y carpetas."
+                            Repeater {
+                                model: Theme.accents
+                                Rectangle {
+                                    required property color modelData
+                                    required property int index
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 26; height: 26; radius: 13
+                                    color: modelData
+                                    Rectangle {
+                                        visible: Theme.accentIndex === parent.index
+                                        anchors { fill: parent; margins: -4 }
+                                        radius: width / 2
+                                        color: "transparent"
+                                        border { width: 2; color: parent.modelData }
+                                    }
+                                    MouseArea { anchors { fill: parent; margins: -4 } cursorShape: Qt.PointingHandCursor; onClicked: Theme.accentIndex = parent.index }
+                                }
+                            }
+                        }
+                    }
+                    Label { text: "Barra" }
+                    Card {
+                        Setting {
+                            first: true
+                            title: "Ocultar la barra"
+                            subtitle: "Deja toda la pantalla para las ventanas."
+                            Switch { checked: Ui.barHidden; onToggled: Ui.barHidden = !Ui.barHidden }
+                        }
+                    }
+                }
+
+                // ── ventanas ──
+                Column {
+                    visible: win.section === "ventanas"
+                    width: parent.width; spacing: 12
+                    Title { title: "Ventanas"; subtitle: "Cómo se colocan las ventanas y los atajos para manejarlas." }
+                    Card {
+                        Setting {
+                            first: true
+                            title: "Ordenar ventanas"
+                            subtitle: Ui.tiling ? "Mosaico: cada ventana nueva ocupa su hueco y nada queda tapado."
+                                                : "Libres: las ventanas se quedan donde las dejas, como en Windows o macOS."
+                            Switch { checked: Ui.tiling; onToggled: Ui.setTiling(!Ui.tiling) }
+                        }
+                    }
+                    Label { text: "Atajos de teclado" }
+                    Card {
+                        Repeater {
+                            model: [
+                                ["Super + Espacio", "Buscar y abrir apps"],
+                                ["Super + Intro", "Terminal"],
+                                ["Super + B", "Navegador"],
+                                ["Super + E", "Archivos"],
+                                ["Super + I", "Ajustes"],
+                                ["Super + Q", "Cerrar la ventana"],
+                                ["Super + F", "Pantalla completa"],
+                                ["Super + V", "Ventana libre o en el mosaico"],
+                                ["Super + ← → ↑ ↓", "Colocar la ventana"],
+                                ["Super + Alt + flechas", "Pasar a otra ventana"],
+                                ["Super + 1 … 9", "Ir a un escritorio"],
+                                ["Super + Mayús + 1 … 9", "Llevar la ventana a un escritorio"],
+                                ["Super + arrastrar", "Mover la ventana"],
+                                ["Super + botón derecho", "Cambiar su tamaño"],
+                                ["Ctrl + Mayús + Esc", "Monitor del sistema"]
+                            ]
+                            Setting {
+                                required property var modelData
+                                required property int index
+                                first: index === 0
+                                title: modelData[1]
+                                height: 46
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: keyText.implicitWidth + 16; height: 26; radius: 7
+                                    color: Theme.alpha(Theme.text, 0.07)
+                                    border { width: 1; color: Theme.alpha(Theme.text, 0.10) }
+                                    Text { id: keyText; anchors.centerIn: parent; text: modelData[0]; color: Theme.text; font { family: Theme.mono; pixelSize: 12 } }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ── teclado y ratón ──
+                Column {
+                    visible: win.section === "teclado"
+                    width: parent.width; spacing: 12
+                    Title { title: "Teclado y ratón"; subtitle: "Distribución del teclado y cómo responden el ratón y el panel táctil." }
+                    Label { text: "Distribución del teclado" }
+                    Card {
+                        Repeater {
+                            model: Prefs.layouts
+                            Option {
+                                required property var modelData
+                                required property int index
+                                first: index === 0
+                                title: modelData.name
+                                detail: modelData.layout + (modelData.variant ? " · " + modelData.variant : "")
+                                selected: Prefs.data.kbLayout === modelData.layout && Prefs.data.kbVariant === modelData.variant
+                                onPicked: Prefs.setLayout(modelData)
+                            }
+                        }
+                    }
+                    Rectangle {
+                        width: parent.width; height: 42; radius: 11
+                        color: Theme.hover
+                        border { width: 1; color: tryIt.activeFocus ? Theme.alpha(Theme.accent, 0.7) : "transparent" }
+                        TextInput {
+                            id: tryIt
+                            anchors { fill: parent; leftMargin: 14; rightMargin: 14 }
+                            verticalAlignment: TextInput.AlignVCenter
+                            color: Theme.text; font { family: Theme.ui; pixelSize: 15 }
+                            clip: true
+                            Text { visible: !parent.text; anchors.verticalCenter: parent.verticalCenter; text: "Prueba a escribir aquí: ñ, ç, @, €…"; color: Theme.alpha(Theme.dim, 0.7); font: parent.font }
+                        }
+                    }
+                    Label { text: "Ratón" }
+                    Card {
+                        Setting {
+                            first: true
+                            title: "Velocidad del puntero"
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: "lenta"; color: Theme.dim; font { family: Theme.ui; pixelSize: 12 } }
+                            Slider {
+                                width: 200
+                                from: -1; to: 1
+                                value: Prefs.data.mouseSpeed
+                                onMoved: v => { Prefs.data.mouseSpeed = Math.round(v * 20) / 20; speedCommit.restart(); }
+                                Timer { id: speedCommit; interval: 150; onTriggered: Prefs.commit() }
+                            }
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: "rápida"; color: Theme.dim; font { family: Theme.ui; pixelSize: 12 } }
+                        }
+                        Setting {
+                            title: "Desplazamiento natural"
+                            subtitle: "La rueda mueve el contenido, como en un móvil."
+                            Switch { checked: Prefs.data.mouseNatural; onToggled: { Prefs.data.mouseNatural = !Prefs.data.mouseNatural; Prefs.commit(); } }
+                        }
+                    }
+                    Label { text: "Panel táctil" }
+                    Card {
+                        Setting {
+                            first: true
+                            title: "Tocar para hacer clic"
+                            Switch { checked: Prefs.data.tapToClick; onToggled: { Prefs.data.tapToClick = !Prefs.data.tapToClick; Prefs.commit(); } }
+                        }
+                        Setting {
+                            title: "Desplazamiento natural"
+                            subtitle: "Los dedos mueven el contenido."
+                            Switch { checked: Prefs.data.touchpadNatural; onToggled: { Prefs.data.touchpadNatural = !Prefs.data.touchpadNatural; Prefs.commit(); } }
+                        }
+                    }
+                }
+
+                // ── fecha y hora ──
+                Column {
+                    visible: win.section === "fecha"
+                    width: parent.width; spacing: 12
+                    Title { title: "Fecha y hora"; subtitle: win.es.toString(clock.date, "dddd, d 'de' MMMM 'de' yyyy · HH:mm:ss") }
+                    Error { text: win.actionError }
+                    Card {
+                        Setting {
+                            first: true
+                            title: "Hora automática"
+                            subtitle: win.ntp ? (win.ntpSynced ? "Sincronizada por internet." : "Esperando a la red para sincronizar.") : "La hora no se corrige sola."
+                            Switch {
+                                checked: win.ntp
+                                onToggled: win.run(["timedatectl", "set-ntp", win.ntp ? "false" : "true"], "cambiar la hora automática", win.readTime)
+                            }
+                        }
+                        Setting {
+                            title: "Zona horaria"
+                            subtitle: win.tz.replace(/_/g, " ")
+                        }
+                    }
+                    Rectangle {
+                        width: parent.width; height: 42; radius: 11
+                        color: Theme.hover
+                        border { width: 1; color: tzSearch.activeFocus ? Theme.alpha(Theme.accent, 0.7) : "transparent" }
+                        TextInput {
+                            id: tzSearch
+                            anchors { fill: parent; leftMargin: 14; rightMargin: 14 }
+                            verticalAlignment: TextInput.AlignVCenter
+                            color: Theme.text; font { family: Theme.ui; pixelSize: 15 }
+                            clip: true
+                            Text { visible: !parent.text; anchors.verticalCenter: parent.verticalCenter; text: "Buscar ciudad para cambiar la zona…"; color: Theme.alpha(Theme.dim, 0.7); font: parent.font }
+                        }
+                    }
+                    Card {
+                        visible: tzSearch.text.length > 0
+                        Repeater {
+                            model: tzSearch.text ? win.zones.filter(z => z.toLowerCase().replace(/_/g, " ").indexOf(tzSearch.text.toLowerCase()) >= 0).slice(0, 8) : []
+                            Option {
+                                required property string modelData
+                                required property int index
+                                first: index === 0
+                                title: modelData.replace(/_/g, " ").replace("/", " · ")
+                                selected: modelData === win.tz
+                                onPicked: {
+                                    win.run(["timedatectl", "set-timezone", modelData], "cambiar la zona horaria", win.readTime);
+                                    tzSearch.text = "";           // al vaciar la búsqueda esta fila desaparece: lo último
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ── acerca de ──
+                Column {
+                    visible: win.section === "acerca"
+                    width: parent.width; spacing: 12
+                    Row {
+                        spacing: 18
+                        bottomPadding: 10
+                        Image {
+                            anchors.verticalCenter: parent.verticalCenter
+                            source: Qt.resolvedUrl("icons/logo.png")
+                            width: 64; height: 64; sourceSize: Qt.size(128, 128)
+                            layer.enabled: true
+                            layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.accent }
+                        }
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 4
+                            Text { text: win.about.os || "Orbe OS"; color: Theme.text; font { family: Theme.ui; pixelSize: 26; weight: Font.Bold } }
+                            Text {
+                                text: (win.about.live ? "Sistema en vivo" : "Versión " + (win.about.ver || "rolling")) + (win.about.model ? " · " + win.about.model : "")
+                                color: Theme.dim; font { family: Theme.ui; pixelSize: 14 }
+                            }
+                        }
+                    }
+                    Card {
+                        visible: win.about.live === "1"
+                        Setting {
+                            first: true
+                            title: "Instalar Orbe en este equipo"
+                            subtitle: "Ahora mismo funciona desde el USB y no guarda nada al apagar."
+                            Button { text: "Instalar"; primary: true; onClicked: { Ui.installerOpen = true; Ui.settingsOpen = false; } }
+                        }
+                    }
+                    Card {
+                        Setting { first: true; title: "Nombre del equipo"; Value { text: win.about.host || "" } }
+                        Setting {
+                            title: "Procesador"
+                            Value { text: (win.about.cpu || "").replace(/\(R\)|\(TM\)|CPU|Processor/g, "").replace(/\s+/g, " ").trim() + (win.about.cores ? " · " + win.about.cores + " hilos" : ""); width: 360; elide: Text.ElideLeft }
+                        }
+                        Setting { title: "Memoria"; Value { text: win.about.mem ? win.fmt(win.about.mem / 1073741824, 0) + " GB" : "" } }
+                        Setting { title: "Gráficos"; Value { text: win.about.gpu || ""; width: 360; elide: Text.ElideLeft } }
+                        Setting {
+                            visible: !win.about.live      // en vivo, «/» es la memoria del USB, no un disco
+                            title: "Disco"
+                            Value {
+                                readonly property var d: (win.about.disk || "").split(" ")
+                                text: d.length === 2 ? win.gb(+d[1]) + " libres de " + win.gb(+d[0]) : ""
+                            }
+                        }
+                        Setting { title: "Linux"; Value { text: win.about.kernel || "" } }
+                        Setting { title: "Hyprland"; Value { text: win.about.hypr || "" } }
+                    }
+                }
+            }
+        }
+    }
+}

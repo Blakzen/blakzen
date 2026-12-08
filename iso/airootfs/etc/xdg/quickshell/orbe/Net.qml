@@ -41,6 +41,6 @@ Singleton {
     function secured(n) { return n.security !== WifiSecurityType.Open && n.security !== WifiSecurityType.Owe; }
     function setWifi(on) { Networking.wifiEnabled = on; }
 
-    // buscar redes solo mientras el panel rápido está abierto
-    Binding { when: net.wifi !== null; target: net.wifi; property: "scannerEnabled"; value: Ui.panelOpen }
+    // buscar redes solo mientras alguien las está mirando (panel rápido o Ajustes › Red)
+    Binding { when: net.wifi !== null; target: net.wifi; property: "scannerEnabled"; value: Ui.panelOpen || Ui.settingsOpen && Ui.settingsSection === "red" }
 }

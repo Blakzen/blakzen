@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Ajustes
+GenericName=Configuración del sistema
+Comment=Red, pantalla, sonido, apariencia, teclado, fecha y hora
+Keywords=configuración;preferencias;wifi;red;pantalla;resolución;sonido;volumen;tema;oscuro;claro;teclado;ratón;hora;zona;
+Icon=orbe-settings
+Exec=qs -c orbe ipc call settings open
+Terminal=false
+Categories=Settings;System;

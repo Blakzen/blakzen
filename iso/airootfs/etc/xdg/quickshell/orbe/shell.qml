@@ -8,6 +8,8 @@ ShellRoot {
     Launcher { id: launcher }
     Monitor {}
     Installer {}
+    Settings {}
+    Auth {}
 
     // órdenes externas: qs -c orbe ipc call panel toggle
     IpcHandler {
@@ -43,6 +45,12 @@ ShellRoot {
     IpcHandler {
         target: "installer"
         function open(): void { Ui.installerOpen = true }
+    }
+    IpcHandler {
+        target: "settings"
+        function open(): void { Ui.settingsOpen = true }
+        // qs -c orbe ipc call settings view pantalla
+        function view(section: string): void { if (section) Ui.settingsSection = section; Ui.settingsOpen = true }
     }
     IpcHandler {
         target: "bar"

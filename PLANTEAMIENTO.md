@@ -67,7 +67,7 @@ El problema no es que falten escritorios, es la **inconsistencia**: dos toolkits
 **Fase 2 — Identidad.** Tema GTK y Qt, iconos, cursor, tipografías, fondo, Plymouth, login, notificaciones y panel rápido.
 *Hecho cuando:* no queda ninguna pantalla, del arranque al apagado, con el aspecto por defecto de otro proyecto.
 
-**Fase 3 — Sistema completo.** Instalador gráfico (propio, en el shell; hecho), aplicación de ajustes, selección de apps por defecto.
+**Fase 3 — Sistema completo.** Instalador gráfico (propio, en el shell; hecho), aplicación de ajustes (primera versión hecha), selección de apps por defecto.
 *Hecho cuando:* alguien que no eres tú lo instala en un portátil real sin ayuda.
 
 **Fase 4 — Distribución.** Repositorio de paquetes propio, ISOs publicadas, web. Valorar actualizaciones atómicas con vuelta atrás (instantáneas Btrfs).
@@ -139,3 +139,16 @@ Fase 0: crear el perfil `archiso` y el script de construcción y arranque en QEM
   - Una red conectada o guardada ofrece Desconectar/Conectar y Olvidar.
   - El instalador copia al disco las wifis guardadas en el sistema en vivo.
   - Falta: redes ocultas, WPA-Enterprise (eduroam), compartir conexión y VPN.
+- Ajustes (`Settings.qml`; Super + I, el engranaje del panel rápido o «Ajustes» en el lanzador):
+  - **Red:** wifi (la misma lista que el panel, `WifiList.qml`) y estado del cable.
+  - **Pantalla:** resolución y tamaño (100–200 %) por pantalla, más el brillo en portátiles (vía logind, sin permisos extra). Un cambio de resolución o tamaño se deshace solo a los 15 s si no se confirma.
+  - **Sonido:** volumen, silencio y dispositivo de salida y de entrada (PipeWire).
+  - **Apariencia:** modo claro u oscuro, color de acento y ocultar la barra.
+  - **Ventanas:** mosaico o libres, y la lista de atajos de teclado.
+  - **Teclado y ratón:** distribución del teclado (11 opciones), velocidad del puntero, desplazamiento natural y tocar para hacer clic.
+  - **Fecha y hora:** hora automática (NTP) y zona horaria. Las dos piden la contraseña de administrador.
+  - **Acerca de:** equipo, procesador, memoria, gráficos, disco y versiones. En el sistema en vivo, un botón para instalar.
+  - Lo que vive en Hyprland (teclado, ratón, pantallas) se guarda en `~/.config/orbe/ajustes.json` (`Prefs.qml`). Se traduce a `~/.config/orbe/hypr.lua`, que `hyprland.lua` carga al final, y se aplica en caliente con `hyprctl eval`.
+  - Agente de polkit propio (`Auth.qml`): un diálogo pide la contraseña cuando algo necesita permisos de administrador. Los mensajes habituales están traducidos al español.
+  - Falta: cambiar la contraseña y el nombre del equipo, idioma del sistema, notificaciones, energía y suspensión, Bluetooth, disposición de varias pantallas, apps por defecto y actualizaciones.
+  - «Ajustes de Qt6» (qt6ct) queda oculto en el lanzador para no confundirlo con Ajustes.

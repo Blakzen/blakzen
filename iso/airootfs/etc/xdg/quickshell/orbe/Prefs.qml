@@ -1,0 +1,85 @@
+pragma Singleton
+
+import Quickshell
+import Quickshell.Io
+import QtQuick
+
+// Preferencias de Ajustes que viven en Hyprland (teclado, ratón, pantallas).
+// Se guardan en ~/.config/orbe/ajustes.json y se traducen a ~/.config/orbe/hypr.lua,
+// que hyprland.lua carga al arrancar; al cambiarlas se aplican también en caliente.
+Singleton {
+    id: prefs
+
+    readonly property string dir: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/orbe"
+    readonly property alias data: adapter
+
+    // distribuciones de teclado que se ofrecen
+    readonly property var layouts: [
+        { name: "Español", layout: "es", variant: "" },
+        { name: "Español (Latinoamérica)", layout: "latam", variant: "" },
+        { name: "Catalán", layout: "es", variant: "cat" },
+        { name: "Inglés (EE. UU.)", layout: "us", variant: "" },
+        { name: "Inglés internacional", layout: "us", variant: "intl" },
+        { name: "Inglés (Reino Unido)", layout: "gb", variant: "" },
+        { name: "Francés", layout: "fr", variant: "" },
+        { name: "Alemán", layout: "de", variant: "" },
+        { name: "Italiano", layout: "it", variant: "" },
+        { name: "Portugués", layout: "pt", variant: "" },
+        { name: "Portugués (Brasil)", layout: "br", variant: "" }
+    ]
+
+    FileView {
+        id: file
+        path: prefs.dir + "/ajustes.json"
+        printErrors: false
+        onAdapterUpdated: writeAdapter()
+        onLoadFailed: error => { if (error === FileViewError.FileNotFound) writeAdapter(); }
+
+        JsonAdapter {
+            id: adapter
+            property string kbLayout: "es"
+            property string kbVariant: ""
+            property real mouseSpeed: 0             // -1 … 1 (sensitivity de Hyprland)
+            property bool mouseNatural: false
+            property bool touchpadNatural: true
+            property bool tapToClick: true
+            property var monitors: ({})             // salida → { mode, scale }
+        }
+    }
+
+    FileView { id: luaFile; path: prefs.dir + "/hypr.lua"; printErrors: false }
+
+    function q(s) { return JSON.stringify(String(s)); }      // cadena válida también en Lua
+    function b(v) { return v ? "true" : "false"; }
+
+    function lua() {
+        const a = adapter;
+        const out = [
+            "-- Generado por Ajustes de Orbe a partir de ajustes.json: no se edita a mano.",
+            "hl.config({ input = { kb_layout = " + q(a.kbLayout) + ", kb_variant = " + q(a.kbVariant)
+                + ", sensitivity = " + Number(a.mouseSpeed).toFixed(2) + ", natural_scroll = " + b(a.mouseNatural)
+                + ", touchpad = { natural_scroll = " + b(a.touchpadNatural) + ", tap_to_click = " + b(a.tapToClick) + " } } })"
+        ];
+        const m = a.monitors || {};
+        for (const name in m)
+            out.push("hl.monitor({ output = " + q(name) + ", mode = " + q(m[name].mode || "preferred")
+                + ", position = \"auto\", scale = " + (Number(m[name].scale) || 1) + " })");
+        return out.join("\n") + "\n";
+    }
+
+    // guarda y aplica: se llama después de cambiar cualquier valor de data
+    function commit() {
+        const text = lua();
+        luaFile.setText(text);
+        // sin la línea de comentario: hyprctl tomaría el «--» inicial por una opción
+        Quickshell.execDetached(["hyprctl", "eval", text.split("\n").filter(l => !l.startsWith("--")).join("\n")]);
+    }
+
+    function setLayout(l) { adapter.kbLayout = l.layout; adapter.kbVariant = l.variant; commit(); }
+    function setMonitor(name, mode, scale) {
+        const m = Object.assign({}, adapter.monitors || {});
+        m[name] = { mode: mode, scale: scale };
+        adapter.monitors = m;
+        commit();
+    }
+}

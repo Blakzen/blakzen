@@ -50,10 +50,12 @@ APPS = {
     "org.gnome.Nautilus": f'<path {S} d="M34 50a6 6 0 0 1 6-6h14l8 8h26a6 6 0 0 1 6 6v28a6 6 0 0 1-6 6H40a6 6 0 0 1-6-6z"/>',
     "foot": f'<path {S} d="M40 48l18 16-18 16M66 82h22"/>',
     "orbe-monitor": f'<path {S} d="M30 70h16l8-20 12 36 10-24 6 8h16"/>',
+    "orbe-settings": f'<circle {S} cx="64" cy="64" r="23"/><circle {S} cx="64" cy="64" r="9"/><path fill="none" stroke="{ACC}" stroke-width="9" stroke-linecap="round" d="M87.1 73.6L95.4 77.0 M73.6 87.1L77.0 95.4 M54.4 87.1L51.0 95.4 M40.9 73.6L32.6 77.0 M40.9 54.4L32.6 51.0 M54.4 40.9L51.0 32.6 M73.6 40.9L77.0 32.6 M87.1 54.4L95.4 51.0"/>',
     "qt6ct": f'<path {S} d="M36 48h56M36 80h56"/><circle fill="#1a1d27" stroke="{ACC}" stroke-width="6" cx="54" cy="48" r="9"/><circle fill="#1a1d27" stroke="{ACC}" stroke-width="6" cx="76" cy="80" r="9"/>',
 }
 APP_ALIASES = {"system-file-manager": "org.gnome.Nautilus", "utilities-terminal": "foot",
-               "foot-symbolic": None, "preferences-desktop-theme": "qt6ct"}
+               "foot-symbolic": None, "preferences-desktop-theme": "qt6ct",
+               "preferences-system": "orbe-settings"}
 
 def app(glyph):
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
