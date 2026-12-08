@@ -83,7 +83,11 @@ El problema no es que falten escritorios, es la **inconsistencia**: dos toolkits
 ## Pendiente para más adelante
 
 - **Bajar el consumo de memoria en modo texto.** Medido en la Fase 0 (8 dic 2026): ~260 MiB según `free` en la ISO live, frente al objetivo de < 150 MiB. Los procesos solo ocupan ~35 MiB; falta averiguar cuánto es kernel y cuánto sobrecarga del sistema live, y medirlo en un sistema instalado en disco. Aplazado por decisión propia hasta después de la Fase 1.
-- **Identidad del sistema.** `/etc/os-release` sigue diciendo "Arch Linux"; requiere un paquete propio (Fase 2).
+- ~~**Identidad del sistema.**~~ Hecho (8 dic 2026), de momento sin paquete propio:
+  - El `os-release` de Orbe (`ID=orbe`, `ID_LIKE=arch`, `LOGO=orbe-logo`) está en `/usr/share/orbe/os-release`.
+  - El hook de pacman `00-orbe-release.hook` lo aplica con `/usr/local/bin/orbe-release` cada vez que se instala o actualiza `filesystem`. Así sobrevive a las actualizaciones y llega también al initramfs.
+  - El logo del sistema está en hicolor (`tools/gen_logo.py aplicar C`).
+  - Cuando haya repositorio propio, conviene empaquetarlo todo como `orbe-release`.
 - **Firmware de hardware.** La ISO no incluye `linux-firmware`; hará falta para probar en un equipo real.
 
 ## Siguiente paso

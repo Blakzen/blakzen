@@ -2,7 +2,8 @@
 """Logo de Orbe: genera la hoja de conceptos y los archivos finales (PNG de arranque y SVG del shell).
 
   tools/gen_logo.py conceptos   -> capturas/logo-conceptos.png
-  tools/gen_logo.py aplicar A   -> escribe el concepto elegido en el tema de arranque y en el shell
+  tools/gen_logo.py aplicar C   -> escribe el concepto elegido en el tema de arranque, el shell y el
+                                   icono del sistema (orbe-logo en hicolor). El elegido es C, Órbita.
 """
 import math, os, sys
 from PIL import Image, ImageChops, ImageDraw, ImageFont
@@ -111,6 +112,11 @@ def aplicar(key):
     icons = os.path.join(ROOT, "shell/icons")
     render(fn, 96).save(os.path.join(icons, "logo.png"))  # blanco: el shell lo tiñe con el acento
     render(fn, 512).save(os.path.join(ROOT, "capturas", "logo.png"))
+    # logo del sistema (LOGO=orbe-logo en os-release): menta, visible sobre claro y oscuro
+    for size in (16, 24, 32, 48, 64, 128, 256):
+        d = os.path.join(ROOT, f"iso/airootfs/usr/share/icons/hicolor/{size}x{size}/apps")
+        os.makedirs(d, exist_ok=True)
+        render(fn, size, (124, 245, 200)).save(os.path.join(d, "orbe-logo.png"))
     print("aplicado:", key, name)
 
 

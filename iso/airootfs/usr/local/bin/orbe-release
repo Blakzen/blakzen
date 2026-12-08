@@ -1,0 +1,15 @@
+#!/bin/sh
+# Identidad del sistema: sustituye el os-release de Arch (paquete filesystem) por el de Orbe.
+# Lo lanza el hook de pacman 00-orbe-release.hook cada vez que se instala o actualiza filesystem,
+# y antes de que mkinitcpio genere el initramfs (que copia os-release).
+set -e
+src=/usr/share/orbe/os-release
+dst=/usr/lib/os-release
+[ -r "$src" ] || exit 0
+# conserva lo que archiso añade al construir la ISO (IMAGE_ID, IMAGE_VERSION)
+extra=$(grep -E '^(IMAGE_ID|IMAGE_VERSION|VERSION_ID)=' "$dst" 2>/dev/null || true)
+{ cat "$src"; [ -n "$extra" ] && printf '%s\n' "$extra"; } > "$dst.orbe"
+mv -f "$dst.orbe" "$dst"
+chmod 644 "$dst"
+# /etc/os-release es un enlace a /usr/lib/os-release; si alguien lo convirtió en archivo, se rehace
+[ -L /etc/os-release ] || ln -sf ../usr/lib/os-release /etc/os-release
