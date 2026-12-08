@@ -214,8 +214,10 @@ def main():
         sh("mountpoint -q /etc/xdg/quickshell/orbe || { modprobe 9pnet_virtio; "
            "mount -t 9p -o trans=virtio,ro shell /etc/xdg/quickshell/orbe; }")
         print(sh("sudo -u orbe bash -c " + shlex.quote(
+            # lo lanza Hyprland: así queda en la sesión gráfica (polkit, logind) y no en la de la consola
             SESSION + "pkill -x qs; pkill -x quickshell; sleep 0.5; "
-            "(setsid qs -c orbe >/tmp/shell.log 2>&1 &); sleep 2; grep -E 'WARN|ERROR|rror' /tmp/shell.log | head -20")))
+            "hyprctl eval 'hl.exec_cmd(\"qs -c orbe >/tmp/shell.log 2>&1\")' >/dev/null; "
+            "sleep 2; grep -E 'WARN|ERROR|rror' /tmp/shell.log | grep -v 'built against' | head -20")))
     else:
         sys.exit(__doc__)
 

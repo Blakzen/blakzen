@@ -192,6 +192,15 @@ PanelWindow {
                 spacing: 10
                 Image {
                     anchors.verticalCenter: parent.verticalCenter
+                    visible: Net.devices.length > 0
+                    source: Qt.resolvedUrl("icons/" + Net.icon + ".svg")
+                    sourceSize { width: 40; height: 40 }
+                    width: 20; height: 20
+                    layer.enabled: true
+                    layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.text }
+                }
+                Image {
+                    anchors.verticalCenter: parent.verticalCenter
                     readonly property bool muted: Pipewire.defaultAudioSink?.audio?.muted ?? false
                     source: Qt.resolvedUrl(muted ? "icons/muted.svg" : "icons/volume.svg")
                     sourceSize { width: 40; height: 40 }

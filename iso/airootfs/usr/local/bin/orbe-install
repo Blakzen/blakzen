@@ -161,6 +161,15 @@ d = json.load(open(p))
 d.get("policies", {}).get("Preferences", {}).pop("browser.cache.disk.enable", None)
 json.dump(d, open(p, "w"), indent=2, ensure_ascii=False)
 EOF
+# las redes wifi que se conectaron en vivo siguen funcionando en el sistema instalado
+# (la copia sale del squashfs, que no las tiene; vienen de la capa de escritura del vivo)
+if compgen -G "/etc/NetworkManager/system-connections/*" >/dev/null; then
+    install -d -m 700 "$MNT/etc/NetworkManager/system-connections"
+    for f in /etc/NetworkManager/system-connections/*; do
+        sed '/^permissions=/d' "$f" > "$MNT/etc/NetworkManager/system-connections/$(basename "$f")"
+        chmod 600 "$MNT/etc/NetworkManager/system-connections/$(basename "$f")"
+    done
+fi
 
 genfstab -U "$MNT" > "$MNT/etc/fstab" || die "No se pudo generar fstab"
 echo "$HOSTNAME_" > "$MNT/etc/hostname"

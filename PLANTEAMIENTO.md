@@ -88,7 +88,11 @@ El problema no es que falten escritorios, es la **inconsistencia**: dos toolkits
   - El hook de pacman `00-orbe-release.hook` lo aplica con `/usr/local/bin/orbe-release` cada vez que se instala o actualiza `filesystem`. Así sobrevive a las actualizaciones y llega también al initramfs.
   - El logo del sistema está en hicolor (`tools/gen_logo.py aplicar C`).
   - Cuando haya repositorio propio, conviene empaquetarlo todo como `orbe-release`.
-- **Firmware y wifi.** La ISO no incluye `linux-firmware` ni gestor de wifi (iwd o NetworkManager); harán falta para instalar en un equipo real.
+- ~~**Firmware y wifi.**~~ Hecho (8 dic 2026):
+  - La ISO lleva `linux-firmware` (todas sus partes), `sof-firmware` (audio de portátiles), microcódigo Intel y AMD y `wireless-regdb`. Pasa de 1,1 a 1,7 GB.
+  - La red la lleva NetworkManager (con wpa_supplicant), en lugar de systemd-networkd. Los DNS van a systemd-resolved.
+  - El preset `/etc/systemd/system-preset/10-orbe.preset` evita que el primer arranque, sin machine-id, vuelva a encender networkd.
+  - Probado en QEMU con radios simuladas (`mac80211_hwsim` + `hostapd`, script `.cache/vm/shots/wifi-ap.sh`). Falta probarlo con una tarjeta wifi real.
 
 ## Siguiente paso
 
@@ -128,3 +132,10 @@ Fase 0: crear el perfil `archiso` y el script de construcción y arranque en QEM
   - Sin red: copia el propio sistema en vivo (squashfs) y deshace lo que es solo del modo en vivo (autologin, sudo sin contraseña, hooks de archiso, caché de Firefox). La cuenta `orbe` se sustituye por la del usuario, que entra en `wheel`; root queda bloqueada.
   - `orbe-install --list` da los discos en JSON (sin el USB de arranque y sin los de menos de 12 GB). La app lo lanza con `sudo -n` y le pasa la contraseña por stdin.
   - Falta: particionado manual o junto a otro sistema, cifrado, elegir distribución de teclado e idioma.
+- Red en el shell (`Net.qml`, módulo `Quickshell.Networking` sobre NetworkManager):
+  - La barra muestra un icono de cable, de wifi según la intensidad o de wifi apagada.
+  - En el panel rápido, la casilla Wi-Fi la enciende o la apaga, y debajo salen hasta seis redes (busca solo con el panel abierto).
+  - Una red abierta o guardada se conecta con un clic. Una protegida pide la contraseña en la propia fila. Si la contraseña falla, la conexión se olvida y se vuelve a pedir.
+  - Una red conectada o guardada ofrece Desconectar/Conectar y Olvidar.
+  - El instalador copia al disco las wifis guardadas en el sistema en vivo.
+  - Falta: redes ocultas, WPA-Enterprise (eduroam), compartir conexión y VPN.
