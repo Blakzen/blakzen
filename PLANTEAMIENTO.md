@@ -67,7 +67,7 @@ El problema no es que falten escritorios, es la **inconsistencia**: dos toolkits
 **Fase 2 — Identidad.** Tema GTK y Qt, iconos, cursor, tipografías, fondo, Plymouth, login, notificaciones y panel rápido.
 *Hecho cuando:* no queda ninguna pantalla, del arranque al apagado, con el aspecto por defecto de otro proyecto.
 
-**Fase 3 — Sistema completo.** Instalador gráfico (Calamares con tema propio), aplicación de ajustes, selección de apps por defecto.
+**Fase 3 — Sistema completo.** Instalador gráfico (propio, en el shell; hecho), aplicación de ajustes, selección de apps por defecto.
 *Hecho cuando:* alguien que no eres tú lo instala en un portátil real sin ayuda.
 
 **Fase 4 — Distribución.** Repositorio de paquetes propio, ISOs publicadas, web. Valorar actualizaciones atómicas con vuelta atrás (instantáneas Btrfs).
@@ -88,7 +88,7 @@ El problema no es que falten escritorios, es la **inconsistencia**: dos toolkits
   - El hook de pacman `00-orbe-release.hook` lo aplica con `/usr/local/bin/orbe-release` cada vez que se instala o actualiza `filesystem`. Así sobrevive a las actualizaciones y llega también al initramfs.
   - El logo del sistema está en hicolor (`tools/gen_logo.py aplicar C`).
   - Cuando haya repositorio propio, conviene empaquetarlo todo como `orbe-release`.
-- **Firmware de hardware.** La ISO no incluye `linux-firmware`; hará falta para probar en un equipo real.
+- **Firmware y wifi.** La ISO no incluye `linux-firmware` ni gestor de wifi (iwd o NetworkManager); harán falta para instalar en un equipo real.
 
 ## Siguiente paso
 
@@ -99,7 +99,7 @@ Fase 0: crear el perfil `archiso` y el script de construcción y arranque en QEM
 - Iconos: las carpetas ya son propias (tema Orbe, `tools/gen_icons.py`), pero con el menta fijo. Las apps propias del sistema también (Archivos, Foot, Ajustes de Qt6); Firefox conserva su logo. Cada app nueva que se instale traerá su icono original.
 - Modo claro/oscuro y acento: `orbe-style` (lo llama el shell) los lleva a GTK 4 (en vivo, vía `@media (prefers-color-scheme)`), GTK 3, iconos, Firefox (tema claro/oscuro y acento en vivo, vía `orbe.cfg`), foot (en vivo con SIGUSR1/2) y Hyprland, y los guarda en `~/.config/orbe/`. Las apps que ya están abiertas no actualizan sus iconos hasta reiniciarse (Archivos sigue vivo en segundo plano aunque se cierre su ventana, y el lanzador guarda en caché los iconos de apps hasta reiniciar el shell).
 - Monitor del sistema (Ctrl+Mayús+Esc, lanzador o panel rápido): datos de `orbe-stats` (gawk sobre /proc). Falta GPU y temperatura en hardware real sin probar; «Finalizar» solo puede con procesos del propio usuario.
-- Sistema en vivo: espacio de escritura subido a `cow_spacesize=50%` (256 MB se llenaban con la caché de Firefox) y caché de disco de Firefox desactivada. **Al instalar, volver a activar `browser.cache.disk.enable`.**
+- Sistema en vivo: espacio de escritura subido a `cow_spacesize=50%` (256 MB se llenaban con la caché de Firefox) y caché de disco de Firefox desactivada. Al instalar se vuelve a activar (lo hace `orbe-install`).
 - Manejo de ventanas (`/usr/share/orbe/hypr/windows.lua`, capa `SnapOverlay.qml`):
   - Por defecto, mosaico.
   - Al arrastrar una ventana (Super + arrastrar, o la barra de título si la app la dibuja) aparecen zonas sugeridas: los bordes de la pantalla (mitades, esquinas en cuartos, arriba maximiza) y una barra de distribuciones arriba (½·½, ⅔·⅓, ⅓·⅔, cuartos, maximizar y «volver al mosaico»).
@@ -117,8 +117,14 @@ Fase 0: crear el perfil `archiso` y el script de construcción y arranque en QEM
 - Pantalla de inicio de sesión (`greeter.qml`, lanzada por `/usr/local/bin/orbe-greeter` en un Hyprland mínimo con `/usr/share/orbe/greeter/hyprland.lua`):
   - Muestra reloj, usuarios (UID 1000–59999; con varios, se elige con las flechas o pulsando su nombre) y la contraseña. También reutiliza el fondo y el tema del escritorio y tiene botones de reiniciar y apagar.
   - Avisa del bloqueo de `pam_faillock` tras tres fallos.
-  - En el sistema en vivo se entra directamente (`initial_session`) y el greeter aparece al cerrar sesión. **Al instalar, quitar `[initial_session]` de `/etc/greetd/config.toml`.**
+  - En el sistema en vivo se entra directamente (`initial_session`) y el greeter aparece al cerrar sesión. Al instalar se quita (lo hace `orbe-install`).
   - El greeter usa el tema por defecto (oscuro, menta): no puede leer el modo y el acento de cada usuario.
   - La cuenta `orbe` del sistema en vivo no tiene contraseña, así que PAM acepta cualquiera.
 - Paleta Qt (qt6ct) sin probar: no hay ninguna app Qt instalada.
 - Diálogos GTK3 y selector de archivos del portal sin revisar.
+- Instalador (app «Instalar Orbe» del sistema en vivo, `Installer.qml`; trabajo real en `/usr/local/bin/orbe-install`):
+  - Pasos: bienvenida, disco, cuenta (nombre, usuario sugerido, contraseña, equipo), región (zona horaria; teclado español fijo), resumen con confirmación de borrado e instalación con progreso.
+  - Solo disco completo: GPT con `/boot` FAT32 de 1 GiB y raíz ext4. Arranca con systemd-boot en UEFI o extlinux en BIOS (probados los dos en QEMU).
+  - Sin red: copia el propio sistema en vivo (squashfs) y deshace lo que es solo del modo en vivo (autologin, sudo sin contraseña, hooks de archiso, caché de Firefox). La cuenta `orbe` se sustituye por la del usuario, que entra en `wheel`; root queda bloqueada.
+  - `orbe-install --list` da los discos en JSON (sin el USB de arranque y sin los de menos de 12 GB). La app lo lanza con `sudo -n` y le pasa la contraseña por stdin.
+  - Falta: particionado manual o junto a otro sistema, cifrado, elegir distribución de teclado e idioma.

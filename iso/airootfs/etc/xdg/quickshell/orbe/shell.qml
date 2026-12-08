@@ -7,6 +7,7 @@ import QtQuick
 ShellRoot {
     Launcher { id: launcher }
     Monitor {}
+    Installer {}
 
     // órdenes externas: qs -c orbe ipc call panel toggle
     IpcHandler {
@@ -38,6 +39,10 @@ ShellRoot {
             Ui.snapAlt = alt;
             Ui.snapActive = active;
         }
+    }
+    IpcHandler {
+        target: "installer"
+        function open(): void { Ui.installerOpen = true }
     }
     IpcHandler {
         target: "bar"

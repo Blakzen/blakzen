@@ -12,6 +12,7 @@ Singleton {
     property bool monitorOpen: false
     property string monitorTab: "perf"        // perf | procs
     property string monitorSection: "cpu"     // cpu | mem | disk | net | bat
+    property bool installerOpen: false
 
     // arrastre de ventanas (lo alimenta /usr/share/orbe/hypr/windows.lua)
     property bool snapActive: false

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Instalar Orbe
+Comment=Instala Orbe OS en el disco de este equipo
+Exec=qs -c orbe ipc call installer open
+Icon=orbe-logo
+Categories=System;
