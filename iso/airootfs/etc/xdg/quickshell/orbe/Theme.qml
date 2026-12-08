@@ -52,7 +52,11 @@ Singleton {
         onTriggered: if (theme.loaded) theme.apply()
     }
 
+    // en la pantalla de inicio (usuario «greeter») solo se usa el tema, no se aplica al sistema
+    readonly property bool greeter: Quickshell.env("ORBE_GREETER") === "1"
+
     function apply() {
+        if (greeter) return;
         const i = Math.max(0, Math.min(accentsDark.length - 1, accentIndex));
         Quickshell.execDetached(["orbe-style", mode, String(i), accentsDark[i].toString(), accentsLight[i].toString()]);
     }

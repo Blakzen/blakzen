@@ -2,9 +2,11 @@
 vt = 1
 
 [default_session]
-command = "agreety --cmd orbe-session"
+command = "orbe-greeter"
 user = "greeter"
 
+# Sistema en vivo: entra directamente como «orbe». La pantalla de inicio aparece al cerrar sesión.
+# En un sistema instalado esta sección se quita.
 [initial_session]
 command = "orbe-session"
 user = "orbe"

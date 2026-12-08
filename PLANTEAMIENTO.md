@@ -114,5 +114,11 @@ Fase 0: crear el perfil `archiso` y el script de construcción y arranque en QEM
   - El borde de cualquier ventana sirve para redimensionarla, y las libres se imantan entre sí.
   - «Ordenar ventanas» en el panel rápido apaga el mosaico: todas pasan a libres, sin moverse; al reactivarlo, vuelven las que soltó el sistema. Se guarda en `~/.config/orbe/tiling`.
   - Limitaciones: Lua de Hyprland no tiene eventos de ratón, así que el arrastre se sigue con un temporizador de 16 ms activo solo mientras el botón está pulsado; las zonas no consideran varios monitores a la vez (sí el monitor bajo el cursor).
+- Pantalla de inicio de sesión (`greeter.qml`, lanzada por `/usr/local/bin/orbe-greeter` en un Hyprland mínimo con `/usr/share/orbe/greeter/hyprland.lua`):
+  - Muestra reloj, usuarios (UID 1000–59999; con varios, se elige con las flechas o pulsando su nombre) y la contraseña. También reutiliza el fondo y el tema del escritorio y tiene botones de reiniciar y apagar.
+  - Avisa del bloqueo de `pam_faillock` tras tres fallos.
+  - En el sistema en vivo se entra directamente (`initial_session`) y el greeter aparece al cerrar sesión. **Al instalar, quitar `[initial_session]` de `/etc/greetd/config.toml`.**
+  - El greeter usa el tema por defecto (oscuro, menta): no puede leer el modo y el acento de cada usuario.
+  - La cuenta `orbe` del sistema en vivo no tiene contraseña, así que PAM acepta cualquiera.
 - Paleta Qt (qt6ct) sin probar: no hay ninguna app Qt instalada.
 - Diálogos GTK3 y selector de archivos del portal sin revisar.
