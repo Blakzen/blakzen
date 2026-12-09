@@ -6,7 +6,7 @@ pkgname=orbe-hyprbars
 _hyprland=0.57.2
 _commit=2e03a09a92ba8b0adcd2840a69d84ffc2174b886
 pkgver=$_hyprland
-pkgrel=2
+pkgrel=3
 pkgdesc='Barras de título para las ventanas de Orbe (hyprbars)'
 arch=(x86_64)
 url='https://github.com/hyprwm/hyprland-plugins'
@@ -15,7 +15,7 @@ options=(!debug)
 depends=(hyprland)
 makedepends=(git pkgconf)
 source=("hp::git+https://github.com/hyprwm/hyprland-plugins.git#commit=$_commit"
-        arrastre.patch)
+        orbe.patch)
 sha256sums=('SKIP' 'SKIP')
 
 prepare() {
@@ -23,8 +23,9 @@ prepare() {
 	have=$(pacman -Q hyprland | cut -d' ' -f2 | cut -d- -f1)
 	[[ $have == "$_hyprland" ]] || { echo "Hyprland $have instalado; este paquete es para $_hyprland" >&2; return 1; }
 	# Orbe: avisos al empezar y acabar de arrastrar por la barra (on_drag_start / on_drag_end), para que
+	# el título se redibuje al cambiar su color (modo claro/oscuro), y
 	# el mosaico de Orbe coloque la ventana igual que al arrastrarla con Super
-	git -C hp apply "$srcdir/arrastre.patch"
+	git -C hp apply "$srcdir/orbe.patch"
 }
 
 build() {

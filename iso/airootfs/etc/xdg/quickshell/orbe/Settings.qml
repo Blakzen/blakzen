@@ -57,6 +57,27 @@ FloatingWindow {
             if (after) after();
         }
     }
+    // Apariencia: fondos de Orbe y fotos propias (las de la carpeta Imágenes)
+    readonly property var wallpapers: [
+        { key: "orbita", name: "Órbita" }, { key: "aurora", name: "Aurora" }, { key: "dunas", name: "Dunas" },
+        { key: "nebulosa", name: "Nebulosa" }, { key: "ondas", name: "Ondas" }, { key: "anillos", name: "Anillos" },
+        { key: "lienzo", name: "Lienzo" }
+    ]
+    property var photos: []
+    property string picturesDir: ""
+    Process {
+        running: win.shows("apariencia")
+        command: ["sh", "-c", "d=$(xdg-user-dir PICTURES 2>/dev/null); [ -n \"$d\" ] && [ \"$d\" != \"$HOME\" ] || d=\"$HOME/Imágenes\"; echo \"$d\"; "
+            + "find \"$d\" -maxdepth 3 -type f \\( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \\) -size +20k -printf '%T@\\t%p\\n' 2>/dev/null | sort -rn | head -24 | cut -f2-"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const l = text.split("\n").filter(x => x.length);
+                win.picturesDir = l.shift() || "";
+                win.photos = l;
+            }
+        }
+    }
+
     // Red: formulario de red oculta y archivos de VPN que se pueden importar
     property bool hiddenOpen: false
     property bool hiddenSecured: true
@@ -93,6 +114,48 @@ FloatingWindow {
         width: 20; height: 20
         layer.enabled: true
         layer.effect: MultiEffect { colorization: 1; colorizationColor: ic.tint }
+    }
+
+    // miniatura de un fondo (de Orbe, el lienzo o una foto propia); al pulsarla pasa a ser el fondo
+    component WallThumb: Column {
+        required property var modelData
+        readonly property bool on: (Prefs.data.wallpaper || "orbita") === modelData.key
+        spacing: 6
+        Rectangle {
+            width: 156; height: 98; radius: 12
+            color: Theme.bg
+            clip: true
+            border { width: on ? 2 : 1; color: on ? Theme.accent : Theme.alpha(Theme.text, 0.12) }
+            Image {
+                anchors { fill: parent; margins: parent.border.width }
+                visible: parent.parent.modelData.thumb !== ""
+                source: parent.parent.modelData.thumb
+                sourceSize { width: 312; height: 196 }
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+            }
+            // el lienzo: su dibujo en pequeño, con el acento actual
+            Rectangle {
+                visible: parent.parent.modelData.thumb === ""
+                anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 58 }
+                width: 260; height: 260; radius: 130
+                color: "transparent"
+                border { width: 1.5; color: Theme.alpha(Theme.accent, 0.6) }
+            }
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: Prefs.data.wallpaper = parent.parent.modelData.key
+            }
+        }
+        Text {
+            width: 156
+            elide: Text.ElideMiddle
+            horizontalAlignment: Text.AlignHCenter
+            text: parent.modelData.name
+            color: parent.on ? Theme.accent : Theme.text
+            font { family: Theme.ui; pixelSize: 13; weight: parent.on ? Font.DemiBold : Font.Normal }
+        }
     }
 
     component Label: Text {
@@ -1257,6 +1320,25 @@ FloatingWindow {
                                 }
                             }
                         }
+                    }
+                    Label { text: "Fondo de pantalla" }
+                    Flow {
+                        width: parent.width; spacing: 12
+                        Repeater {
+                            model: win.wallpapers.map(w => ({ key: w.key, name: w.name,
+                                thumb: w.key === "lienzo" ? "" : "file:///usr/share/backgrounds/orbe/" + w.key + "-" + (Theme.light ? "light" : "dark") + ".thumb.jpg" }))
+                                .concat(win.photos.map(p => ({ key: p, name: p.split("/").pop(), thumb: "file://" + p })))
+                            WallThumb {}
+                        }
+                    }
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: win.photos.length
+                            ? "Tus fotos salen de la carpeta Imágenes. Los fondos de Orbe cambian solos con el modo claro u oscuro."
+                            : "Para usar una foto tuya como fondo, guárdala en la carpeta Imágenes y aparecerá aquí."
+                        color: Theme.dim
+                        font { family: Theme.ui; pixelSize: 13 }
                     }
                     Label { text: "Barra" }
                     Card {

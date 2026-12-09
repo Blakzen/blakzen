@@ -1,5 +1,5 @@
 diff --git a/hyprbars/barDeco.cpp b/hyprbars/barDeco.cpp
-index 218b809..2d9d6bd 100644
+index 218b809..f7473fb 100644
 --- a/hyprbars/barDeco.cpp
 +++ b/hyprbars/barDeco.cpp
 @@ -311,6 +311,13 @@ void CHyprBar::handleUpEvent(Event::SCallbackInfo& info) {
@@ -28,15 +28,34 @@ index 218b809..2d9d6bd 100644
      g_layoutManager->beginDragTarget(m_pWindow.lock()->layoutTarget(), MBIND_MOVE);
      m_bDraggingThis = true;
      LOG(Log::DEBUG, "[hyprbars] Dragging initiated on {:x}", (uintptr_t)m_pWindow.lock().get());
+@@ -353,6 +365,7 @@ bool CHyprBar::doButtonPress(Config::INTEGER barPadding, Config::INTEGER barButt
+ 
+ void CHyprBar::renderBarTitle(const Vector2D& bufferSize, const float scale) {
+     const auto COLORVAL         = g_pGlobalState->config.textColor->value();
++    m_lastTextColor             = COLORVAL;
+     const auto SIZE             = g_pGlobalState->config.barTextSize->value();
+     const auto WEIGHT           = g_pGlobalState->config.barTextWeight->value();
+     const auto FONT             = g_pGlobalState->config.barTextFont->value();
+@@ -616,7 +629,8 @@ void CHyprBar::renderPass(Render::CRenderContext& ctx, PHLMONITOR pMonitor, cons
+     const int  SCALEDTEXTSIZE = std::round(g_pGlobalState->config.barTextSize->value() * pMonitor->m_scale);
+     const auto TITLE          = m_forcedTitle.value_or(PWINDOW->metadata().title());
+     if (ENABLETITLE &&
+-        (m_szLastTitle != TITLE || m_bWindowSizeChanged || !m_pTextTex || m_pTextTex->m_texID == 0 || m_bTitleColorChanged || m_iLastScaledTextSize != SCALEDTEXTSIZE)) {
++        (m_szLastTitle != TITLE || m_bWindowSizeChanged || !m_pTextTex || m_pTextTex->m_texID == 0 || m_bTitleColorChanged || m_iLastScaledTextSize != SCALEDTEXTSIZE ||
++         m_lastTextColor != g_pGlobalState->config.textColor->value())) {
+         m_szLastTitle = TITLE;
+         renderBarTitle(BARBUF, pMonitor->m_scale);
+         m_iLastScaledTextSize = SCALEDTEXTSIZE;
 diff --git a/hyprbars/barDeco.hpp b/hyprbars/barDeco.hpp
-index 5b6a35e..168e7ca 100644
+index 5b6a35e..5bb67f6 100644
 --- a/hyprbars/barDeco.hpp
 +++ b/hyprbars/barDeco.hpp
-@@ -114,6 +114,7 @@ class CHyprBar : public IHyprWindowDecoration {
+@@ -114,6 +114,8 @@ class CHyprBar : public IHyprWindowDecoration {
      bool                m_bDraggingThis  = false;
      bool                m_bTouchEv       = false;
      bool                m_bDragPending   = false;
 +    bool                m_bMoveHooked    = false;
++    Config::INTEGER     m_lastTextColor  = -1;
      bool                m_bCancelledDown = false;
      int                 m_touchId        = 0;
  

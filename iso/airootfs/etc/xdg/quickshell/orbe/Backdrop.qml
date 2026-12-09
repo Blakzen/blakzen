@@ -1,19 +1,33 @@
 import QtQuick
 
-// Dibujo del fondo de Orbe: casi negro (o gris perla en modo claro), dos resplandores y el arco del horizonte.
+// Fondo de Orbe: la imagen elegida en Ajustes → Apariencia (Prefs.data.wallpaper) o, con «lienzo» o si
+// la imagen no se puede abrir, el dibujo que sigue al acento: casi negro (o gris perla en modo claro),
+// dos resplandores y el arco del horizonte.
 // Lo usan el fondo del escritorio, el login y la pantalla de bloqueo.
 Rectangle {
+    id: root
     color: Theme.bg
+
+    readonly property string dir: "/usr/share/backgrounds/orbe/"
+    readonly property string choice: Prefs.data.wallpaper || "orbita"
+    readonly property string source: choice === "lienzo" ? ""
+        : choice.startsWith("/") ? "file://" + choice
+        : "file://" + dir + choice + "-" + (Theme.light ? "light" : "dark") + ".jpg"
+
+    // el dibujo solo se pinta si hace falta
+    readonly property bool canvasNeeded: source === "" || shown.status === Image.Error
 
     Connections {
         target: Theme
-        function onAccentChanged() { canvas.requestPaint() }
-        function onModeChanged() { canvas.requestPaint() }
+        function onAccentChanged() { if (root.canvasNeeded) canvas.requestPaint() }
+        function onModeChanged() { if (root.canvasNeeded) canvas.requestPaint() }
     }
+    onCanvasNeededChanged: if (canvasNeeded) canvas.requestPaint()
 
     Canvas {
         id: canvas
         anchors.fill: parent
+        visible: root.canvasNeeded
         onPaint: {
             const c = getContext("2d"), w = width, h = height;
             c.reset();
@@ -41,5 +55,29 @@ Rectangle {
             c.lineWidth = 1.5;
             c.stroke();
         }
+    }
+
+    // la imagen anterior se queda debajo mientras la nueva aparece encima
+    Image {
+        id: previous
+        anchors.fill: parent
+        fillMode: Image.PreserveAspectCrop
+        asynchronous: true
+        cache: false
+        sourceSize { width: root.width; height: root.height }
+    }
+    Image {
+        id: shown
+        anchors.fill: parent
+        fillMode: Image.PreserveAspectCrop
+        asynchronous: true
+        cache: false
+        sourceSize { width: root.width; height: root.height }
+        source: root.source
+        opacity: 0
+        onSourceChanged: opacity = 0
+        onStatusChanged: if (status === Image.Ready) fade.restart()
+        NumberAnimation on opacity { id: fade; running: false; to: 1; duration: 450; easing.type: Easing.OutCubic
+            onFinished: previous.source = shown.source }
     }
 }
