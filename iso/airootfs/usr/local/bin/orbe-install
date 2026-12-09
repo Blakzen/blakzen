@@ -4,7 +4,8 @@
 #   orbe-install --list
 #       Discos donde se puede instalar, en JSON (no incluye el medio desde el que arranca la ISO).
 #
-#   orbe-install --disk /dev/sdX --user LOGIN --name "Nombre" --host EQUIPO --tz Europe/Madrid
+#   orbe-install --disk /dev/sdX --user LOGIN --name "Nombre" --host EQUIPO --tz Europe/Madrid \
+#                [--lang es_ES] [--keymap es | us/intl] [--encrypt]
 #       BORRA EL DISCO ENTERO e instala Orbe. La contraseña del usuario se lee de la entrada
 #       estándar (una línea): nunca va en los argumentos, que cualquiera puede ver con ps.
 #
@@ -28,6 +29,7 @@ log() { printf '  %s\n' "$*"; }
 cleanup() {
     sync
     umount -R "$MNT" 2>/dev/null || true
+    cryptsetup close orbe-root 2>/dev/null || true
 }
 
 # disco desde el que arranca la ISO (USB o CD): nunca se ofrece
@@ -72,7 +74,7 @@ part() {  # nombre de la partición N de un disco (/dev/sda1, /dev/nvme0n1p1)
 }
 
 # ── argumentos ────────────────────────────────────────────
-DISK="" USERNAME="" FULLNAME="" HOSTNAME_="orbe" TZ_="Europe/Madrid"
+DISK="" USERNAME="" FULLNAME="" HOSTNAME_="orbe" TZ_="Europe/Madrid" LANG_="es_ES" KEYMAP_="es" ENCRYPT=0
 while (( $# )); do
     case "$1" in
         --list) list_disks; exit 0 ;;
@@ -81,6 +83,9 @@ while (( $# )); do
         --name) FULLNAME=$2; shift ;;
         --host) HOSTNAME_=$2; shift ;;
         --tz) TZ_=$2; shift ;;
+        --lang) LANG_=$2; shift ;;
+        --keymap) KEYMAP_=$2; shift ;;
+        --encrypt) ENCRYPT=1 ;;
         *) die "Opción desconocida: $1" ;;
     esac
     shift
@@ -92,6 +97,23 @@ done
 [[ "$USERNAME" != root && "$USERNAME" != orbe && "$USERNAME" != greeter ]] || die "Ese nombre de usuario está reservado"
 [[ "$HOSTNAME_" =~ ^[a-zA-Z0-9][a-zA-Z0-9-]{0,62}$ ]] || die "Nombre del equipo no válido"
 [[ -f "/usr/share/zoneinfo/$TZ_" ]] || die "Zona horaria no válida"
+grep -q "^$LANG_.UTF-8 " /etc/locale.gen || die "Idioma no disponible"
+[[ "$KEYMAP_" =~ ^[a-z]+(/[a-z]*)?$ ]] || die "Teclado no válido"
+KB_LAYOUT=${KEYMAP_%%/*}; KB_VARIANT=""; [[ "$KEYMAP_" == */* ]] && KB_VARIANT=${KEYMAP_#*/}
+# distribución de Hyprland → mapa de teclado de la consola (contraseña del cifrado, TTY)
+case "$KEYMAP_" in
+    es|es/cat) VCONSOLE=es ;;
+    latam)     VCONSOLE=la-latin1 ;;
+    us)        VCONSOLE=us ;;
+    us/intl)   VCONSOLE=us-acentos ;;
+    gb)        VCONSOLE=uk ;;
+    fr)        VCONSOLE=fr ;;
+    de)        VCONSOLE=de ;;
+    it)        VCONSOLE=it ;;
+    pt)        VCONSOLE=pt-latin1 ;;
+    br)        VCONSOLE=br-abnt2 ;;
+    *)         VCONSOLE=us ;;
+esac
 [[ -d "$SRC/usr" ]] || die "No se encuentra el sistema de la imagen ($SRC)"
 list_disks | grep -q "\"$DISK\"" || die "Ese disco no se puede usar (es el de arranque o es demasiado pequeño)"
 IFS= read -r PASSWORD || true
@@ -103,6 +125,7 @@ P1=$(part "$DISK" 1); P2=$(part "$DISK" 2)
 # ── 1. particiones ────────────────────────────────────────
 step 2 "Preparando el disco"
 umount -R "$MNT" 2>/dev/null || true
+cryptsetup close orbe-root 2>/dev/null || true
 for p in $(lsblk -n -l -o PATH "$DISK" | tail -n +2); do umount "$p" 2>/dev/null; swapoff "$p" 2>/dev/null; done
 wipefs -a -q "$DISK" || die "No se pudo borrar el disco"
 parted -s "$DISK" mklabel gpt \
@@ -114,9 +137,17 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do [[ -b "$P2" ]] && break; sleep 0.3; done
 
 step 5 "Formateando"
 mkfs.fat -F 32 -n ORBE_BOOT "$P1" >/dev/null || die "No se pudo formatear la partición de arranque"
-mkfs.ext4 -q -F -L orbe "$P2" || die "No se pudo formatear la partición del sistema"
+ROOTDEV=$P2
+if (( ENCRYPT )); then
+    step 6 "Cifrando el disco"
+    # LUKS2 con la misma contraseña de la cuenta; se pide al encender
+    printf '%s' "$PASSWORD" | cryptsetup -q luksFormat --type luks2 --label ORBE_CRYPT --key-file - "$P2" || die "No se pudo cifrar el disco"
+    printf '%s' "$PASSWORD" | cryptsetup open --key-file - "$P2" orbe-root || die "No se pudo abrir el disco cifrado"
+    ROOTDEV=/dev/mapper/orbe-root
+fi
+mkfs.ext4 -q -F -L orbe "$ROOTDEV" || die "No se pudo formatear la partición del sistema"
 mkdir -p "$MNT"
-mount "$P2" "$MNT" || die "No se pudo montar el disco"
+mount "$ROOTDEV" "$MNT" || die "No se pudo montar el disco"
 mkdir -p "$MNT/boot"
 mount "$P1" "$MNT/boot" || die "No se pudo montar la partición de arranque"
 
@@ -154,6 +185,8 @@ cat > "$MNT/etc/mkinitcpio.conf.d/orbe.conf" <<'EOF'
 # Orbe OS: arranque silencioso con la pantalla de Plymouth desde el initramfs
 HOOKS=(base udev plymouth autodetect microcode modconf kms keyboard keymap consolefont block filesystems fsck)
 EOF
+# con cifrado, «encrypt» pide la contraseña (en la pantalla de Plymouth) antes de montar la raíz
+(( ENCRYPT )) && sed -i 's/ block filesystems/ block encrypt filesystems/' "$MNT/etc/mkinitcpio.conf.d/orbe.conf"
 # Firefox: en la ISO la caché de disco va apagada para no llenar la RAM; en disco, vuelve
 python3 - "$MNT/etc/firefox/policies/policies.json" <<'EOF' || log "aviso: no se pudo ajustar Firefox"
 import json, sys
@@ -180,6 +213,10 @@ cat > "$MNT/etc/hosts" <<EOF
 127.0.1.1   $HOSTNAME_
 EOF
 ln -sf "/usr/share/zoneinfo/$TZ_" "$MNT/etc/localtime"
+echo "LANG=$LANG_.UTF-8" > "$MNT/etc/locale.conf"
+echo "KEYMAP=$VCONSOLE" > "$MNT/etc/vconsole.conf"
+# la pantalla de inicio de sesión, con el teclado elegido (para escribir bien la contraseña)
+sed -i "s/kb_layout = \"[^\"]*\"/kb_layout = \"$KB_LAYOUT\", kb_variant = \"$KB_VARIANT\"/" "$MNT/usr/share/orbe/greeter/hyprland.lua"
 rm -f "$MNT/etc/machine-id"
 systemd-machine-id-setup --root="$MNT" >/dev/null 2>&1 || die "No se pudo crear machine-id"
 
@@ -192,6 +229,11 @@ chroot_do userdel -r orbe || rm -rf "$MNT/home/orbe"
 chroot_do groupdel orbe || true
 chroot_do useradd -m -G wheel -c "$FULLNAME" -s /usr/bin/bash "$USERNAME" || die "No se pudo crear el usuario"
 printf '%s:%s\n' "$USERNAME" "$PASSWORD" | arch-chroot "$MNT" chpasswd || die "No se pudo poner la contraseña"
+# su teclado desde la primera sesión (lo mismo que guardaría Ajustes)
+install -d "$MNT/home/$USERNAME/.config/orbe"
+printf '{"kbLayout": "%s", "kbVariant": "%s"}\n' "$KB_LAYOUT" "$KB_VARIANT" > "$MNT/home/$USERNAME/.config/orbe/ajustes.json"
+printf -- '-- generado por el instalador; Ajustes lo reescribe\nhl.config({ input = { kb_layout = "%s", kb_variant = "%s" } })\n' "$KB_LAYOUT" "$KB_VARIANT" > "$MNT/home/$USERNAME/.config/orbe/hypr.lua"
+arch-chroot "$MNT" chown -R "$USERNAME:$USERNAME" "/home/$USERNAME/.config"
 unset PASSWORD
 chroot_do passwd -l root || true
 
@@ -204,7 +246,9 @@ arch-chroot "$MNT" mkinitcpio -P >/dev/null 2>&1 || die "No se pudo generar el i
 
 # ── 4. gestor de arranque ─────────────────────────────────
 step 95 "Instalando el gestor de arranque"
-root_uuid=$(blkid -s UUID -o value "$P2")
+root_uuid=$(blkid -s UUID -o value "$ROOTDEV")
+ROOTPARAM="root=UUID=$root_uuid"
+(( ENCRYPT )) && ROOTPARAM="cryptdevice=UUID=$(blkid -s UUID -o value "$P2"):orbe-root root=/dev/mapper/orbe-root"
 if (( UEFI )); then
     arch-chroot "$MNT" bootctl --esp-path=/boot install >/dev/null 2>&1 || die "No se pudo instalar systemd-boot"
     mkdir -p "$MNT/boot/loader/entries"
@@ -218,7 +262,7 @@ EOF
 title   Orbe OS
 linux   /vmlinuz-linux
 initrd  /initramfs-linux.img
-options root=UUID=$root_uuid rw $KPARAMS
+options $ROOTPARAM rw $KPARAMS
 EOF
 else
     mkdir -p "$MNT/boot/syslinux"
@@ -232,7 +276,7 @@ TIMEOUT 0
 LABEL orbe
     LINUX ../vmlinuz-linux
     INITRD ../initramfs-linux.img
-    APPEND root=UUID=$root_uuid rw $KPARAMS
+    APPEND $ROOTPARAM rw $KPARAMS
 EOF
 fi
 

@@ -36,3 +36,34 @@ if (Plymouth.GetMode() != "boot") {
     track.sprite.SetOpacity(0);
     bar.sprite.SetOpacity(0);
 }
+
+# Disco cifrado: el initramfs pide la contraseña aquí. Un texto y un punto por carácter.
+# (Image.Text de Plymouth no pinta bien fuera de ASCII: el texto va sin tildes ni eñes.)
+dot.image = Image("dot.png");
+prompt.sprite = Sprite();
+for (i = 0; i < 32; i++) dots[i] = Sprite(dot.image);
+fun hide_dots(from) { for (i = from; i < 32; i++) dots[i].SetOpacity(0); }
+hide_dots(0);
+fun hide_prompt() {
+    prompt.sprite.SetOpacity(0);
+    hide_dots(0);
+    if (Plymouth.GetMode() == "boot") { track.sprite.SetOpacity(1); bar.sprite.SetOpacity(1); }
+}
+fun show_password(text, count) {
+    track.sprite.SetOpacity(0);
+    bar.sprite.SetOpacity(0);
+    prompt.image = Image.Text("Escribe tu clave para abrir el disco", 0.62, 0.66, 0.72, 1, "Inter 13");
+    prompt.sprite.SetImage(prompt.image);
+    prompt.sprite.SetPosition(cx - prompt.image.GetWidth() / 2, bar.y - 6, 3);
+    prompt.sprite.SetOpacity(1);
+    n = count; if (n > 32) n = 32;
+    step = 18;
+    x0 = cx - (n * step - (step - dot.image.GetWidth())) / 2;
+    for (i = 0; i < n; i++) {
+        dots[i].SetPosition(x0 + i * step, bar.y + 36, 3);
+        dots[i].SetOpacity(1);
+    }
+    hide_dots(n);
+}
+Plymouth.SetDisplayPasswordFunction(show_password);
+Plymouth.SetDisplayNormalFunction(hide_prompt);

@@ -127,11 +127,14 @@ Fase 0: crear el perfil `archiso` y el script de construcción y arranque en QEM
 - Paleta Qt (qt6ct) sin probar: no hay ninguna app Qt instalada.
 - Diálogos GTK3 y selector de archivos del portal sin revisar.
 - Instalador (app «Instalar Orbe» del sistema en vivo, `Installer.qml`; trabajo real en `/usr/local/bin/orbe-install`):
-  - Pasos: bienvenida, disco, cuenta (nombre, usuario sugerido, contraseña, equipo), región (zona horaria; teclado español fijo), resumen con confirmación de borrado e instalación con progreso.
+  - Pasos: bienvenida, disco, cuenta (nombre, usuario sugerido, contraseña, equipo), región (zona horaria, idioma y teclado, con un campo para probarlo; el teclado elegido se aplica ya en el vivo), resumen con confirmación de borrado e instalación con progreso.
   - Solo disco completo: GPT con `/boot` FAT32 de 1 GiB y raíz ext4. Arranca con systemd-boot en UEFI o extlinux en BIOS (probados los dos en QEMU).
   - Sin red: copia el propio sistema en vivo (squashfs) y deshace lo que es solo del modo en vivo (autologin, sudo sin contraseña, hooks de archiso, caché de Firefox). La cuenta `orbe` se sustituye por la del usuario, que entra en `wheel`; root queda bloqueada.
   - `orbe-install --list` da los discos en JSON (sin el USB de arranque y sin los de menos de 12 GB). La app lo lanza con `sudo -n` y le pasa la contraseña por stdin.
-  - Falta: particionado manual o junto a otro sistema, cifrado, elegir distribución de teclado e idioma.
+  - Idioma (`--lang`, uno de los generados en `locale.gen`) → `/etc/locale.conf`. Teclado (`--keymap es | us/intl…`) → Hyprland del usuario (`~/.config/orbe/ajustes.json` y `hypr.lua`), la pantalla de inicio de sesión y `vconsole.conf`.
+  - Cifrado opcional (`--encrypt`): LUKS2 en la raíz con la contraseña de la cuenta, hook `encrypt` en el initramfs y `cryptdevice=` en el arranque. La contraseña se pide en la pantalla de Plymouth (texto y un punto por carácter; `Image.Text` de Plymouth solo pinta bien ASCII). Probado en QEMU de principio a fin.
+  - Con cifrado se escribe la contraseña dos veces (disco e inicio de sesión); se podría entrar directo tras abrir el disco.
+  - Falta: particionado manual o junto a otro sistema.
 - Red en el shell (`Net.qml`, módulo `Quickshell.Networking` sobre NetworkManager):
   - La barra muestra un icono de cable, de wifi según la intensidad o de wifi apagada.
   - En el panel rápido, la casilla Wi-Fi la enciende o la apaga, y debajo salen hasta seis redes (busca solo con el panel abierto).

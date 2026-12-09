@@ -29,6 +29,19 @@ FloatingWindow {
     property string hostName: "orbe"
     property var zones: []
     property string zone: "Europe/Madrid"
+    property bool encrypt: false
+    // idiomas generados en la imagen (/etc/locale.gen) y teclados de Ajustes
+    readonly property var languages: [
+        { code: "es_ES", name: "Español (España)" }, { code: "ca_ES", name: "Català" }, { code: "gl_ES", name: "Galego" },
+        { code: "eu_ES", name: "Euskara" }, { code: "en_US", name: "English (US)" }, { code: "en_GB", name: "English (UK)" },
+        { code: "fr_FR", name: "Français" }, { code: "de_DE", name: "Deutsch" }, { code: "it_IT", name: "Italiano" },
+        { code: "pt_PT", name: "Português (Portugal)" }, { code: "pt_BR", name: "Português (Brasil)" }
+    ]
+    property string lang: "es_ES"
+    property int layoutIndex: 0
+    readonly property var layout: Prefs.layouts[layoutIndex]
+    // el teclado elegido se aplica ya en el sistema en vivo: así la contraseña se escribe igual que luego
+    onLayoutIndexChanged: Prefs.setLayout(layout)
     property bool confirmed: false
 
     // instalación
@@ -96,7 +109,9 @@ FloatingWindow {
     Process {
         id: progress
         command: ["sudo", "-n", "/usr/local/bin/orbe-install", "--disk", win.disk ? win.disk.path : "",
-                  "--user", win.userName, "--name", win.fullName.trim(), "--host", win.hostName, "--tz", win.zone]
+                  "--user", win.userName, "--name", win.fullName.trim(), "--host", win.hostName, "--tz", win.zone,
+                  "--lang", win.lang, "--keymap", win.layout.layout + (win.layout.variant ? "/" + win.layout.variant : "")]
+                  .concat(win.encrypt ? ["--encrypt"] : [])
         stdinEnabled: true
         onStarted: { write(win.password + "\n"); stdinEnabled = false; win.password = ""; win.password2 = ""; }
         onExited: (code) => {
@@ -127,6 +142,26 @@ FloatingWindow {
     }
 
     // ── piezas ───────────────────────────────────────────────
+    component Pick: Rectangle {
+        id: pick
+        property string text
+        property bool selected: false
+        signal picked()
+        width: ListView.view ? ListView.view.width : 300; height: 34; radius: 8
+        color: selected ? Theme.alpha(Theme.accent, 0.12) : pArea.containsMouse ? Theme.hover : "transparent"
+        Text {
+            anchors { left: parent.left; leftMargin: 12; right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+            text: pick.text; elide: Text.ElideRight
+            color: pick.selected ? Theme.accent : Theme.text
+            font { family: Theme.ui; pixelSize: 14 }
+        }
+        MouseArea { id: pArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pick.picked() }
+    }
+    component Caption: Text {
+        color: Theme.dim
+        font { family: Theme.mono; pixelSize: 11; weight: Font.Medium; letterSpacing: 1.2; capitalization: Font.AllUppercase }
+    }
+
     component Button: Rectangle {
         id: btn
         property string text
@@ -333,6 +368,37 @@ FloatingWindow {
                         }
                     }
                 }
+                // cifrado
+                Rectangle {
+                    visible: win.disks.length > 0
+                    width: parent.width; height: encRow.implicitHeight + 28; radius: 14
+                    color: encArea.containsMouse ? Theme.hover : Theme.alpha(Theme.text, 0.04)
+                    border { width: 1.5; color: win.encrypt ? Theme.accent : "transparent" }
+                    Row {
+                        id: encRow
+                        anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 18 }
+                        spacing: 16
+                        Rectangle {
+                            id: encBox
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 22; height: 22; radius: 6
+                            color: win.encrypt ? Theme.accent : "transparent"
+                            border { width: 1.5; color: win.encrypt ? Theme.accent : Theme.dim }
+                            Text { anchors.centerIn: parent; visible: win.encrypt; text: "✓"; color: Theme.onAccent; font { pixelSize: 13; weight: Font.Bold } }
+                        }
+                        Column {
+                            width: parent.width - encBox.width - 16
+                            spacing: 3
+                            Text { text: "Cifrar el disco"; color: Theme.text; font { family: Theme.ui; pixelSize: 15; weight: Font.DemiBold } }
+                            Text {
+                                width: parent.width; wrapMode: Text.WordWrap
+                                text: "Nadie podrá leer tus archivos si pierdes el equipo o te lo roban. Al encender pedirá tu contraseña; si la olvidas, no hay forma de recuperar los datos."
+                                color: Theme.dim; font { family: Theme.ui; pixelSize: 13 }
+                            }
+                        }
+                    }
+                    MouseArea { id: encArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.encrypt = !win.encrypt }
+                }
             }
 
             // 2 · cuenta
@@ -364,38 +430,86 @@ FloatingWindow {
                 visible: win.step === 3
                 width: parent.width
                 spacing: 16
-                Title { title: "Región"; subtitle: "La zona horaria ajusta el reloj. El teclado es español." }
-                Rectangle {
-                    width: 380; height: 42; radius: 11; color: Theme.hover
-                    border { width: 1; color: tzSearch.activeFocus ? Theme.alpha(Theme.accent, 0.7) : "transparent" }
-                    TextInput {
-                        id: tzSearch
-                        anchors { fill: parent; leftMargin: 14; rightMargin: 14 }
-                        verticalAlignment: TextInput.AlignVCenter
-                        color: Theme.text; font { family: Theme.ui; pixelSize: 15 }
-                        Text { visible: !parent.text; anchors.verticalCenter: parent.verticalCenter; text: "Buscar ciudad… (" + win.zone.replace("_", " ") + ")"; color: Theme.alpha(Theme.dim, 0.7); font: parent.font }
-                    }
-                }
-                ListView {
-                    id: zoneList
-                    width: 380; height: 340
-                    clip: true
-                    model: win.zones.filter(z => !tzSearch.text || z.toLowerCase().replace(/_/g, " ").indexOf(tzSearch.text.toLowerCase()) >= 0)
-                    // la zona elegida siempre a la vista al entrar o al filtrar
-                    function reveal() { positionViewAtIndex(Math.max(0, model.indexOf(win.zone)), ListView.Center) }
-                    onModelChanged: Qt.callLater(reveal)
-                    onVisibleChanged: if (visible) Qt.callLater(reveal)
-                    delegate: Rectangle {
-                        required property string modelData
-                        width: ListView.view.width; height: 34; radius: 8
-                        color: modelData === win.zone ? Theme.alpha(Theme.accent, 0.12) : zArea.containsMouse ? Theme.hover : "transparent"
-                        Text {
-                            anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
-                            text: modelData.replace(/_/g, " ").replace("/", " · ")
-                            color: modelData === win.zone ? Theme.accent : Theme.text
-                            font { family: Theme.ui; pixelSize: 14 }
+                Title { title: "Región"; subtitle: "Zona horaria, idioma de las apps y distribución del teclado." }
+
+                Row {
+                    spacing: 24
+                    // zona horaria
+                    Column {
+                        width: (content.width - 24) / 2
+                        spacing: 8
+                        Caption { text: "Zona horaria" }
+                        Rectangle {
+                            width: parent.width; height: 40; radius: 11; color: Theme.hover
+                            border { width: 1; color: tzSearch.activeFocus ? Theme.alpha(Theme.accent, 0.7) : "transparent" }
+                            TextInput {
+                                id: tzSearch
+                                anchors { fill: parent; leftMargin: 14; rightMargin: 14 }
+                                verticalAlignment: TextInput.AlignVCenter
+                                color: Theme.text; font { family: Theme.ui; pixelSize: 14 }
+                                clip: true
+                                Text { visible: !parent.text; anchors.verticalCenter: parent.verticalCenter; text: "Buscar ciudad… (" + win.zone.replace("_", " ") + ")"; color: Theme.alpha(Theme.dim, 0.7); font: parent.font; elide: Text.ElideRight; width: parent.width }
+                            }
                         }
-                        MouseArea { id: zArea; anchors.fill: parent; hoverEnabled: true; onClicked: win.zone = modelData }
+                        ListView {
+                            id: zoneList
+                            width: parent.width; height: 316
+                            clip: true
+                            model: win.zones.filter(z => !tzSearch.text || z.toLowerCase().replace(/_/g, " ").indexOf(tzSearch.text.toLowerCase()) >= 0)
+                            // la zona elegida siempre a la vista al entrar o al filtrar
+                            function reveal() { positionViewAtIndex(Math.max(0, model.indexOf(win.zone)), ListView.Center) }
+                            onModelChanged: Qt.callLater(reveal)
+                            onVisibleChanged: if (visible) Qt.callLater(reveal)
+                            delegate: Pick {
+                                required property string modelData
+                                text: modelData.replace(/_/g, " ").replace("/", " · ")
+                                selected: modelData === win.zone
+                                onPicked: win.zone = modelData
+                            }
+                        }
+                    }
+                    // idioma y teclado
+                    Column {
+                        width: (content.width - 24) / 2
+                        spacing: 8
+                        Caption { text: "Idioma" }
+                        ListView {
+                            id: langList
+                            width: parent.width; height: 170
+                            clip: true
+                            model: win.languages
+                            onVisibleChanged: if (visible) positionViewAtIndex(win.languages.findIndex(l => l.code === win.lang), ListView.Contain)
+                            delegate: Pick {
+                                required property var modelData
+                                text: modelData.name
+                                selected: modelData.code === win.lang
+                                onPicked: win.lang = modelData.code
+                            }
+                        }
+                        Item { width: 1; height: 6 }
+                        Caption { text: "Teclado" }
+                        ListView {
+                            width: parent.width; height: 170
+                            clip: true
+                            model: Prefs.layouts
+                            delegate: Pick {
+                                required property var modelData
+                                required property int index
+                                text: modelData.name
+                                selected: index === win.layoutIndex
+                                onPicked: win.layoutIndex = index
+                            }
+                        }
+                        Rectangle {
+                            width: parent.width; height: 36; radius: 9; color: Theme.hover
+                            TextInput {
+                                anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
+                                verticalAlignment: TextInput.AlignVCenter
+                                color: Theme.text; font { family: Theme.ui; pixelSize: 14 }
+                                clip: true
+                                Text { visible: !parent.text; anchors.verticalCenter: parent.verticalCenter; text: "Prueba aquí el teclado: ñ ç @ €"; color: Theme.alpha(Theme.dim, 0.7); font: parent.font }
+                            }
+                        }
                     }
                 }
             }
@@ -415,7 +529,10 @@ FloatingWindow {
                             "Disco", win.disk ? win.disk.model + " · " + win.gb(win.disk.size) : "",
                             "Usuario", win.fullName.trim() + " (" + win.userName + ")",
                             "Equipo", win.hostName,
-                            "Zona horaria", win.zone.replace(/_/g, " ")
+                            "Zona horaria", win.zone.replace(/_/g, " "),
+                            "Idioma", (win.languages.find(l => l.code === win.lang) || { name: win.lang }).name,
+                            "Teclado", win.layout.name,
+                            "Cifrado", win.encrypt ? "Sí, pedirá la contraseña al encender" : "No"
                         ]
                         delegate: Text {
                             required property string modelData
