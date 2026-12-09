@@ -503,6 +503,13 @@ local function onRelease()
     end
 end
 
+-- Las ventanas de Orbe (Ajustes, Tienda...) dibujan sus propios botones y se arrastran solas
+-- (WinChrome.qml): sin barra de título. Las apps que dibujan su barra (GTK 4, Firefox...) la
+-- pierden solas en el plugin.
+if hl.plugin and hl.plugin.hyprbars then
+    O.ownChromeRule = O.ownChromeRule or hl.window_rule({ name = "orbe-own-chrome", match = { class = "^org\\.quickshell$" }, ["hyprbars:no_bar"] = true })
+end
+
 -- Arrastre por la barra de título (hyprbars): el plugin se queda el clic, así que avisa él
 -- con on_drag_start / on_drag_end y el arrastre sigue el mismo camino que con Super.
 function O.bar_press() local ok, e = pcall(onPress); if not ok then log(e) end end

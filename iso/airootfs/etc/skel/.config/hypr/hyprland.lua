@@ -133,7 +133,7 @@ local bars = pcall(hl.plugin.load, "/usr/lib/orbe/hyprbars.so") and hl.plugin an
 if bars then
     hl.config({ plugin = { hyprbars = {
         bar_height = 30,
-        bar_color = "rgb(101219)",
+        bar_color = "rgb(0b0c11)",
         ["col.text"] = "rgb(c9cdd6)",
         bar_text_font = "Inter",
         bar_text_size = 10,
@@ -149,6 +149,7 @@ if bars then
         on_drag_start = [[hyprctl eval 'orbe.bar_press()']],
         on_drag_end = [[hyprctl eval 'orbe.bar_release()']],
     } } })
+    -- (las apps que dibujan su propia barra la pierden solas; las de Orbe, en windows.lua)
     -- de derecha a izquierda: cerrar y maximizar
     bars.add_button({ bg_color = "rgb(ff6b6b)", fg_color = "rgb(2a0d0d)", size = 13, icon = "×",
         action = [[hyprctl dispatch 'hl.dsp.window.close()']] })

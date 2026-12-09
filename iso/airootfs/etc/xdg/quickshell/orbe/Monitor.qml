@@ -247,6 +247,14 @@ FloatingWindow {
         focus: true
         Keys.onEscapePressed: Ui.monitorOpen = false
 
+        // marco (debajo de todo: la cabecera es la barra de la ventana y se arrastra por los huecos)
+        WinChrome {
+            id: chrome
+            window: win
+            strip: 60
+            onCloseRequested: Ui.monitorOpen = false
+        }
+
         // cabecera
         Item {
             id: header
@@ -264,27 +272,29 @@ FloatingWindow {
                 }
             }
             Row {
-                anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
+                anchors { right: parent.right; rightMargin: 84; verticalCenter: parent.verticalCenter }
                 spacing: 16
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: win.s ? win.s.host + " · encendido " + win.duration(win.s.uptime) : "midiendo…"
                     color: Theme.dim; font { family: Theme.mono; pixelSize: 12 }
                 }
-                Rectangle {
-                    width: 30; height: 30; radius: 15
-                    color: closeArea.containsMouse ? Theme.alpha(Theme.text, 0.14) : Theme.hover
-                    Text { anchors.centerIn: parent; text: "✕"; color: Theme.text; font { pixelSize: 13; weight: Font.Bold } }
-                    MouseArea { id: closeArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Ui.monitorOpen = false }
-                }
             }
-            Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Theme.line }
         }
 
         // ── Rendimiento ──────────────────────────────────────
         Item {
             visible: win.tab === "perf"
             anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom }
+
+            // panel redondeado como la barra lateral de Ajustes
+            Rectangle {
+                anchors { left: parent.left; top: parent.top; bottom: parent.bottom; leftMargin: 8; bottomMargin: 8 }
+                width: side.width + 8
+                radius: 10
+                color: Theme.sidebar
+                border { width: 1; color: Theme.sidebarEdge }
+            }
 
             Column {
                 id: side
@@ -324,7 +334,7 @@ FloatingWindow {
                 }
             }
 
-            Rectangle { id: divider; anchors { left: side.right; leftMargin: 12; top: parent.top; bottom: parent.bottom } width: 1; color: Theme.line }
+            Item { id: divider; anchors { left: side.right; leftMargin: 4; top: parent.top; bottom: parent.bottom } width: 1 }
 
             // detalle del recurso elegido
             Item {

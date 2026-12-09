@@ -228,14 +228,16 @@ FloatingWindow {
         // barra lateral con los pasos
         Rectangle {
             id: rail
-            anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-            width: 240
-            color: Theme.alpha(Theme.text, Theme.light ? 0.03 : 0.025)
-            Rectangle { anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: 1; color: Theme.line }
+            // panel redondeado dentro de la ventana, sin barra de título encima (WinChrome)
+            anchors { left: parent.left; top: parent.top; bottom: parent.bottom; margins: 8 }
+            width: 232
+            radius: 10
+            color: Theme.sidebar
+            border { width: 1; color: Theme.sidebarEdge }
 
             Row {
                 id: brand
-                x: 24; y: 26
+                x: 16; y: 18
                 spacing: 10
                 Image {
                     anchors.verticalCenter: parent.verticalCenter
@@ -291,7 +293,7 @@ FloatingWindow {
             // ancho limitado y centrado: en pantalla completa las líneas no se estiran
             readonly property real avail: parent.width - rail.width
             width: Math.min(avail - 80, 680)
-            anchors { left: rail.right; top: parent.top; bottom: nav.top; margins: 40; bottomMargin: 10
+            anchors { left: rail.right; top: parent.top; bottom: nav.top; margins: 40; topMargin: 52; bottomMargin: 10
                       leftMargin: Math.max(40, (avail - width) / 2) }
 
             // 0 · bienvenida
@@ -667,6 +669,12 @@ FloatingWindow {
                     onClicked: Quickshell.execDetached(["systemctl", "reboot"])
                 }
             }
+        }
+
+        WinChrome {
+            id: chrome
+            window: win
+            onCloseRequested: if (!win.installing) Ui.installerOpen = false
         }
     }
 }

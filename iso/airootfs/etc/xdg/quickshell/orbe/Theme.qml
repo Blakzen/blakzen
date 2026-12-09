@@ -24,6 +24,9 @@ Singleton {
     readonly property color surface: light ? Qt.rgba(1, 1, 1, 0.70) : Qt.rgba(0.063, 0.071, 0.094, 0.66)
     readonly property color surfaceSolid: light ? Qt.rgba(0.976, 0.979, 0.987, 0.92) : Qt.rgba(0.035, 0.04, 0.055, 0.86)
     readonly property color window: light ? "#f7f8fa" : "#0b0c11"
+    // barra lateral de las ventanas de Orbe: panel redondeado dentro de la ventana (WinChrome)
+    readonly property color sidebar: light ? Qt.rgba(0.08, 0.09, 0.12, 0.045) : Qt.rgba(1, 1, 1, 0.04)
+    readonly property color sidebarEdge: light ? Qt.rgba(0, 0, 0, 0.05) : Qt.rgba(1, 1, 1, 0.05)
     readonly property color hover: light ? Qt.rgba(0, 0, 0, 0.055) : Qt.rgba(1, 1, 1, 0.07)
     readonly property color line: light ? Qt.rgba(0, 0, 0, 0.10) : Qt.rgba(1, 1, 1, 0.12)
     readonly property color border: light ? Qt.rgba(0, 0, 0, 0.12) : Qt.rgba(1, 1, 1, 0.16)

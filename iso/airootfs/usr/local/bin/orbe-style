@@ -22,8 +22,20 @@ save mode "$mode"
 save accent "$acc"
 
 # ── GTK ───────────────────────────────────────────────────
-# GTK 4 lleva las dos paletas en gtk.css y cambia en vivo con color-scheme; aquí solo va el acento.
+# GTK 4 lleva las dos paletas en orbe-base.css y cambia en vivo con color-scheme; aquí va el acento.
+# orbe-base.css se copia del sistema en cada inicio, así los retoques llegan con las actualizaciones.
 mkdir -p "$cfg/gtk-4.0" "$cfg/gtk-3.0"
+if [ -f /usr/share/orbe/gtk/gtk4.css ] && ! cmp -s /usr/share/orbe/gtk/gtk4.css "$cfg/gtk-4.0/orbe-base.css"; then
+  cp /usr/share/orbe/gtk/gtk4.css "$cfg/gtk-4.0/orbe-base.css.tmp" && mv "$cfg/gtk-4.0/orbe-base.css.tmp" "$cfg/gtk-4.0/orbe-base.css"
+fi
+# perfiles de antes, con la paleta dentro de gtk.css: pasa a enlazar los dos archivos
+if [ ! -f "$cfg/gtk-4.0/gtk.css" ] || grep -q "Generado por tools/gen_gtk.py" "$cfg/gtk-4.0/gtk.css"; then
+  printf '/* Orbe: el estilo lo escribe orbe-style (orbe-base.css, orbe-accent.css). */\n@import url("orbe-base.css");\n@import url("orbe-accent.css");\n' > "$cfg/gtk-4.0/gtk.css"
+fi
+# las apps de Flatpak leen el mismo estilo (solo lectura)
+if command -v flatpak >/dev/null && ! grep -qs "xdg-config/gtk-4.0" "$data/flatpak/overrides/global"; then
+  flatpak override --user --filesystem=xdg-config/gtk-4.0:ro --filesystem=xdg-config/gtk-3.0:ro 2>/dev/null
+fi
 cat > "$cfg/gtk-4.0/orbe-accent.css" <<CSS
 /* Generado por orbe-style: no editar a mano. */
 @media (prefers-color-scheme: dark) { :root { --accent-color: $dark; --accent-bg-color: $dark; --accent-fg-color: #06120d; } }
@@ -46,9 +58,9 @@ if [ "$mode" = light ]; then scheme=default theme=adw-gtk3; else scheme=prefer-d
 gsettings set org.gnome.desktop.interface color-scheme "$scheme" 2>/dev/null
 gsettings set org.gnome.desktop.interface gtk-theme "$theme" 2>/dev/null
 gsettings set org.gnome.desktop.interface accent-color "$name" 2>/dev/null
-# con las barras de título de Orbe, las apps GTK no dibujan sus propios botones (saldrían dos)
-if hyprctl plugin list 2>/dev/null | grep -q hyprbars; then layout=":"; else layout="appmenu:close"; fi
-gsettings set org.gnome.desktop.wm.preferences button-layout "$layout" 2>/dev/null
+# las apps GTK dibujan su barra con los botones de Orbe (la barra de Hyprland se quita sola en
+# las ventanas que dibujan la suya, así que no salen dos)
+gsettings set org.gnome.desktop.wm.preferences button-layout ":maximize,close" 2>/dev/null
 
 # ── terminal (foot) ───────────────────────────────────────
 mkdir -p "$cfg/foot"
@@ -70,7 +82,7 @@ elif [ -d "$src" ]; then
 fi
 
 # ── compositor ────────────────────────────────────────────
-if [ "$mode" = light ]; then bg=0xffeef0f4 shadow=0x30101420 barbg=f3f4f7 bartx=2a2f3a; else bg=0xff07080b shadow=0x99000000 barbg=101219 bartx=c9cdd6; fi
+if [ "$mode" = light ]; then bg=0xffeef0f4 shadow=0x30101420 barbg=f7f8fa bartx=2a2f3a; else bg=0xff07080b shadow=0x99000000 barbg=0b0c11 bartx=c9cdd6; fi
 hyprctl eval "hl.config({ general = { col = { active_border = \"rgba(${acc#\#}cc)\" } }, misc = { background_color = $bg }, decoration = { shadow = { color = $shadow } } })" >/dev/null 2>&1
 # barras de título (si el plugin está cargado)
 hyprctl eval "if hl.plugin and hl.plugin.hyprbars then hl.config({ plugin = { hyprbars = { bar_color = \"rgb($barbg)\", [\"col.text\"] = \"rgb($bartx)\" } } }) end" >/dev/null 2>&1

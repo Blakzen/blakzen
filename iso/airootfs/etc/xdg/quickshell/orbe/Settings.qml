@@ -603,13 +603,15 @@ FloatingWindow {
         // barra lateral con las secciones
         Rectangle {
             id: rail
-            anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-            width: 240
-            color: Theme.alpha(Theme.text, Theme.light ? 0.03 : 0.025)
-            Rectangle { anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: 1; color: Theme.line }
+            // panel redondeado dentro de la ventana, sin barra de título encima (WinChrome)
+            anchors { left: parent.left; top: parent.top; bottom: parent.bottom; margins: 8 }
+            width: 232
+            radius: 10
+            color: Theme.sidebar
+            border { width: 1; color: Theme.sidebarEdge }
 
             Row {
-                x: 24; y: 26
+                x: 16; y: 18
                 spacing: 10
                 Icon { anchors.verticalCenter: parent.verticalCenter; source: Qt.resolvedUrl("icons/gear.svg"); tint: Theme.accent; width: 22; height: 22 }
                 Text { anchors.verticalCenter: parent.verticalCenter; text: "Ajustes"; color: Theme.text; font { family: Theme.ui; pixelSize: 17; weight: Font.Bold } }
@@ -655,8 +657,8 @@ FloatingWindow {
         // contenido de la sección
         Flickable {
             id: flick
-            anchors { left: rail.right; right: parent.right; top: parent.top; bottom: parent.bottom }
-            contentHeight: page.implicitHeight + 80
+            anchors { left: rail.right; leftMargin: 8; right: parent.right; top: parent.top; topMargin: chrome.strip; bottom: parent.bottom }
+            contentHeight: page.implicitHeight + 60
             clip: true
             boundsBehavior: Flickable.StopAtBounds
 
@@ -664,7 +666,7 @@ FloatingWindow {
                 id: page
                 width: Math.min(640, flick.width - 80)
                 x: Math.max(40, (flick.width - width) / 2)
-                y: 36
+                y: 4
                 spacing: 12
 
                 // ── red ──
@@ -1783,6 +1785,12 @@ FloatingWindow {
                     }
                 }
             }
+        }
+
+        WinChrome {
+            id: chrome
+            window: win
+            onCloseRequested: Ui.settingsOpen = false
         }
     }
 }

@@ -45,9 +45,32 @@ def variables(p, indent="    "):
 def defines(p):
     return "\n".join(f"@define-color {k.replace('-', '_')}_color {v};" for k, v in p.items())
 
-GTK4 = f"""/* Orbe · paleta para GTK 4. Generado por tools/gen_gtk.py: no editar a mano. */
-@import url("orbe-accent.css");
+# Retoques de los controles para que las apps se parezcan a las ventanas de Orbe: los botones de
+# la ventana son los mismos círculos que dibuja Orbe (gris maximizar, rojo cerrar, el símbolo al
+# pasar por encima).
+WIDGETS4 = """
+windowcontrols { border-spacing: 0; }
+windowcontrols > button,
+windowcontrols > button:hover,
+windowcontrols > button:active {
+  min-width: 22px; min-height: 22px; padding: 0; margin: 0;
+  background: none; box-shadow: none; border: none;
+}
+windowcontrols > button > image {
+  min-width: 0; min-height: 0; padding: 2px; margin: 0;
+  -gtk-icon-size: 9px; border-radius: 50%; box-shadow: none;
+  background-color: #6f7686; color: transparent;
+}
+windowcontrols > button.close > image { background-color: #ff6b6b; }
+windowcontrols > button:hover > image { filter: brightness(1.12); }
+windowcontrols:hover > button > image { color: #0b0d12; }
+windowcontrols:hover > button.close > image { color: #2a0d0d; }
+windowcontrols.end { margin-right: 4px; }
+"""
 
+# Paleta y retoques de GTK 4: el sistema los lleva en /usr/share/orbe/gtk/gtk4.css y orbe-style los
+# copia al perfil (orbe-base.css), que también ven las apps de Flatpak.
+GTK4 = f"""/* Orbe · estilo para GTK 4. Generado por tools/gen_gtk.py: no editar a mano. */
 @media (prefers-color-scheme: dark) {{
   :root {{
 {variables(DARK)}
@@ -59,6 +82,12 @@ GTK4 = f"""/* Orbe · paleta para GTK 4. Generado por tools/gen_gtk.py: no edita
 {variables(LIGHT)}
   }}
 }}
+{WIDGETS4}"""
+
+# gtk.css del perfil: solo enlaza (orbe-style mantiene al día los dos archivos)
+USER4 = """/* Orbe: el estilo lo escribe orbe-style (orbe-base.css, orbe-accent.css). */
+@import url("orbe-base.css");
+@import url("orbe-accent.css");
 """
 
 def accent4(dark, light):
@@ -83,12 +112,14 @@ def write(path, text):
 def main():
     for h in HOMES:
         base = os.path.join(ROOT, h)
-        write(f"{base}/gtk-4.0/gtk.css", GTK4)
+        write(f"{base}/gtk-4.0/gtk.css", USER4)
+        write(f"{base}/gtk-4.0/orbe-base.css", GTK4)
         write(f"{base}/gtk-4.0/orbe-accent.css", accent4(*ACCENT_DEFAULT))
         write(f"{base}/gtk-3.0/gtk.css", '/* Orbe: la paleta la escribe orbe-style según el modo. */\n@import url("orbe-colors.css");\n')
         write(f"{base}/gtk-3.0/orbe-colors.css", gtk3(DARK, ACCENT_DEFAULT[0], "#06120d"))
     # Plantillas de GTK 3 para orbe-style (sin acento: lo añade el script).
     share = os.path.join(ROOT, SHARE)
+    write(f"{share}/gtk4.css", GTK4)
     write(f"{share}/gtk3-dark.css", defines(DARK) + "\n")
     write(f"{share}/gtk3-light.css", defines(LIGHT) + "\n")
     print("ok")

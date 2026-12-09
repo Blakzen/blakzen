@@ -324,15 +324,25 @@ FloatingWindow {
     }
 
     // ── ventana ─────────────────────────────────────────────
+    // marco (debajo de todo: la búsqueda va en la franja de arriba, que se arrastra por los huecos)
+    WinChrome {
+        id: chrome
+        window: store
+        strip: 60
+        onCloseRequested: Ui.storeOpen = false
+    }
+
     Rectangle {
         id: side
-        width: 230
-        anchors { top: parent.top; bottom: parent.bottom; left: parent.left }
-        color: Theme.alpha(Theme.text, 0.03)
-        Rectangle { anchors { top: parent.top; bottom: parent.bottom; right: parent.right } width: 1; color: Theme.line }
+        // panel redondeado dentro de la ventana, sin barra de título encima (WinChrome)
+        width: 222
+        anchors { top: parent.top; bottom: parent.bottom; left: parent.left; margins: 8 }
+        radius: 10
+        color: Theme.sidebar
+        border { width: 1; color: Theme.sidebarEdge }
 
         Flickable {
-            anchors { fill: parent; topMargin: 24; bottomMargin: 16 }
+            anchors { fill: parent; topMargin: 16; bottomMargin: 16 }
             contentHeight: sideCol.height
             clip: true
             Column {
@@ -340,10 +350,11 @@ FloatingWindow {
                 x: 16; width: parent.width - 32
                 spacing: 2
                 Row {
-                    spacing: 10; leftPadding: 8; bottomPadding: 18
-                    Image { source: Quickshell.iconPath("orbe-store"); width: 26; height: 26; sourceSize { width: 52; height: 52 } }
+                    spacing: 10; leftPadding: 8
+                    Image { anchors.verticalCenter: parent.verticalCenter; source: Quickshell.iconPath("orbe-store"); width: 26; height: 26; sourceSize { width: 52; height: 52 } }
                     Text { text: "Tienda"; color: Theme.text; anchors.verticalCenter: parent.verticalCenter; font { family: Theme.ui; pixelSize: 18; weight: Font.Bold } }
                 }
+                Item { width: 1; height: 16 }
                 Repeater {
                     model: store.sections.concat([{ key: "", name: "Categorías", header: true }]).concat(store.categories)
                     Rectangle {
@@ -368,12 +379,12 @@ FloatingWindow {
 
     Item {
         id: main
-        anchors { top: parent.top; bottom: parent.bottom; left: side.right; right: parent.right }
+        anchors { top: parent.top; bottom: parent.bottom; left: side.right; leftMargin: 8; right: parent.right }
 
         // búsqueda
         Rectangle {
             id: searchBox
-            anchors { top: parent.top; topMargin: 20; left: parent.left; leftMargin: 32; right: parent.right; rightMargin: 32 }
+            anchors { top: parent.top; topMargin: 10; left: parent.left; leftMargin: 24; right: parent.right; rightMargin: 88 }
             height: 40; radius: 12
             color: Theme.hover
             border { width: 1; color: searchField.activeFocus ? Theme.alpha(Theme.accent, 0.7) : "transparent" }

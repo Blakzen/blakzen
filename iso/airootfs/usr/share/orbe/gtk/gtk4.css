@@ -1,0 +1,76 @@
+/* Orbe · estilo para GTK 4. Generado por tools/gen_gtk.py: no editar a mano. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --window-bg-color: #0b0c11;
+    --window-fg-color: #e9ebf1;
+    --view-bg-color: #0e1016;
+    --view-fg-color: #e9ebf1;
+    --headerbar-bg-color: #0b0c11;
+    --headerbar-fg-color: #e9ebf1;
+    --headerbar-backdrop-color: #0b0c11;
+    --headerbar-border-color: rgba(255, 255, 255, 0.12);
+    --headerbar-shade-color: rgba(0, 0, 0, 0.36);
+    --sidebar-bg-color: #090a0e;
+    --sidebar-fg-color: #e9ebf1;
+    --sidebar-backdrop-color: #090a0e;
+    --sidebar-shade-color: rgba(0, 0, 0, 0.36);
+    --secondary-sidebar-bg-color: #0b0c11;
+    --secondary-sidebar-fg-color: #e9ebf1;
+    --card-bg-color: rgba(255, 255, 255, 0.05);
+    --card-fg-color: #e9ebf1;
+    --card-shade-color: rgba(0, 0, 0, 0.36);
+    --dialog-bg-color: #111319;
+    --dialog-fg-color: #e9ebf1;
+    --popover-bg-color: #14161d;
+    --popover-fg-color: #e9ebf1;
+    --shade-color: rgba(0, 0, 0, 0.36);
+    --scrollbar-outline-color: rgba(0, 0, 0, 0.5);
+  }
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --window-bg-color: #f7f8fa;
+    --window-fg-color: #14161d;
+    --view-bg-color: #ffffff;
+    --view-fg-color: #14161d;
+    --headerbar-bg-color: #f7f8fa;
+    --headerbar-fg-color: #14161d;
+    --headerbar-backdrop-color: #f7f8fa;
+    --headerbar-border-color: rgba(0, 0, 0, 0.10);
+    --headerbar-shade-color: rgba(0, 0, 0, 0.07);
+    --sidebar-bg-color: #eef0f4;
+    --sidebar-fg-color: #14161d;
+    --sidebar-backdrop-color: #f2f3f6;
+    --sidebar-shade-color: rgba(0, 0, 0, 0.07);
+    --secondary-sidebar-bg-color: #f3f4f7;
+    --secondary-sidebar-fg-color: #14161d;
+    --card-bg-color: #ffffff;
+    --card-fg-color: #14161d;
+    --card-shade-color: rgba(0, 0, 0, 0.07);
+    --dialog-bg-color: #fbfbfc;
+    --dialog-fg-color: #14161d;
+    --popover-bg-color: #ffffff;
+    --popover-fg-color: #14161d;
+    --shade-color: rgba(0, 0, 0, 0.07);
+    --scrollbar-outline-color: rgba(255, 255, 255, 0.5);
+  }
+}
+
+windowcontrols { border-spacing: 0; }
+windowcontrols > button,
+windowcontrols > button:hover,
+windowcontrols > button:active {
+  min-width: 22px; min-height: 22px; padding: 0; margin: 0;
+  background: none; box-shadow: none; border: none;
+}
+windowcontrols > button > image {
+  min-width: 0; min-height: 0; padding: 2px; margin: 0;
+  -gtk-icon-size: 9px; border-radius: 50%; box-shadow: none;
+  background-color: #6f7686; color: transparent;
+}
+windowcontrols > button.close > image { background-color: #ff6b6b; }
+windowcontrols > button:hover > image { filter: brightness(1.12); }
+windowcontrols:hover > button > image { color: #0b0d12; }
+windowcontrols:hover > button.close > image { color: #2a0d0d; }
+windowcontrols.end { margin-right: 4px; }
