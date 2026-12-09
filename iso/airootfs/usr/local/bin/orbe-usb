@@ -7,11 +7,11 @@ handle() {  # $1 dispositivo  $2 nombre visible
   act="$(notify-send -a "Discos" -i drive-removable-media --action=open=Abrir \
         "$name conectado" "Pulsa Abrir para ver lo que contiene.")"
   [ "$act" = open ] || return
-  path="$(findmnt -nro TARGET "$dev" 2>/dev/null | head -1)"
+  path="$(findmnt -no TARGET "$dev" 2>/dev/null | head -1)"
   if [ -z "$path" ]; then
     out="$(udisksctl mount -b "$dev" --no-user-interaction 2>&1)" || {
       notify-send -a "Discos" -i drive-removable-media "No se pudo abrir $name" "${out##*: }"; return; }
-    path="$(findmnt -nro TARGET "$dev" 2>/dev/null | head -1)"
+    path="$(findmnt -no TARGET "$dev" 2>/dev/null | head -1)"
   fi
   [ -n "$path" ] && xdg-open "$path"
 }

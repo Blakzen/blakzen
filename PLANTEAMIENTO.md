@@ -277,4 +277,11 @@ La idea: una sola forma de ventana y un solo sitio para configurar. Lo que es pe
 - **Grabar la pantalla** (Super + Mayús + R, panel rápido o lanzador): wf-recorder; un clic graba la pantalla entera y arrastrar, un área (slurp). Mientras graba, la barra muestra un punto rojo y el tiempo; un clic la para. Se guarda en Vídeos/Grabaciones y avisa con un fotograma, «Abrir» y «Ver en carpeta». Sin sonido de momento.
 - **Vista rápida**: Espacio en Archivos (sushi, GTK 4, con el estilo de Orbe). En la barra cuenta como una ventana más de Archivos.
 - **Lanzador**: busca archivos hasta 6 carpetas de profundidad, sin las ocultas ni las de código (`node_modules`…), y pone primero los que empiezan por lo escrito. También encuentra «Grabar la pantalla» y «Luz nocturna».
-- Pendiente: grabar con sonido (del sistema o del micrófono), copias de la carpeta personal en un disco externo, varias pantallas.
+- **Copias de la carpeta personal** (Ajustes › Copias, al estilo de Time Machine), con `orbe-copias` y `Backup.qml`:
+  - Se elige un disco externo. Si no está preparado, Orbe lo borra (avisando antes y con contraseña) y crea un Btrfs «Copias Orbe» comprimido. Uno que ya tiene copias de Orbe se usa tal cual. Nunca ofrece el disco del sistema ni el USB de la versión en vivo, y el script lo vuelve a comprobar antes de borrar.
+  - Con el disco conectado se copia solo cada hora (rsync). Cada copia es una carpeta con su fecha en `Copias de Orbe/EQUIPO-USUARIO`, que se abre en Archivos («Ver las copias»). Lo que no cambia se enlaza con la copia anterior y no ocupa sitio dos veces.
+  - Se guardan todas las del último día, una por día del último mes y una por semana de antes; si el disco pasa del 90 %, se borran las más antiguas (siempre quedan dos).
+  - Sin la caché, la papelera ni las apps de Flatpak. Avisa si una copia automática falla (y espera una hora para reintentar) o si hace una semana que no se copia.
+  - Probado en QEMU con una memoria USB simulada: preparar, copia completa e incremental, desconectar, dejar de usar y volver a elegir el disco sin perder las copias.
+  - Falta: cifrar el disco de copias, restaurar la carpeta entera (al instalar de nuevo, por ejemplo) y ver la barra de progreso con una copia larga.
+- Pendiente: grabar con sonido (del sistema o del micrófono), varias pantallas.

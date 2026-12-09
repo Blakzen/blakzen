@@ -32,6 +32,7 @@ FloatingWindow {
         { key: "teclado", name: "Teclado y ratón", icon: "keyboard" },
         { key: "fecha", name: "Idioma y hora", icon: "clock" },
         { key: "apps", name: "Apps por defecto", icon: "apps" },
+        { key: "copias", name: "Copias", icon: "backup" },
         { key: "acerca", name: "Sistema", icon: "info" }
     ]
     readonly property string section: Ui.settingsSection
@@ -390,6 +391,64 @@ FloatingWindow {
         wrapMode: Text.WordWrap
         color: "#ff8a8a"
         font { family: Theme.ui; pixelSize: 13 }
+    }
+
+    // ── datos: copias ────────────────────────────────────────
+    // Discos externos conectados (USB o extraíbles), sin el del sistema ni el USB de la versión en vivo.
+    property var backupDisks: []
+    property string backupConfirm: ""      // disco que se va a borrar, pendiente de confirmar
+    property string backupNote: ""
+    Process {
+        id: disksRead
+        // NAME hace falta para que lsblk anide las particiones dentro de su disco
+        command: ["lsblk", "-J", "-b", "-o", "NAME,PATH,SIZE,VENDOR,MODEL,TRAN,HOTPLUG,RM,TYPE,LABEL,MOUNTPOINTS"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let list = [];
+                try {
+                    const all = JSON.parse(text).blockdevices || [];
+                    const mounts = d => [].concat(d.mountpoints || [], ...(d.children || []).map(c => c.mountpoints || []));
+                    const system = ["/", "/boot", "/home", "/run/archiso/bootmnt"];
+                    list = all.filter(d => d.type === "disk" && (d.tran === "usb" || d.hotplug || d.rm)
+                                        && !mounts(d).some(m => system.indexOf(m) >= 0))
+                              .map(d => ({
+                                  path: d.path,
+                                  name: win.diskName(d.vendor, d.model),
+                                  size: d.size,
+                                  ready: (d.children || []).some(c => c.label === "Copias Orbe")
+                              }));
+                } catch (e) {}
+                win.backupDisks = list;
+            }
+        }
+    }
+    Timer {
+        interval: 3000; repeat: true; triggeredOnStart: true
+        running: win.shows("copias")
+        onTriggered: { Backup.refresh(); if (!Backup.configured && !disksRead.running) disksRead.running = true; }
+    }
+    // «SanDisk Extreme», sin espacios de relleno ni el fabricante repetido
+    function diskName(vendor, model) {
+        const v = (vendor || "").trim().replace(/\s+/g, " "), m = (model || "").trim().replace(/\s+/g, " ").replace(/_/g, " ");
+        return (m.toLowerCase().startsWith(v.toLowerCase()) ? m : (v + " " + m).trim()) || "Disco externo";
+    }
+    function sizeLabel(b) { return b >= 1e12 ? (b / 1e12).toFixed(1).replace(".", ",") + " TB" : Math.round(b / 1e9) + " GB"; }
+    Process {
+        id: backupUse
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const last = text.trim().split("\n").pop() || "";
+                win.backupNote = last.startsWith("ERROR ") ? last.slice(6) : "";
+                win.backupConfirm = "";
+                Backup.refresh();
+            }
+        }
+    }
+    function useDisk(path) {
+        if (backupUse.running) return;
+        win.backupNote = "";
+        backupUse.command = ["orbe-copias", "usar", path];
+        backupUse.running = true;
     }
 
     // ── datos: impresoras ────────────────────────────────────
@@ -1807,6 +1866,115 @@ FloatingWindow {
                                 }
                             }
                         }
+                    }
+                }
+
+                // ── copias ──
+                Column {
+                    visible: win.section === "copias"
+                    width: parent.width; spacing: 12
+                    Title { title: "Copias"; subtitle: "Una copia de tu carpeta personal en un disco externo. Se hace sola cada hora mientras el disco está conectado." }
+
+                    Card {
+                        visible: Backup.configured
+                        Setting {
+                            first: true
+                            title: Backup.name
+                            subtitle: Backup.summary + (Backup.present || Backup.running ? "" : " · El disco no está conectado.")
+                            Button {
+                                text: Backup.running ? "Copiando…" : "Copiar ahora"
+                                primary: !Backup.running && Backup.present
+                                onClicked: if (Backup.present) Backup.copyNow(true)
+                            }
+                        }
+                        // progreso
+                        Item {
+                            visible: Backup.running
+                            width: parent.width; height: 22
+                            Rectangle {
+                                anchors { left: parent.left; right: parent.right; leftMargin: 16; rightMargin: 16; verticalCenter: parent.verticalCenter }
+                                height: 6; radius: 3
+                                color: Theme.hover
+                                Rectangle {
+                                    width: parent.width * Math.max(0.02, Backup.progress / 100); height: parent.height; radius: 3
+                                    color: Theme.accent
+                                    Behavior on width { NumberAnimation { duration: 300 } }
+                                }
+                            }
+                        }
+                        Setting {
+                            title: "Copias automáticas"
+                            subtitle: "Cada hora, con el disco conectado. Se guardan todas las del último día, una por día del último mes y una por semana de antes; si el disco se llena, se borran las más antiguas."
+                            Switch { checked: Prefs.data.backupAuto; onToggled: Prefs.data.backupAuto = !Prefs.data.backupAuto }
+                        }
+                        Setting {
+                            title: "Recuperar archivos"
+                            subtitle: "Cada copia es una carpeta con su fecha. Copia de ella lo que quieras recuperar."
+                            Button { text: "Ver las copias"; onClicked: Quickshell.execDetached(["orbe-copias", "abrir"]) }
+                        }
+                        Setting {
+                            title: "Dejar de usar este disco"
+                            subtitle: "Las copias que ya tiene se quedan en él."
+                            Button { text: "Dejar de usar"; enabled: !Backup.running; onClicked: { Quickshell.execDetached(["orbe-copias", "olvidar"]); Backup.configured = false; } }
+                        }
+                    }
+                    Text {
+                        visible: Backup.configured && Backup.error !== "" && !Backup.running
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "La última copia no terminó: " + Backup.error + "."; color: Theme.dim
+                        font { family: Theme.ui; pixelSize: 13 }
+                    }
+
+                    // elegir disco
+                    Label { visible: !Backup.configured; text: "Discos conectados" }
+                    Card {
+                        visible: !Backup.configured
+                        Setting {
+                            first: true
+                            visible: win.backupDisks.length === 0
+                            title: "Conecta un disco externo"
+                            subtitle: "Un disco USB con más capacidad que tu carpeta personal. Orbe lo prepara para las copias."
+                        }
+                        Repeater {
+                            model: win.backupDisks
+                            Column {
+                                required property var modelData
+                                required property int index
+                                width: parent.width
+                                Setting {
+                                    first: index === 0
+                                    title: modelData.name
+                                    subtitle: win.sizeLabel(modelData.size) + " · " + (modelData.ready ? "Ya tiene copias de Orbe: se sigue usando tal cual."
+                                                                                                   : "Para usarlo hay que borrar todo lo que contiene.")
+                                    Button {
+                                        visible: win.backupConfirm !== modelData.path
+                                        text: backupUse.running ? "Preparando…" : "Usar para copias"
+                                        onClicked: if (!backupUse.running) { if (modelData.ready) win.useDisk(modelData.path); else win.backupConfirm = modelData.path; }
+                                    }
+                                    Button { visible: win.backupConfirm === modelData.path; text: "Cancelar"; onClicked: win.backupConfirm = "" }
+                                    Button {
+                                        visible: win.backupConfirm === modelData.path
+                                        text: backupUse.running ? "Preparando…" : "Borrar y usar"
+                                        primary: true
+                                        onClicked: win.useDisk(modelData.path)
+                                    }
+                                }
+                                Text {
+                                    visible: win.backupConfirm === modelData.path
+                                    x: 16; width: parent.width - 32; bottomPadding: 14
+                                    wrapMode: Text.WordWrap
+                                    text: "Se borrará todo lo que hay en «" + modelData.name + "» (" + win.sizeLabel(modelData.size) + ") y no se podrá recuperar. Se pedirá tu contraseña."
+                                    color: "#ff8a8a"
+                                    font { family: Theme.ui; pixelSize: 13 }
+                                }
+                            }
+                        }
+                    }
+                    Text {
+                        visible: win.backupNote !== ""
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: win.backupNote; color: Theme.dim
+                        font { family: Theme.ui; pixelSize: 13 }
                     }
                 }
 

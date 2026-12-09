@@ -65,6 +65,8 @@ Singleton {
             property int nightFrom: 1260
             property int nightTo: 420
             property int nightTemp: 4000
+            // copias de la carpeta personal en un disco externo, cada hora con el disco conectado
+            property bool backupAuto: true
         }
     }
 

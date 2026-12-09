@@ -76,6 +76,7 @@ Scope {
         { key: "red", name: "Red", words: "red wifi wi-fi internet cable ethernet vpn conexión" },
         { key: "bluetooth", name: "Bluetooth", words: "bluetooth auriculares altavoz ratón teclado mando" },
         { key: "impresoras", name: "Impresoras", words: "impresora impresoras imprimir impresión" },
+        { key: "copias", name: "Copias", words: "copias copia seguridad backup restaurar recuperar disco externo time machine" },
         { key: "pantalla", name: "Pantalla", words: "pantalla monitor resolución brillo escala tamaño luz nocturna" },
         { key: "sonido", name: "Sonido", words: "sonido volumen altavoces micrófono audio" },
         { key: "notificaciones", name: "Notificaciones", words: "notificaciones avisos no molestar" },

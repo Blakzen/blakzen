@@ -7,6 +7,8 @@ import QtQuick
 ShellRoot {
     // la luz nocturna se enciende sola a su hora aunque no se abra ni Ajustes ni el panel
     readonly property bool nightLight: NightLight.active
+    // y las copias se hacen solas con el disco conectado
+    readonly property bool backups: Backup.configured
     Launcher { id: launcher }
     Monitor {}
     Installer {}
