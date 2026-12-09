@@ -10,4 +10,4 @@ Target = *
 [Action]
 Description = Guardando una copia del sistema...
 When = PreTransaction
-Exec = /usr/local/bin/orbe-instantanea crear "Antes de actualizar" auto
+Exec = /usr/local/bin/orbe-instantanea crear "Antes de instalar o actualizar programas" auto

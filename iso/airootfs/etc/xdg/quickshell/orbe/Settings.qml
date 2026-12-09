@@ -584,6 +584,7 @@ FloatingWindow {
         onExited: code => {
             win.updState = code === 0 ? "done" : "failed";
             if (code === 126) win.updLine = "No se autorizó.";
+            snapRead.running = true;      // la actualización ha dejado una copia nueva
         }
     }
     function checkUpdates() { updState = "checking"; updates = []; updCheck.running = true; }

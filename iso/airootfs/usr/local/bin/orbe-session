@@ -1,3 +1,6 @@
 #!/bin/sh
 # Inicia el escritorio sin escribir nada en pantalla (Hyprland guarda su propio registro).
+# La carpeta donde Flatpak publica las apps del usuario tiene que existir antes de que arranque el
+# shell: si no, no la vigila y lo que se instale desde la Tienda no sale hasta reiniciar la sesión.
+mkdir -p "$HOME/.local/share/flatpak/exports/share/applications" 2>/dev/null
 exec start-hyprland >/dev/null 2>&1

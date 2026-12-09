@@ -87,6 +87,10 @@ Orbe se instaló y funcionó en un portátil real. De esa prueba y de lo pendien
 Hecho de la etapa 1:
 - Sistema en vivo: `Welcome.qml` sale una vez por arranque (marca en `$XDG_RUNTIME_DIR`) con «Probar Orbe» o «Instalar Orbe». En vivo, la barra lleva un botón «Instalar Orbe» destacado (`Ui.live` = existe `/run/archiso`).
 - Barra (`Dock.qml`): las ancladas (`Prefs.data.pinned`) y, detrás, las abiertas. Un punto por ventana; el de la app activa, alargado. Clic: abre o trae al frente (por turnos si hay varias); clic central: ventana nueva; clic derecho: anclar o quitar, nueva ventana, cerrar. Nombre al pasar el ratón. Las ventanas de Orbe (clase `org.quickshell`) se reconocen por el título; las demás apps usan su icono del tema.
+- Actualizaciones: faltaba `fakeroot` (lo necesita `checkupdates`) y el mensaje culpaba a la red ante cualquier error.
+- Barras de título: plugin `hyprbars` de hyprland-plugins, empaquetado como `orbe-hyprbars` (`packages/`) con un parche propio que avisa al empezar y acabar de arrastrar (así el mosaico ve el arrastre y salen las zonas) y que redibuja el título al cambiar de modo. **Depende de la versión exacta de Hyprland:** si Arch actualiza Hyprland antes que nuestro repositorio, el plugin no carga (no hay barras y vuelven los botones de GTK), así que Hyprland y `orbe-hyprbars` tienen que actualizarse juntos (otro motivo para el repositorio con retraso de la etapa 3).
+- Fondos: seis propios en claro y oscuro (`tools/gen_wallpapers.py`) y fotos de Imágenes, en Ajustes → Apariencia.
+- Tienda (`Store.qml`): catálogo de Flathub (API v2, en español), detalle con capturas, instalar, quitar y actualizar como Flatpak de usuario, con progreso.
 
 **Etapa 2 — Sistema completo** (Fase 3)
 - Paquetes propios (`orbe-shell`, `orbe-release`…) para que las mejoras lleguen al sistema instalado al actualizar.
@@ -95,8 +99,27 @@ Hecho de la etapa 1:
 - Día a día: USB (aviso y montaje), capturas con interfaz, portapapeles y emojis, impresoras, lanzador que busca archivos y calcula, apps básicas que falten.
 - Pendientes técnicos: hibernar, entrar directo tras abrir el disco cifrado, particionado manual, RAM, varias pantallas y HiDPI, Secure Boot.
 
+Hecho de la etapa 2:
+- `orbe-desktop` (`packages/orbe-desktop`, lista de rutas en `rutas`): shell, scripts, fondos, iconos, tema de arranque y ganchos, con la fecha y hora como versión. `build.sh` lo construye siempre y lo quita del `airootfs` de la ISO. Sustituye a la idea de `orbe-shell` + `orbe-release` (el `os-release` va dentro). Para que llegue a los sistemas instalados falta el repositorio público (etapa 3).
+- Btrfs: el instalador crea `@` (sistema), `@home`, `@snapshots`, `@cache` (paquetes descargados) y `@swap`, con `compress=zstd:1`. `orbe-instantanea` hace una copia de solo lectura de `@` antes de cada transacción de pacman (gancho `05-orbe-instantanea.hook`, guarda las 8 automáticas más recientes), junto con el kernel e initramfs de `/boot` (FAT, fuera de Btrfs), para que la copia arranque con su propio kernel. Volver atrás (Ajustes → Sistema → Copias del sistema, o `sudo orbe-instantanea volver NOMBRE` desde una consola) renombra `@` como una copia más y crea un `@` nuevo desde la elegida; se arranca con `rootflags=subvol=@` y el `fstab` no lleva `subvolid`. Falta: elegir una copia desde el menú de arranque si el sistema no llega al escritorio.
+- Hibernar: archivo de intercambio del tamaño de la RAM (máx. 32 GB) en `@swap` si el disco tiene al menos 4 × RAM + 40 GB; gancho `resume` y `resume_offset`. «Hibernar» sale en el menú de encendido cuando logind dice que se puede.
+- Disco cifrado: greetd entra directamente con la cuenta creada (`initial_session`, solo al arrancar).
+- Bienvenida del primer inicio (`FirstRun.qml`): modo, acento y fondo; atajos; Tienda. Una vez por cuenta (`~/.config/orbe/bienvenida-hecha`); `qs -c orbe ipc call firstrun open` la repite.
+- Día a día: `orbe-captura` (área con slurp, ventana, pantalla; guarda, copia y avisa), lanzador con calculadora, archivos, portapapeles (cliphist) y emojis (`tools/gen_emoji.py`, nombres en español de CLDR), `orbe-usb` (aviso al conectar con «Abrir», monta con udisks), CUPS e Impresoras en Ajustes, apps de GNOME por defecto (`/etc/xdg/mimeapps.list`).
+- Sigue pendiente: particionado manual (ahora usa el disco entero), varias pantallas y HiDPI en hardware real, Secure Boot, y la RAM en modo texto.
+- Probado en QEMU (UEFI, disco de 64 GB, cifrado, 9 dic 2026): instalación en Btrfs; clave del disco en Plymouth y entrada directa; bienvenida del primer inicio; gancho de pacman (copia antes de instalar, con kernel e initramfs); volver a una copia desde Ajustes con la contraseña de polkit y arrancar en ella (el paquete instalado después desaparece, sin servicios fallidos); hibernar y reanudar con cifrado (en QEMU solo con gráficos 2D: virtio-gpu con VIRGL no deja hibernar); instalar un Flatpak como usuario; aviso al conectar un USB y montaje con udisks desde la sesión.
+- Arreglado tras esas pruebas: las apps de Flatpak no salían en el lanzador hasta reiniciar la sesión (`orbe-session` crea antes la carpeta que vigila el shell); ventana «Hyprland updated» desactivada (`ecosystem`); la lista de copias se refresca al terminar una actualización; el instalador deja una única copia, «Sistema recién instalado».
+- A vigilar en el portátil: la primera vez que se probó hibernar no reanudó («Image not found»), coincidiendo con escribir la clave del disco antes de que saliera la pregunta; las siguientes, bien. El flujo de actualización desde Ajustes no se ha probado con actualizaciones reales (la ISO era del mismo día).
+
 **Etapa 3 — Distribución** (Fase 4)
 - Dónde vive el código (GitHub personal o SecuryBlack), repositorio de paquetes público y firmado con retraso respecto a Arch, ISOs firmadas, web, guía e informe de errores opcional.
+
+Preparado de la etapa 3 (en local; falta decidir el alojamiento):
+- `tools/publicar.sh`: con `ORBE_CLAVE` (clave GPG de firma, sin crear todavía) firma paquetes, la base `orbe.db` e ISO + `SHA256SUMS`, y deja en `publicar/` el árbol a subir y la clave pública. Probado con una clave de usar y tirar.
+- `web/`: portada (descarga, verificación con gpg) y guía (grabar, instalar, ventanas, atajos, apps, actualizar, volver atrás, cifrado, errores). Estática, sin dependencias externas.
+- Informe de errores: `orbe-informe` y el botón de Ajustes → Sistema crean un texto anonimizado en Documentos. No se envía nada; un envío automático necesitaría servidor y una casilla de consentimiento.
+- Al decidir el alojamiento faltará: crear la clave de firma, un paquete `orbe-keyring` con ella (para que pacman confíe), añadir `[orbe]` con su `Server` al `pacman.conf` del sistema instalado (ahora no se añade: un servidor que no existe rompería las actualizaciones), subir `publicar/` y la web.
+- Retraso respecto a Arch: la idea es que el sistema instalado no apunte a los espejos de Arch sino a una instantánea fechada (Arch Linux Archive o espejo propio) que solo avanza cuando la ISO de esa fecha pasa las pruebas, junto con `orbe-hyprbars` recompilado para su Hyprland.
 
 ## Riesgos
 

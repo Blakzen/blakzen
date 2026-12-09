@@ -47,6 +47,8 @@ hl.config({
     },
     animations = { enabled = true },
     dwindle = { preserve_split = true },
+    -- sin la ventana de «Hyprland updated» ni la de donaciones: las versiones las lleva Orbe
+    ecosystem = { no_update_news = true, no_donation_nag = true },
     misc = {
         force_default_wallpaper = 0,
         disable_hyprland_logo   = true,

@@ -59,7 +59,8 @@ def clean(out):
 
 def sh(command, timeout=60):
     s = connect(SERIAL)
-    s.sendall(f"{command}; echo __FIN__$?\n".encode())
+    # el marcador va partido en la orden (__FIN""__) para que su eco no cuente como el final
+    s.sendall(f'{command}; echo __FIN""__$?\n'.encode())
     buf = clean(read_until(s, "__FIN__", timeout))
     s.close()
     # descartar el eco de la orden y el marcador
@@ -130,7 +131,7 @@ def start(uefi, flat=False, disk=False, new_disk=False, hdd=False):
     if new_disk and os.path.exists(DISK):
         os.remove(DISK)
     if (disk or new_disk or hdd) and not os.path.exists(DISK):
-        subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", DISK, "24G"], check=True)
+        subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", DISK, "64G"], check=True)
     media = (["-drive", f"file={DISK},if=virtio,format=qcow2"] if (disk or new_disk or hdd) else [])
     media += ([] if hdd else ["-cdrom", isos[-1], "-boot", "d"])
     cmd = ["qemu-system-x86_64", "-enable-kvm", "-cpu", "host", "-smp", "4", "-m", "4G",
@@ -189,11 +190,11 @@ def main():
     elif op == "sh":
         print(sh(args[0]))
     elif op == "user":
-        print(sh(f"sudo -u orbe bash -c {shlex.quote(SESSION + args[0])}"))
+        print(sh(f"sudo -u '#1000' bash -c {shlex.quote(SESSION + args[0])}"))
     elif op == "shot":
         path = os.path.abspath(args[0])
         # QEMU no puede volcar la pantalla con gráficos acelerados: se captura desde dentro con grim
-        err = sh("sudo -u orbe bash -c " + shlex.quote(SESSION + "grim /tmp/shot.png") + " && cp /tmp/shot.png /mnt/shots/shot.png")
+        err = sh("sudo -u '#1000' bash -c " + shlex.quote(SESSION + "grim /tmp/shot.png") + " && cp /tmp/shot.png /mnt/shots/shot.png")
         if err.strip():
             sys.exit(err)
         shutil.copy(os.path.join(SHOTS, "shot.png"), path)
@@ -213,7 +214,7 @@ def main():
             time.sleep(0.15)
     elif op == "mouse":
         # QEMU no entrega el ratón simulado a la VM: el cursor se mueve desde el propio compositor
-        print(sh("sudo -u orbe bash -c " + shlex.quote(
+        print(sh("sudo -u '#1000' bash -c " + shlex.quote(
             SESSION + f"hyprctl dispatch 'hl.dsp.cursor.move({{ x = {int(args[0])}, y = {int(args[1])} }})'")))
     elif op == "type":
         for ch in args[0]:
@@ -222,7 +223,7 @@ def main():
     elif op == "reload":
         sh("mountpoint -q /etc/xdg/quickshell/orbe || { modprobe 9pnet_virtio; "
            "mount -t 9p -o trans=virtio,ro shell /etc/xdg/quickshell/orbe; }")
-        print(sh("sudo -u orbe bash -c " + shlex.quote(
+        print(sh("sudo -u '#1000' bash -c " + shlex.quote(
             # lo lanza Hyprland: así queda en la sesión gráfica (polkit, logind) y no en la de la consola
             SESSION + "pkill -x qs; pkill -x quickshell; sleep 0.5; "
             "hyprctl eval 'hl.exec_cmd(\"qs -c orbe >/tmp/shell.log 2>&1\")' >/dev/null; "

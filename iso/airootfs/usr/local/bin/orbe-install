@@ -323,6 +323,14 @@ LABEL orbe
 EOF
 fi
 
+# primera copia del sistema: el recién instalado (manual, no se borra sola). Antes se quitan las
+# que el gancho de pacman haya hecho a medio instalar (aún sin initramfs ni gestor de arranque).
+for d in "$MNT"/.snapshots/*/; do
+    [[ -d "$d/raiz" ]] && btrfs subvolume delete "$d/raiz" >/dev/null 2>&1
+    rm -rf "$d"
+done
+chroot_do orbe-instantanea crear "Sistema recién instalado" || log "aviso: no se pudo hacer la primera copia del sistema"
+
 step 99 "Terminando"
 cleanup
 echo HECHO
