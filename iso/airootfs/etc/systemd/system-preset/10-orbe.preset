@@ -10,5 +10,8 @@ disable systemd-networkd-varlink-metrics.socket
 disable systemd-networkd-resolve-hook.socket
 enable power-profiles-daemon.service
 enable bluetooth.service
-# impresoras (CUPS): se enciende al primer uso
+# impresoras (CUPS): se enciende al primer uso; Avahi encuentra las de la red (y las USB
+# modernas, que ipp-usb publica igual) para usarlas sin controladores
 enable cups.socket
+enable avahi-daemon.service
+enable avahi-daemon.socket

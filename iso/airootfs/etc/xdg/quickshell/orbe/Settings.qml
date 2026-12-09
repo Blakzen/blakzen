@@ -20,6 +20,7 @@ FloatingWindow {
         { key: "cuenta", name: "Cuenta", icon: "user" },
         { key: "red", name: "Red", icon: "wifi-3" },
         { key: "bluetooth", name: "Bluetooth", icon: "bluetooth" },
+        { key: "impresoras", name: "Impresoras", icon: "printer" },
         { key: "pantalla", name: "Pantalla", icon: "display" },
         { key: "sonido", name: "Sonido", icon: "volume" },
         { key: "notificaciones", name: "Notificaciones", icon: "bell" },
@@ -353,6 +354,65 @@ FloatingWindow {
         wrapMode: Text.WordWrap
         color: "#ff8a8a"
         font { family: Theme.ui; pixelSize: 13 }
+    }
+
+    // ── datos: impresoras ────────────────────────────────────
+    // Las de la red y las USB modernas (ipp-usb) salen solas y se usan sin controladores.
+    property var printers: []
+    property bool printersLoaded: false
+    property string printerNote: ""
+    property string printerAddr: ""
+    Process {
+        id: printersRead
+        command: ["python3", Quickshell.shellDir + "/scripts/printers.py"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try { win.printers = JSON.parse(text); } catch (e) { win.printers = []; }
+                win.printersLoaded = true;
+            }
+        }
+    }
+    Timer {
+        interval: 4000; repeat: true; triggeredOnStart: true
+        running: win.shows("impresoras")
+        onTriggered: if (!printersRead.running) printersRead.running = true
+    }
+    // órdenes de usuario (sin contraseña): predeterminada, página de prueba, vaciar la cola
+    Process {
+        id: printerAct
+        property string ok: ""
+        property string fail: ""
+        stderr: StdioCollector { id: printerErr }
+        onExited: code => {
+            win.printerNote = code === 0 ? ok : fail + (printerErr.text.trim() ? " (" + printerErr.text.trim().split("\n")[0] + ")" : "");
+            printersRead.running = true;
+        }
+    }
+    function printerDo(cmd, ok, fail) {
+        if (printerAct.running) return;
+        win.printerNote = "";
+        printerAct.ok = ok; printerAct.fail = fail; printerAct.command = cmd;
+        printerAct.running = true;
+    }
+    function printerState(p) {
+        const bits = [];
+        if (p.default) bits.push("Predeterminada");
+        bits.push(p.state === "busy" ? "Imprimiendo" : p.state === "stopped" ? "Detenida" : "Lista");
+        if (p.jobs > 0) bits.push(p.jobs === 1 ? "1 trabajo en cola" : p.jobs + " trabajos en cola");
+        if (p.reason && /error|jam|empty|low|open|offline/.test(p.reason))
+            bits.push(/jam/.test(p.reason) ? "Papel atascado" : /media-empty/.test(p.reason) ? "Sin papel"
+                    : /toner|marker|ink/.test(p.reason) ? "Poca tinta o tóner" : /door|cover|open/.test(p.reason) ? "Tapa abierta"
+                    : /offline/.test(p.reason) ? "No responde" : "Revisa la impresora");
+        return bits.join(" · ");
+    }
+    // nombre de cola a partir de la dirección (lpadmin solo admite letras, números y _)
+    function printerQueue(addr) { return "Impresora_" + addr.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, ""); }
+    function addPrinter() {
+        const a = win.printerAddr.trim();
+        if (!/^[A-Za-z0-9.:\-\[\]]+$/.test(a)) { win.actionError = "Escribe solo la dirección, por ejemplo 192.168.1.50."; return; }
+        const host = a.indexOf(":") > 0 && a.indexOf("[") < 0 && a.split(":").length > 2 ? "[" + a + "]" : a;
+        win.run(["pkexec", "lpadmin", "-p", win.printerQueue(a), "-E", "-v", "ipp://" + host + "/ipp/print", "-m", "everywhere"],
+                "añadir la impresora", () => { if (win.actionOk) { win.printerAddr = ""; win.printerNote = "Impresora añadida."; } printersRead.running = true; });
     }
 
     // ── datos: pantalla ──────────────────────────────────────
@@ -889,6 +949,69 @@ FloatingWindow {
                             }
                         }
                     }
+                }
+
+                // ── impresoras ──
+                Column {
+                    visible: win.section === "impresoras"
+                    width: parent.width; spacing: 12
+                    Title { title: "Impresoras"; subtitle: "Las impresoras de tu red y las USB modernas aparecen solas y se usan sin instalar nada." }
+                    Card {
+                        Setting {
+                            first: true
+                            visible: win.printers.length === 0
+                            title: win.printersLoaded ? "No hay impresoras a la vista" : "Buscando impresoras…"
+                            subtitle: win.printersLoaded ? "Enciéndela y conéctala a la misma red que este equipo, o por USB. Si aun así no sale, añádela por su dirección." : ""
+                        }
+                        Repeater {
+                            model: win.printers
+                            Setting {
+                                required property var modelData
+                                required property int index
+                                first: index === 0
+                                title: modelData.info
+                                subtitle: win.printerState(modelData) + (modelData.location ? " · " + modelData.location : "")
+                                Button {
+                                    text: "Usar esta"; visible: !modelData.default
+                                    onClicked: win.printerDo(["lpoptions", "-d", modelData.name], "«" + modelData.info + "» es ahora la impresora predeterminada.", "No se pudo elegir la impresora")
+                                }
+                                Button {
+                                    text: modelData.jobs > 0 ? "Vaciar cola" : "Probar"
+                                    onClicked: modelData.jobs > 0
+                                        ? win.printerDo(["cancel", "-a", modelData.name], "Cola vaciada.", "No se pudo vaciar la cola")
+                                        : win.printerDo(["lp", "-d", modelData.name, "-t", "Página de prueba de Orbe", "/usr/share/cups/data/testprint"],
+                                                        "Página de prueba enviada a «" + modelData.info + "».", "No se pudo imprimir")
+                                }
+                                Button {
+                                    text: "Quitar"; visible: modelData.fixed
+                                    onClicked: win.run(["pkexec", "lpadmin", "-x", modelData.name], "quitar la impresora", () => printersRead.running = true)
+                                }
+                            }
+                        }
+                    }
+                    Text {
+                        visible: win.printerNote !== ""
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: win.printerNote; color: Theme.dim
+                        font { family: Theme.ui; pixelSize: 13 }
+                    }
+
+                    Label { text: "Añadir a mano" }
+                    Card {
+                        Setting {
+                            first: true
+                            title: "Por su dirección"
+                            subtitle: "Para una impresora de red que no aparece sola. La dirección sale en su pantalla o en la hoja de configuración que imprime."
+                            Field {
+                                width: 170; placeholder: "192.168.1.50"
+                                text: win.printerAddr
+                                onTextChanged: win.printerAddr = text
+                                onAccepted: win.addPrinter()
+                            }
+                            Button { text: "Añadir"; onClicked: win.addPrinter() }
+                        }
+                    }
+                    Error { text: win.section === "impresoras" ? win.actionError : "" }
                 }
 
                 // ── bluetooth ──
@@ -1756,11 +1879,6 @@ FloatingWindow {
                                 command: ["orbe-informe"]
                                 stdout: StdioCollector { onStreamFinished: if (text.trim()) Quickshell.execDetached(["xdg-open", text.trim()]) }
                             }
-                        }
-                        Setting {
-                            title: "Impresoras"
-                            subtitle: "Añade una impresora o cambia sus opciones. Las de la red suelen aparecer solas."
-                            Button { text: "Abrir"; onClicked: { Quickshell.execDetached(["system-config-printer"]); Ui.settingsOpen = false; } }
                         }
                     }
 

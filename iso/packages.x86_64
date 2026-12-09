@@ -56,5 +56,6 @@ wl-clipboard
 slurp
 cliphist
 cups
-system-config-printer
+avahi
+ipp-usb
 xdg-user-dirs
