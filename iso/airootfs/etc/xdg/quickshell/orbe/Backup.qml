@@ -13,6 +13,7 @@ Singleton {
     property bool configured: false
     property string name: ""
     property bool present: false
+    property bool encrypted: false
     property real last: 0                 // fecha de la última copia (segundos)
     readonly property bool running: job.running
     property int progress: -1             // 0–100 mientras copia
@@ -71,7 +72,7 @@ Singleton {
             onStreamFinished: {
                 try {
                     const j = JSON.parse(text);
-                    bk.configured = j.configured; bk.name = j.name; bk.present = j.present; bk.last = j.last;
+                    bk.configured = j.configured; bk.name = j.name; bk.present = j.present; bk.last = j.last; bk.encrypted = j.encrypted === true;
                 } catch (e) {}
                 bk.check();
             }

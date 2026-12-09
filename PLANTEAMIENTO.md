@@ -283,5 +283,6 @@ La idea: una sola forma de ventana y un solo sitio para configurar. Lo que es pe
   - Se guardan todas las del último día, una por día del último mes y una por semana de antes; si el disco pasa del 90 %, se borran las más antiguas (siempre quedan dos).
   - Sin la caché, la papelera ni las apps de Flatpak. Avisa si una copia automática falla (y espera una hora para reintentar) o si hace una semana que no se copia.
   - Probado en QEMU con una memoria USB simulada: preparar, copia completa e incremental, desconectar, dejar de usar y volver a elegir el disco sin perder las copias.
-  - Falta: cifrar el disco de copias, restaurar la carpeta entera (al instalar de nuevo, por ejemplo) y ver la barra de progreso con una copia larga.
+  - Cifrado (de fábrica al preparar un disco): LUKS2 con la contraseña que se elige, y dentro el mismo Btrfs. Este equipo la guarda en `~/.local/share/orbe/copias-clave` (solo la lee el usuario), así que las copias automáticas no la piden. El disco se abre con udisks solo mientras copia y se vuelve a cerrar. Un disco cifrado de otro equipo (o de antes de reinstalar) pide su contraseña para usarlo. La contraseña nunca va en la línea de órdenes, solo por la entrada del proceso. Probado en QEMU: preparar cifrado, copiar, contraseña incorrecta y correcta, «Ver las copias».
+  - Falta: restaurar la carpeta entera (al instalar de nuevo, por ejemplo), cambiar la contraseña del disco y ver la barra de progreso con una copia larga.
 - Pendiente: grabar con sonido (del sistema o del micrófono), varias pantallas.

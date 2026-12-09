@@ -398,10 +398,12 @@ FloatingWindow {
     property var backupDisks: []
     property string backupConfirm: ""      // disco que se va a borrar, pendiente de confirmar
     property string backupNote: ""
+    property bool backupEncrypt: true      // al preparar un disco nuevo, cifrarlo (lo normal)
+    property string backupAskPass: ""      // disco cifrado de otro equipo: se pide su contraseña
     Process {
         id: disksRead
         // NAME hace falta para que lsblk anide las particiones dentro de su disco
-        command: ["lsblk", "-J", "-b", "-o", "NAME,PATH,SIZE,VENDOR,MODEL,TRAN,HOTPLUG,RM,TYPE,LABEL,MOUNTPOINTS"]
+        command: ["lsblk", "-J", "-b", "-o", "NAME,PATH,SIZE,VENDOR,MODEL,TRAN,HOTPLUG,RM,TYPE,FSTYPE,LABEL,MOUNTPOINTS"]
         stdout: StdioCollector {
             onStreamFinished: {
                 let list = [];
@@ -415,7 +417,8 @@ FloatingWindow {
                                   path: d.path,
                                   name: win.diskName(d.vendor, d.model),
                                   size: d.size,
-                                  ready: (d.children || []).some(c => c.label === "Copias Orbe")
+                                  ready: (d.children || []).some(c => c.label === "Copias Orbe"),
+                                  encrypted: (d.children || []).some(c => c.label === "Copias Orbe" && c.fstype === "crypto_LUKS")
                               }));
                 } catch (e) {}
                 win.backupDisks = list;
@@ -433,21 +436,34 @@ FloatingWindow {
         return (m.toLowerCase().startsWith(v.toLowerCase()) ? m : (v + " " + m).trim()) || "Disco externo";
     }
     function sizeLabel(b) { return b >= 1e12 ? (b / 1e12).toFixed(1).replace(".", ",") + " TB" : Math.round(b / 1e9) + " GB"; }
+    // la contraseña va por la entrada del proceso, nunca en la orden (se vería en la lista de procesos)
     Process {
         id: backupUse
+        property string secret: ""
+        property string disk: ""
+        stdinEnabled: true
+        onStarted: { write(secret + "\n"); secret = ""; stdinEnabled = false; }
         stdout: StdioCollector {
             onStreamFinished: {
                 const last = text.trim().split("\n").pop() || "";
-                win.backupNote = last.startsWith("ERROR ") ? last.slice(6) : "";
-                win.backupConfirm = "";
+                if (last === "ERROR CONTRASEÑA") {          // cifrado y sin la contraseña en este equipo
+                    win.backupAskPass = backupUse.disk;
+                    win.backupNote = "";
+                } else {
+                    win.backupNote = last.startsWith("ERROR ") ? last.slice(6) + "." : "";
+                    if (!win.backupNote) { win.backupConfirm = ""; win.backupAskPass = ""; }
+                }
                 Backup.refresh();
             }
         }
     }
-    function useDisk(path) {
+    function useDisk(path, encrypt, pass) {
         if (backupUse.running) return;
         win.backupNote = "";
-        backupUse.command = ["orbe-copias", "usar", path];
+        backupUse.secret = pass || "";
+        backupUse.disk = path;
+        backupUse.stdinEnabled = true;
+        backupUse.command = ["orbe-copias", "usar", path].concat(encrypt ? ["cifrar"] : []);
         backupUse.running = true;
     }
 
@@ -1880,7 +1896,7 @@ FloatingWindow {
                         Setting {
                             first: true
                             title: Backup.name
-                            subtitle: Backup.summary + (Backup.present || Backup.running ? "" : " · El disco no está conectado.")
+                            subtitle: (Backup.encrypted ? "Cifrado · " : "") + Backup.summary + (Backup.present || Backup.running ? "" : " · El disco no está conectado.")
                             Button {
                                 text: Backup.running ? "Copiando…" : "Copiar ahora"
                                 primary: !Backup.running && Backup.present
@@ -1944,28 +1960,69 @@ FloatingWindow {
                                 Setting {
                                     first: index === 0
                                     title: modelData.name
-                                    subtitle: win.sizeLabel(modelData.size) + " · " + (modelData.ready ? "Ya tiene copias de Orbe: se sigue usando tal cual."
+                                    subtitle: win.sizeLabel(modelData.size) + " · " + (modelData.ready ? "Ya tiene copias de Orbe" + (modelData.encrypted ? ", cifradas" : "") + ": se sigue usando tal cual."
                                                                                                    : "Para usarlo hay que borrar todo lo que contiene.")
                                     Button {
-                                        visible: win.backupConfirm !== modelData.path
-                                        text: backupUse.running ? "Preparando…" : "Usar para copias"
-                                        onClicked: if (!backupUse.running) { if (modelData.ready) win.useDisk(modelData.path); else win.backupConfirm = modelData.path; }
+                                        visible: win.backupConfirm !== modelData.path && win.backupAskPass !== modelData.path
+                                        text: backupUse.running ? "Abriendo…" : "Usar para copias"
+                                        onClicked: if (!backupUse.running) { if (modelData.ready) win.useDisk(modelData.path, false, ""); else win.backupConfirm = modelData.path; }
                                     }
-                                    Button { visible: win.backupConfirm === modelData.path; text: "Cancelar"; onClicked: win.backupConfirm = "" }
                                     Button {
+                                        visible: win.backupConfirm === modelData.path || win.backupAskPass === modelData.path
+                                        text: "Cancelar"
+                                        onClicked: { win.backupConfirm = ""; win.backupAskPass = ""; win.backupNote = ""; }
+                                    }
+                                    Button {
+                                        id: eraseGo
+                                        readonly property bool passOk: !win.backupEncrypt || (bkPass1.text.length >= 6 && bkPass1.text === bkPass2.text)
                                         visible: win.backupConfirm === modelData.path
                                         text: backupUse.running ? "Preparando…" : "Borrar y usar"
-                                        primary: true
-                                        onClicked: win.useDisk(modelData.path)
+                                        primary: passOk
+                                        onClicked: if (passOk) win.useDisk(modelData.path, win.backupEncrypt, win.backupEncrypt ? bkPass1.text : "")
                                     }
                                 }
                                 Text {
                                     visible: win.backupConfirm === modelData.path
-                                    x: 16; width: parent.width - 32; bottomPadding: 14
+                                    x: 16; width: parent.width - 32; bottomPadding: 12
                                     wrapMode: Text.WordWrap
-                                    text: "Se borrará todo lo que hay en «" + modelData.name + "» (" + win.sizeLabel(modelData.size) + ") y no se podrá recuperar. Se pedirá tu contraseña."
+                                    text: "Se borrará todo lo que hay en «" + modelData.name + "» (" + win.sizeLabel(modelData.size) + ") y no se podrá recuperar. Se pedirá la contraseña de tu cuenta."
                                     color: "#ff8a8a"
                                     font { family: Theme.ui; pixelSize: 13 }
+                                }
+                                // disco nuevo: cifrarlo con una contraseña (lo normal)
+                                Column {
+                                    visible: win.backupConfirm === modelData.path
+                                    x: 16; width: parent.width - 32; spacing: 10; bottomPadding: 8
+                                    Row {
+                                        spacing: 12
+                                        Switch { anchors.verticalCenter: parent.verticalCenter; checked: win.backupEncrypt; onToggled: win.backupEncrypt = !win.backupEncrypt }
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: "Cifrar las copias con una contraseña"
+                                            color: Theme.text; font { family: Theme.ui; pixelSize: 14; weight: Font.Medium }
+                                        }
+                                    }
+                                    Row {
+                                        visible: win.backupEncrypt
+                                        spacing: 8
+                                        Field { id: bkPass1; width: 200; password: true; placeholder: "Contraseña"; onAccepted: bkPass2.input.forceActiveFocus() }
+                                        Field { id: bkPass2; width: 200; password: true; placeholder: "Otra vez"; onAccepted: eraseGo.clicked() }
+                                    }
+                                    Text {
+                                        visible: win.backupEncrypt
+                                        width: parent.width; wrapMode: Text.WordWrap
+                                        text: bkPass1.text.length > 0 && bkPass1.text.length < 6 ? "Al menos 6 caracteres."
+                                            : bkPass2.text.length > 0 && bkPass1.text !== bkPass2.text ? "Las dos contraseñas no coinciden."
+                                            : "Sin ella nadie puede leer el disco si lo pierdes. Si la olvidas, no se podrán recuperar las copias; en este equipo no hará falta escribirla."
+                                        color: Theme.dim; font { family: Theme.ui; pixelSize: 13 }
+                                    }
+                                }
+                                // disco cifrado de otro equipo (o de antes de reinstalar): su contraseña
+                                Row {
+                                    visible: win.backupAskPass === modelData.path
+                                    x: 16; spacing: 8; bottomPadding: 14
+                                    Field { id: bkOld; width: 240; password: true; placeholder: "Contraseña del disco"; onAccepted: bkOldGo.clicked() }
+                                    Button { id: bkOldGo; text: backupUse.running ? "Abriendo…" : "Usar"; primary: bkOld.text !== ""; onClicked: if (bkOld.text) win.useDisk(modelData.path, false, bkOld.text) }
                                 }
                             }
                         }
