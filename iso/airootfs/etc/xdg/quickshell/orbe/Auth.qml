@@ -36,7 +36,9 @@ Scope {
         "org.freedesktop.login1.power-off-multiple-sessions": "Hay otras sesiones abiertas: para apagar el equipo igualmente.",
         "org.freedesktop.login1.reboot-multiple-sessions": "Hay otras sesiones abiertas: para reiniciar el equipo igualmente."
     })
-    readonly property string message: flow ? (messages[flow.actionId] || flow.message) : ""
+    readonly property string message: !flow ? ""
+        : flow.actionId === "org.freedesktop.policykit.exec" ? (Ui.authHint || "Para hacer un cambio en el sistema.")
+        : (messages[flow.actionId] || flow.message)
 
     function submit() { if (flow && flow.isResponseRequired && pass.text.length) flow.submit(pass.text); }
     function cancel() { if (flow) flow.cancelAuthenticationRequest(); }

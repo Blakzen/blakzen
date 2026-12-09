@@ -21,6 +21,7 @@ mkinitcpio-archiso
 nautilus
 networkmanager
 noto-fonts-emoji
+pacman-contrib
 pipewire-pulse
 plymouth
 power-profiles-daemon

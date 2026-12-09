@@ -142,6 +142,7 @@ cp "$MNT/usr/lib/modules/$kver/vmlinuz" "$MNT/boot/vmlinuz-linux" || die "No se 
 # lo que solo tiene sentido en la ISO
 rm -f "$MNT/etc/mkinitcpio.conf.d/archiso.conf" \
       "$MNT/etc/sudoers.d/10-live" \
+      "$MNT/etc/polkit-1/rules.d/49-orbe-live.rules" \
       "$MNT/etc/systemd/resolved.conf.d/archiso.conf" \
       "$MNT/version" \
       "$MNT/usr/local/share/applications/orbe-installer.desktop"

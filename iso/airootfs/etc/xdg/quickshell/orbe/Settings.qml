@@ -17,6 +17,7 @@ FloatingWindow {
     onVisibleChanged: if (!visible) Ui.settingsOpen = false
 
     readonly property var sections: [
+        { key: "cuenta", name: "Cuenta", icon: "user" },
         { key: "red", name: "Red", icon: "wifi-3" },
         { key: "bluetooth", name: "Bluetooth", icon: "bluetooth" },
         { key: "pantalla", name: "Pantalla", icon: "display" },
@@ -26,8 +27,9 @@ FloatingWindow {
         { key: "apariencia", name: "Apariencia", icon: "palette" },
         { key: "ventanas", name: "Ventanas", icon: "windows" },
         { key: "teclado", name: "Teclado y ratón", icon: "keyboard" },
-        { key: "fecha", name: "Fecha y hora", icon: "clock" },
-        { key: "acerca", name: "Acerca de", icon: "info" }
+        { key: "fecha", name: "Idioma y hora", icon: "clock" },
+        { key: "apps", name: "Apps por defecto", icon: "apps" },
+        { key: "acerca", name: "Sistema", icon: "info" }
     ]
     readonly property string section: Ui.settingsSection
     function shows(key) { return win.visible && win.section === key; }
@@ -38,19 +40,30 @@ FloatingWindow {
 
     // órdenes que pueden fallar (permisos de polkit): el error se enseña en la sección
     property string actionError: ""
+    property bool actionOk: false
+    property bool passDone: false
     Process {
         id: action
         property string what: ""
         property var after: null
+        property string input: ""
+        // lo que necesita por la entrada estándar (chpasswd) se escribe al arrancar y se cierra
+        onStarted: if (stdinEnabled) { write(input); stdinEnabled = false; input = ""; }
         stderr: StdioCollector { id: actionErr }
         onExited: code => {
-            win.actionError = code === 0 ? "" : "No se pudo " + what + (/denied|uthoriz/i.test(actionErr.text) ? ": no se autorizó." : ".");
+            // pkexec sale con 126 si se cancela o no se autoriza
+            win.actionError = code === 0 ? "" : "No se pudo " + what + (code === 126 || /denied|uthoriz/i.test(actionErr.text) ? ": no se autorizó." : ".");
+            win.actionOk = code === 0;
             if (after) after();
         }
     }
-    function run(cmd, what, after) {
+    function run(cmd, what, after, input) {
         if (action.running) return;          // una cada vez: la anterior puede estar esperando la contraseña
-        action.what = what; action.after = after || null; action.command = cmd; action.running = true;
+        Ui.authHint = "Para " + what + ".";
+        action.what = what; action.after = after || null; action.command = cmd;
+        action.input = input || "";
+        action.stdinEnabled = input !== undefined;
+        action.running = true;
     }
 
     // ── piezas ───────────────────────────────────────────────
@@ -223,6 +236,29 @@ FloatingWindow {
     }
 
     // valor de solo lectura a la derecha de una fila
+    // campo de texto con su marco (contraseñas, nombres)
+    component Field: Rectangle {
+        id: fld
+        property alias text: fldInput.text
+        property alias input: fldInput
+        property string placeholder
+        property bool password: false
+        signal accepted()
+        width: 240; height: 36; radius: 9
+        color: Theme.hover
+        border { width: 1; color: fldInput.activeFocus ? Theme.alpha(Theme.accent, 0.7) : "transparent" }
+        TextInput {
+            id: fldInput
+            anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
+            verticalAlignment: TextInput.AlignVCenter
+            echoMode: fld.password ? TextInput.Password : TextInput.Normal
+            color: Theme.text; font { family: Theme.ui; pixelSize: 14 }
+            clip: true
+            onAccepted: fld.accepted()
+            Text { visible: !parent.text; anchors.verticalCenter: parent.verticalCenter; text: fld.placeholder; color: Theme.alpha(Theme.dim, 0.7); font: parent.font }
+        }
+    }
+
     component Value: Text {
         color: Theme.dim
         horizontalAlignment: Text.AlignRight
@@ -366,6 +402,103 @@ FloatingWindow {
         }
     }
 
+    // ── datos: cuenta ────────────────────────────────────────
+    readonly property string login: Quickshell.env("USER") ?? ""
+    property string fullName: ""
+    Process {
+        id: nameRead
+        running: win.shows("cuenta")
+        command: ["sh", "-c", "getent passwd \"$USER\" | cut -d: -f5 | cut -d, -f1"]
+        stdout: StdioCollector { onStreamFinished: win.fullName = text.trim() }
+    }
+
+    // ── datos: idioma ────────────────────────────────────────
+    readonly property var languages: [
+        { code: "es_ES", name: "Español (España)" }, { code: "ca_ES", name: "Català" }, { code: "gl_ES", name: "Galego" },
+        { code: "eu_ES", name: "Euskara" }, { code: "en_US", name: "English (US)" }, { code: "en_GB", name: "English (UK)" },
+        { code: "fr_FR", name: "Français" }, { code: "de_DE", name: "Deutsch" }, { code: "it_IT", name: "Italiano" },
+        { code: "pt_PT", name: "Português (Portugal)" }, { code: "pt_BR", name: "Português (Brasil)" }
+    ]
+    property string lang: ""
+    Process {
+        id: langRead
+        running: win.shows("fecha")
+        command: ["sh", "-c", "localectl status | sed -n 's/.*LANG=\\([^ ]*\\).*/\\1/p' | head -1"]
+        stdout: StdioCollector { onStreamFinished: win.lang = text.trim().replace(/\.UTF-8$/i, "") }
+    }
+    property string langAtStart: ""
+    property bool langOpen: false
+    onLangChanged: if (!langAtStart) langAtStart = lang
+
+    // ── datos: apps por defecto ──────────────────────────────
+    // cada tipo: los tipos de archivo que cubre, las apps instaladas que los abren y la elegida
+    readonly property var appKinds: [
+        { key: "web", name: "Navegador", mimes: ["x-scheme-handler/https", "x-scheme-handler/http", "text/html"] },
+        { key: "files", name: "Archivos", mimes: ["inode/directory"] },
+        { key: "mail", name: "Correo", mimes: ["x-scheme-handler/mailto"] },
+        { key: "image", name: "Imágenes", mimes: ["image/png", "image/jpeg", "image/webp", "image/gif"] },
+        { key: "video", name: "Vídeo", mimes: ["video/mp4", "video/x-matroska", "video/webm"] },
+        { key: "audio", name: "Música", mimes: ["audio/mpeg", "audio/flac", "audio/ogg"] },
+        { key: "pdf", name: "PDF", mimes: ["application/pdf"] },
+        { key: "text", name: "Texto", mimes: ["text/plain"] }
+    ]
+    property var appChoices: ({})        // key → { current, apps: [ids] }
+    Process {
+        id: appsRead
+        running: win.shows("apps")
+        command: [Quickshell.shellDir + "/scripts/default-apps.sh"].concat(win.appKinds.map(k => k.key + "=" + k.mimes.join(",")))
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const c = {};
+                for (const l of text.trim().split("\n")) {
+                    const [k, cur, apps] = l.split("|");
+                    c[k] = { current: cur || "", apps: (apps || "").trim().split(" ").filter(a => a) };
+                }
+                win.appChoices = c;
+            }
+        }
+    }
+    function appName(id) {
+        const e = DesktopEntries.byId(id.replace(/\.desktop$/, ""));
+        return e ? e.name : id.replace(/\.desktop$/, "");
+    }
+    function setDefault(kind, id) {
+        Quickshell.execDetached(["xdg-mime", "default", id].concat(kind.mimes));
+        const c = Object.assign({}, appChoices); c[kind.key] = Object.assign({}, c[kind.key], { current: id }); appChoices = c;
+    }
+
+    // ── datos: actualizaciones ───────────────────────────────
+    property string updState: "idle"        // idle | checking | list | none | error | updating | done | failed
+    property var updates: []
+    property string updLine: ""
+    Process {
+        id: updCheck
+        command: ["checkupdates"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                win.updates = text.trim().split("\n").filter(l => l).map(l => { const p = l.split(" "); return { name: p[0], from: p[1], to: p[3] }; });
+            }
+        }
+        // checkupdates: 0 hay, 2 no hay, 1 error
+        onExited: code => win.updState = code === 0 ? "list" : code === 2 ? "none" : "error"
+    }
+    Process {
+        id: updRun
+        command: ["pkexec", "pacman", "-Syu", "--noconfirm"]
+        stdout: SplitParser { onRead: line => { if (line.trim()) win.updLine = line.trim(); } }
+        stderr: SplitParser { onRead: line => { if (line.trim()) win.updLine = line.trim(); } }
+        onExited: code => {
+            win.updState = code === 0 ? "done" : "failed";
+            if (code === 126) win.updLine = "No se autorizó.";
+        }
+    }
+    function checkUpdates() { updState = "checking"; updates = []; updCheck.running = true; }
+    function runUpdates() {
+        Ui.authHint = "Para instalar las actualizaciones.";
+        updState = "updating"; updLine = "Preparando…"; updRun.running = true;
+    }
+    readonly property bool kernelUpdated: updates.some(u => /^(linux|linux-firmware|systemd|mesa|nvidia.*|hyprland|quickshell|qt6-.*)$/.test(u.name))
+
     // ── ventana ──────────────────────────────────────────────
     Item {
         anchors.fill: parent
@@ -477,6 +610,78 @@ FloatingWindow {
                             first: true
                             title: "Sin puerto de red"
                             subtitle: "Este equipo no tiene conexión por cable."
+                        }
+                    }
+                }
+
+                // ── cuenta ──
+                Column {
+                    visible: win.section === "cuenta"
+                    width: parent.width; spacing: 12
+                    Row {
+                        spacing: 18
+                        bottomPadding: 6
+                        Rectangle {
+                            width: 64; height: 64; radius: 32
+                            color: Theme.alpha(Theme.accent, 0.12)
+                            border { width: 2; color: Theme.alpha(Theme.accent, 0.7) }
+                            Text { anchors.centerIn: parent; text: (win.fullName || win.login).charAt(0).toUpperCase(); color: Theme.accent; font { family: Theme.ui; pixelSize: 28; weight: Font.Medium } }
+                        }
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 4
+                            Text { text: win.fullName || win.login; color: Theme.text; font { family: Theme.ui; pixelSize: 26; weight: Font.Bold } }
+                            Text { text: win.login + " · administrador"; color: Theme.dim; font { family: Theme.ui; pixelSize: 14 } }
+                        }
+                    }
+                    Error { text: win.actionError }
+                    Card {
+                        Setting {
+                            first: true
+                            title: "Nombre"
+                            subtitle: "El que se ve al entrar y en la pantalla de bloqueo."
+                            Field {
+                                id: nameField
+                                placeholder: win.fullName || "Tu nombre"
+                                onAccepted: saveName.clicked()
+                            }
+                            Button {
+                                id: saveName
+                                text: "Guardar"
+                                visible: nameField.text.trim() !== "" && nameField.text.trim() !== win.fullName
+                                onClicked: {
+                                    const n = nameField.text.trim().replace(/[:,]/g, "");
+                                    if (!n) return;
+                                    win.run(["pkexec", "usermod", "-c", n, win.login], "cambiar tu nombre", () => { nameRead.running = true; if (win.actionOk) nameField.text = ""; });
+                                }
+                            }
+                        }
+                    }
+                    Label { text: "Contraseña" }
+                    Card {
+                        Setting {
+                            first: true
+                            title: "Contraseña nueva"
+                            subtitle: "Para entrar, desbloquear la pantalla y hacer cambios en el sistema."
+                            Field { id: pass1; password: true; placeholder: "Nueva"; onAccepted: pass2.input.forceActiveFocus() }
+                            Item { width: changePass.width; height: 1 }      // alinea los dos campos
+                        }
+                        Setting {
+                            title: "Repítela"
+                            subtitle: pass2.text && pass1.text !== pass2.text ? "No coinciden." : pass1.text && pass1.text.length < 6 ? "Usa al menos 6 caracteres." : win.passDone ? "Contraseña cambiada." : ""
+                            Field { id: pass2; password: true; placeholder: "Otra vez"; onAccepted: changePass.clicked() }
+                            Button {
+                                id: changePass
+                                text: "Cambiar"
+                                primary: pass1.text.length >= 6 && pass1.text === pass2.text
+                                onClicked: {
+                                    if (!primary) return;
+                                    const p = pass1.text;
+                                    win.passDone = false;
+                                    // te pide la contraseña actual (la de administrador) y cambia la tuya con chpasswd
+                                    win.run(["pkexec", "chpasswd"], "cambiar la contraseña", () => { if (win.actionOk) { pass1.text = ""; pass2.text = ""; win.passDone = true; } }, win.login + ":" + p + "\n");
+                                }
+                            }
                         }
                     }
                 }
@@ -1042,8 +1247,35 @@ FloatingWindow {
                 Column {
                     visible: win.section === "fecha"
                     width: parent.width; spacing: 12
-                    Title { title: "Fecha y hora"; subtitle: win.es.toString(clock.date, "dddd, d 'de' MMMM 'de' yyyy · HH:mm:ss") }
+                    Title { title: "Idioma y hora"; subtitle: win.es.toString(clock.date, "dddd, d 'de' MMMM 'de' yyyy · HH:mm:ss") }
                     Error { text: win.actionError }
+                    Label { text: "Idioma" }
+                    Card {
+                        Setting {
+                            first: true
+                            title: (win.languages.find(l => l.code === win.lang) || { name: win.lang }).name
+                            subtitle: win.lang !== win.langAtStart ? "Se aplicará la próxima vez que entres."
+                                    : "El idioma de las apps y de los formatos de fecha y número. El escritorio de Orbe, de momento, solo está en español."
+                            Button { text: win.langOpen ? "Cerrar" : "Cambiar"; onClicked: win.langOpen = !win.langOpen }
+                        }
+                        Column {
+                            visible: win.langOpen
+                            width: parent.width
+                            Repeater {
+                                model: win.languages
+                                Option {
+                                    required property var modelData
+                                    title: modelData.name
+                                    selected: modelData.code === win.lang
+                                    onPicked: {
+                                        win.langOpen = false;
+                                        win.run(["localectl", "set-locale", "LANG=" + modelData.code + ".UTF-8"], "cambiar el idioma", () => langRead.running = true);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Label { text: "Hora" }
                     Card {
                         Setting {
                             first: true
@@ -1091,6 +1323,42 @@ FloatingWindow {
                     }
                 }
 
+                // ── apps por defecto ──
+                Column {
+                    visible: win.section === "apps"
+                    width: parent.width; spacing: 12
+                    Title { title: "Apps por defecto"; subtitle: "Con qué app se abre cada cosa: enlaces, carpetas, fotos, vídeos…" }
+                    Repeater {
+                        model: win.appKinds
+                        Column {
+                            id: kind
+                            required property var modelData
+                            readonly property var choice: win.appChoices[modelData.key] || { current: "", apps: [] }
+                            width: parent.width; spacing: 8
+                            Label { text: kind.modelData.name }
+                            Card {
+                                Setting {
+                                    visible: kind.choice.apps.length === 0
+                                    first: true
+                                    title: "Ninguna app instalada"
+                                    subtitle: "Cuando instales una que sepa abrirlo, aparecerá aquí."
+                                }
+                                Repeater {
+                                    model: kind.choice.apps
+                                    Option {
+                                        required property string modelData
+                                        required property int index
+                                        first: index === 0
+                                        title: win.appName(modelData)
+                                        selected: modelData === kind.choice.current
+                                        onPicked: win.setDefault(kind.modelData, modelData)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // ── acerca de ──
                 Column {
                     visible: win.section === "acerca"
@@ -1110,7 +1378,7 @@ FloatingWindow {
                             spacing: 4
                             Text { text: win.about.os || "Orbe OS"; color: Theme.text; font { family: Theme.ui; pixelSize: 26; weight: Font.Bold } }
                             Text {
-                                text: (win.about.live ? "Sistema en vivo" : "Versión " + (win.about.ver || "rolling")) + (win.about.model ? " · " + win.about.model : "")
+                                text: win.about.live ? "Sistema en vivo" : "Versión " + (win.about.ver || "rolling")
                                 color: Theme.dim; font { family: Theme.ui; pixelSize: 14 }
                             }
                         }
@@ -1124,8 +1392,63 @@ FloatingWindow {
                             Button { text: "Instalar"; primary: true; onClicked: { Ui.installerOpen = true; Ui.settingsOpen = false; } }
                         }
                     }
+                    Error { text: win.actionError }
                     Card {
-                        Setting { first: true; title: "Nombre del equipo"; Value { text: win.about.host || "" } }
+                        Setting {
+                            first: true
+                            title: "Nombre del equipo"
+                            subtitle: "Así lo ven otros equipos de la red y los dispositivos Bluetooth."
+                            Field {
+                                id: hostField
+                                placeholder: win.about.host || ""
+                                // solo letras, números y guiones (es un nombre de red)
+                                input.validator: RegularExpressionValidator { regularExpression: /[A-Za-z0-9-]{0,63}/ }
+                                onAccepted: saveHost.clicked()
+                            }
+                            Button {
+                                id: saveHost
+                                text: "Guardar"
+                                visible: hostField.text !== "" && hostField.text !== win.about.host
+                                onClicked: win.run(["hostnamectl", "set-hostname", hostField.text.toLowerCase()], "cambiar el nombre del equipo",
+                                                   () => { if (win.actionOk) { const a = Object.assign({}, win.about); a.host = hostField.text.toLowerCase(); win.about = a; hostField.text = ""; } })
+                            }
+                        }
+                    }
+
+                    // actualizaciones (no en el sistema en vivo: no se guardarían)
+                    Label { text: "Actualizaciones"; visible: win.about.live !== "1" }
+                    Card {
+                        visible: win.about.live !== "1"
+                        Setting {
+                            first: true
+                            title: win.updState === "checking" ? "Buscando actualizaciones…"
+                                 : win.updState === "list" ? win.updates.length + (win.updates.length === 1 ? " actualización disponible" : " actualizaciones disponibles")
+                                 : win.updState === "none" ? "Está todo al día"
+                                 : win.updState === "error" ? "No se pudo comprobar"
+                                 : win.updState === "updating" ? "Actualizando…"
+                                 : win.updState === "done" ? "Actualizado"
+                                 : win.updState === "failed" ? "La actualización no terminó"
+                                 : "Actualizaciones del sistema"
+                            subtitle: win.updState === "updating" || win.updState === "failed" ? win.updLine
+                                    : win.updState === "error" ? "Comprueba la conexión a internet."
+                                    : win.updState === "done" ? (win.kernelUpdated ? "Reinicia el equipo para terminar." : "Ya puedes seguir.")
+                                    : win.updState === "list" ? win.updates.slice(0, 6).map(u => u.name).join(", ") + (win.updates.length > 6 ? "…" : "")
+                                    : "Orbe se actualiza entero de una vez: sistema, apps y controladores."
+                            Button {
+                                visible: win.updState !== "checking" && win.updState !== "updating"
+                                text: win.updState === "list" ? "Actualizar" : win.updState === "done" && win.kernelUpdated ? "Reiniciar" : "Buscar"
+                                primary: win.updState === "list" || win.updState === "done" && win.kernelUpdated
+                                onClicked: {
+                                    if (win.updState === "list") win.runUpdates();
+                                    else if (win.updState === "done" && win.kernelUpdated) Power.reboot();
+                                    else win.checkUpdates();
+                                }
+                            }
+                        }
+                    }
+
+                    Card {
+                        Setting { first: true; title: "Modelo"; visible: !!win.about.model; Value { text: win.about.model || "" } }
                         Setting {
                             title: "Procesador"
                             Value { text: (win.about.cpu || "").replace(/\(R\)|\(TM\)|CPU|Processor/g, "").replace(/\s+/g, " ").trim() + (win.about.cores ? " · " + win.about.cores + " hilos" : ""); width: 360; elide: Text.ElideLeft }

@@ -150,7 +150,12 @@ Fase 0: crear el perfil `archiso` y el script de construcción y arranque en QEM
   - **Acerca de:** equipo, procesador, memoria, gráficos, disco y versiones. En el sistema en vivo, un botón para instalar.
   - Lo que vive en Hyprland (teclado, ratón, pantallas) se guarda en `~/.config/orbe/ajustes.json` (`Prefs.qml`). Se traduce a `~/.config/orbe/hypr.lua`, que `hyprland.lua` carga al final, y se aplica en caliente con `hyprctl eval`.
   - Agente de polkit propio (`Auth.qml`): un diálogo pide la contraseña cuando algo necesita permisos de administrador. Los mensajes habituales están traducidos al español.
-  - Falta: cambiar la contraseña y el nombre del equipo, idioma del sistema, disposición de varias pantallas, apps por defecto y actualizaciones.
+  - **Cuenta:** nombre visible (`usermod -c`) y contraseña (`chpasswd`), las dos con `pkexec`. Ajustes deja en `Ui.authHint` el motivo para que el diálogo de contraseña lo explique.
+  - **Idioma y hora** (antes «Fecha y hora»): idioma del sistema con `localectl` (11 idiomas generados en la ISO); se aplica al volver a entrar. El escritorio de Orbe solo está en español.
+  - **Apps por defecto:** navegador, archivos, correo, imágenes, vídeo, música, PDF y texto, con las apps instaladas que los abren (`scripts/default-apps.sh`) y `xdg-mime default`.
+  - **Sistema** (antes «Acerca de»): nombre del equipo editable (`hostnamectl`) y actualizaciones (`checkupdates` de pacman-contrib para buscar, `pkexec pacman -Syu` para instalar, con la última línea como progreso; pide reiniciar si cambia el kernel u otra pieza base). No sale en el sistema en vivo.
+  - En el sistema en vivo, una regla de polkit (`49-orbe-live.rules`, la borra el instalador) deja hacer cambios de administrador sin contraseña, como ya pasaba con sudo.
+  - Falta: disposición de varias pantallas, foto de la cuenta, varios usuarios.
   - «Ajustes de Qt6» (qt6ct) queda oculto en el lanzador para no confundirlo con Ajustes.
 - Notificaciones (`Notifs.qml`: el propio shell es el servidor `org.freedesktop.Notifications`, sin dunst ni mako):
   - Los avisos salen arriba a la derecha en la pantalla activa (`NotifPopups.qml`), hasta cuatro a la vez. Se cierran solos a los 6 s (o lo que pida la app); con el ratón encima, esperan.
