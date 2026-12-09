@@ -104,6 +104,15 @@ Singleton {
     // ── acciones ──
     function suspend() { Lock.lock(); Quickshell.execDetached(["systemctl", "suspend"]); }
     function poweroff() { Quickshell.execDetached(["systemctl", "poweroff"]); }
+    // hibernar: guarda la sesión en el disco y apaga (solo si hay intercambio suficiente; ver orbe-install)
+    function hibernate() { Lock.lock(); Quickshell.execDetached(["systemctl", "hibernate"]); }
+    property bool canHibernate: false
+    Process {
+        running: true
+        command: ["busctl", "--system", "call", "org.freedesktop.login1", "/org/freedesktop/login1",
+                  "org.freedesktop.login1.Manager", "CanHibernate"]
+        stdout: StdioCollector { onStreamFinished: power.canHibernate = /"yes"/.test(text) }
+    }
     function reboot() { Quickshell.execDetached(["systemctl", "reboot"]); }
     function logout() { Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.exit()"]); }
 

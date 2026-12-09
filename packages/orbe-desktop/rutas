@@ -1,0 +1,13 @@
+# Lo que es de Orbe y debe poder actualizarse en un sistema instalado (rutas dentro de iso/airootfs).
+# build-repo.sh lo empaqueta en orbe-desktop y build.sh lo quita del airootfs de la ISO (si no,
+# pacman se negaría a instalar el paquete encima de archivos que ya existen).
+etc/xdg/quickshell/orbe
+usr/local/bin/orbe-*
+usr/share/orbe
+usr/share/backgrounds/orbe
+usr/share/icons/Orbe
+usr/share/plymouth/themes/orbe
+usr/share/libalpm/hooks/05-orbe-instantanea.hook
+usr/local/share/applications/orbe-monitor.desktop
+usr/local/share/applications/orbe-settings.desktop
+usr/local/share/applications/orbe-store.desktop

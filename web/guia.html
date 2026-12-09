@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guía de Orbe OS</title>
+<meta name="description" content="Cómo grabar, probar e instalar Orbe OS, manejar las ventanas, instalar apps, actualizar y volver atrás.">
+<link rel="icon" href="img/logo.png">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="img/logo.png" alt="">Orbe OS</a>
+    <nav>
+      <a href="./#que-es">Qué es</a>
+      <a href="guia.html" aria-current="page">Guía</a>
+      <a href="./#descargar">Descargar</a>
+    </nav>
+  </div>
+</header>
+
+<div class="wrap doc">
+  <aside>
+    <a href="#grabar">Grabar el USB</a>
+    <a href="#probar">Probar e instalar</a>
+    <a href="#ventanas">Ventanas</a>
+    <a href="#atajos">Atajos</a>
+    <a href="#apps">Apps</a>
+    <a href="#actualizar">Actualizar</a>
+    <a href="#volver">Volver atrás</a>
+    <a href="#cifrado">Cifrado e hibernar</a>
+    <a href="#errores">Si algo falla</a>
+  </aside>
+
+  <article>
+    <h1>Guía de Orbe</h1>
+    <p>Todo lo necesario para empezar, de grabar el USB a recuperar el sistema si una actualización sale mal.</p>
+
+    <h2 id="grabar">Grabar el USB</h2>
+    <p>Descarga la ISO desde la <a href="./#descargar">página de descarga</a> y comprueba su firma. Después grábala en un USB de al menos 4 GB. <strong>Se borra todo lo que tenga.</strong></p>
+    <ul>
+      <li><strong>Windows o macOS:</strong> abre <a href="https://etcher.balena.io/">balenaEtcher</a>, elige la ISO, el USB y pulsa «Flash».</li>
+      <li><strong>Ventoy:</strong> copia la ISO al USB como un archivo más.</li>
+      <li><strong>Linux:</strong> mira el nombre del USB con <code>lsblk</code> y grábala (cambia <code>sdX</code> por el tuyo):</li>
+    </ul>
+<pre>sudo dd if=orbe-*.iso of=/dev/sdX bs=4M status=progress oflag=sync</pre>
+
+    <h2 id="probar">Probar e instalar</h2>
+    <p>Enciende el equipo con el USB puesto y elígelo en el menú de arranque (suele salir con <kbd>F12</kbd>, <kbd>F11</kbd>, <kbd>F8</kbd> o <kbd>Esc</kbd> al encender). Orbe arranca solo y te da a elegir:</p>
+    <ul>
+      <li><strong>Probar Orbe:</strong> lo usas tal cual. No se escribe nada en el disco y lo que hagas se pierde al apagar.</li>
+      <li><strong>Instalar Orbe:</strong> abre el instalador. Eliges idioma, teclado, zona horaria, disco y tu cuenta. Si quieres, cifra el disco.</li>
+    </ul>
+    <p class="note">El instalador usa el disco entero: <strong>borra lo que haya en él</strong>. Si quieres conservar Windows u otro sistema, instala Orbe en otro disco.</p>
+    <p>Si empiezas probando, el botón «Instalar Orbe» de la barra abre el instalador cuando quieras.</p>
+
+    <h2 id="ventanas">Ventanas</h2>
+    <p>Las ventanas se reparten la pantalla en mosaico: cada una nueva hace hueco junto a las demás.</p>
+    <ul>
+      <li><strong>Colocar una ventana:</strong> arrástrala por su barra de título. Suéltala en un borde (media pantalla), en una esquina (un cuarto), arriba del todo (maximizada) o en una de las distribuciones que aparecen arriba.</li>
+      <li><strong>Maximizar:</strong> doble clic en la barra de título, o el botón <strong>+</strong>.</li>
+      <li><strong>Escritorios:</strong> los puntos de la barra son tus escritorios; <kbd>Super</kbd> + número cambia de uno a otro.</li>
+    </ul>
+
+    <h2 id="atajos">Atajos</h2>
+    <table>
+      <tr><td><kbd>Super</kbd> + <kbd>Espacio</kbd></td><td>Lanzador: apps, archivos y cuentas (escribe <code>2*21</code>)</td></tr>
+      <tr><td><kbd>Super</kbd> + <kbd>Mayús</kbd> + <kbd>V</kbd></td><td>Lo último que has copiado</td></tr>
+      <tr><td><kbd>Super</kbd> + <kbd>.</kbd></td><td>Emojis</td></tr>
+      <tr><td><kbd>Impr Pant</kbd></td><td>Captura de un área (con <kbd>Mayús</kbd>, la pantalla; con <kbd>Alt</kbd>, la ventana). Se guardan en Imágenes → Capturas</td></tr>
+      <tr><td><kbd>Super</kbd> + flechas</td><td>Maximiza, devuelve al mosaico o mueve la ventana</td></tr>
+      <tr><td><kbd>Super</kbd> + <kbd>Alt</kbd> + flechas</td><td>Pasa a la ventana de al lado</td></tr>
+      <tr><td><kbd>Super</kbd> + <kbd>Q</kbd></td><td>Cierra la ventana</td></tr>
+      <tr><td><kbd>Super</kbd> + <kbd>F</kbd></td><td>Pantalla completa</td></tr>
+      <tr><td><kbd>Super</kbd> + <kbd>E</kbd> / <kbd>B</kbd> / <kbd>Intro</kbd></td><td>Archivos / navegador / terminal</td></tr>
+      <tr><td><kbd>Super</kbd> + <kbd>I</kbd></td><td>Ajustes</td></tr>
+      <tr><td><kbd>Super</kbd> + <kbd>L</kbd></td><td>Bloquea la pantalla</td></tr>
+      <tr><td><kbd>Ctrl</kbd> + <kbd>Mayús</kbd> + <kbd>Esc</kbd></td><td>Monitor del sistema</td></tr>
+    </table>
+
+    <h2 id="apps">Apps</h2>
+    <p>Abre la <strong>Tienda</strong> desde la barra o el lanzador. Busca o mira por categorías y pulsa «Instalar». Las apps vienen de <a href="https://flathub.org/">Flathub</a>: se instalan solo para tu cuenta, sin contraseña, y no pueden estropear el sistema. Desde «Instaladas» las quitas y desde «Actualizaciones» las pones al día.</p>
+    <p>Para fijar una app en la barra, ábrela y haz clic derecho en su icono → «Anclar a la barra».</p>
+
+    <h2 id="actualizar">Actualizar</h2>
+    <p>En <strong>Ajustes → Sistema → Actualizaciones</strong>, pulsa «Buscar» y después «Actualizar». Orbe se actualiza entero de una vez: sistema, controladores y apps del sistema. Si se ha actualizado el núcleo, te pedirá reiniciar.</p>
+
+    <h2 id="volver">Volver atrás</h2>
+    <p>Antes de cada actualización, Orbe guarda una <strong>copia del sistema</strong> (programas y ajustes del sistema; no tus archivos, que están aparte). Si después de actualizar algo deja de ir bien:</p>
+    <ol>
+      <li>Abre <strong>Ajustes → Sistema → Copias del sistema</strong>.</li>
+      <li>Elige la copia de antes de la actualización y pulsa «Volver aquí» y después «Volver».</li>
+      <li>Reinicia. El sistema arranca tal y como estaba.</li>
+    </ol>
+    <p>El sistema del que vienes también queda guardado como copia, por si quieres regresar a él. Se conservan las ocho copias automáticas más recientes; las que hagas tú con «Crear una ahora» no se borran solas.</p>
+
+    <h2 id="cifrado">Cifrado e hibernar</h2>
+    <p>Si cifras el disco al instalar, la contraseña se pide al encender, antes de que arranque el sistema. Es la misma que la de tu cuenta, así que después entras directamente. Al bloquear la pantalla o cerrar sesión se vuelve a pedir.</p>
+    <p class="note">Si olvidas la contraseña, los datos del disco cifrado no se pueden recuperar.</p>
+    <p>Cuando el disco tiene sitio de sobra (al menos cuatro veces la memoria más 40 GB), el instalador prepara también lo necesario para <strong>hibernar</strong>: guarda la sesión en el disco y apaga del todo. Aparece en el menú del botón de encendido.</p>
+
+    <h2 id="errores">Si algo falla</h2>
+    <p>En <strong>Ajustes → Sistema → Informe de errores</strong>, «Crear informe» reúne en un archivo de texto lo necesario para entender el fallo: versiones, hardware y los últimos errores del sistema. No incluye tus archivos ni tu nombre, y <strong>no se envía nada solo</strong>: el archivo queda en Documentos para que lo leas y decidas si lo adjuntas al avisarnos.</p>
+    <p>Si tras una actualización no llegas al escritorio, pulsa <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>F2</kbd>, entra con tu usuario y contraseña, y vuelve a la última copia desde la consola:</p>
+<pre>orbe-instantanea lista
+sudo orbe-instantanea volver NOMBRE   # el nombre es la primera columna de la lista
+sudo reboot</pre>
+  </article>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>Orbe OS · software libre basado en Arch Linux, Hyprland y Quickshell</span>
+    <span><a href="./">Inicio</a> · <a href="./#descargar">Descargar</a></span>
+  </div>
+</footer>
+</body>
+</html>

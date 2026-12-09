@@ -467,6 +467,24 @@ FloatingWindow {
         }
     }
 
+    // ── datos: copias del sistema (orbe-instantanea, solo con Btrfs) ──
+    property bool snapsAvailable: false
+    property var snaps: []                  // [{ name, date, why }]
+    property string snapAsk: ""             // la copia a la que se va a volver (pide confirmación)
+    property string snapRestored: ""        // fecha de la copia ya preparada: falta reiniciar
+    Process {
+        id: snapRead
+        running: win.shows("acerca")
+        command: ["sh", "-c", "findmnt -nro FSTYPE /; orbe-instantanea lista"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const l = text.split("\n").filter(x => x.length);
+                win.snapsAvailable = l.shift() === "btrfs";
+                win.snaps = l.map(x => { const p = x.split("\t"); return { name: p[0], date: p[1] || p[0], why: p[2] || "" }; });
+            }
+        }
+    }
+
     // ── datos: cuenta ────────────────────────────────────────
     readonly property string login: Quickshell.env("USER") ?? ""
     property string fullName: ""
@@ -1674,6 +1692,72 @@ FloatingWindow {
                                     else win.checkUpdates();
                                 }
                             }
+                        }
+                    }
+
+                    // copias del sistema: se hace una antes de cada actualización y se puede volver a ellas
+                    Label { text: "Copias del sistema"; visible: win.snapsAvailable && win.about.live !== "1" }
+                    Card {
+                        visible: win.snapsAvailable && win.about.live !== "1"
+                        Setting {
+                            first: true
+                            title: win.snapRestored ? "Reinicia para volver al " + win.snapRestored : "Volver atrás si algo deja de ir bien"
+                            subtitle: win.snapRestored ? "El sistema actual también queda guardado como copia, por si quieres regresar."
+                                    : "Antes de cada actualización se guarda una copia del sistema. Volver a una deja programas y ajustes del sistema como estaban; tus archivos no cambian."
+                            Button {
+                                visible: !win.snapRestored
+                                text: "Crear una ahora"
+                                onClicked: win.run(["pkexec", "/usr/local/bin/orbe-instantanea", "crear", "Copia manual"], "guardar una copia del sistema", () => snapRead.running = true)
+                            }
+                            Button { visible: !!win.snapRestored; text: "Reiniciar"; primary: true; onClicked: Power.reboot() }
+                        }
+                        Repeater {
+                            model: win.snapRestored ? [] : win.snaps.slice(0, 10)
+                            Setting {
+                                required property var modelData
+                                title: modelData.date
+                                subtitle: modelData.why
+                                Button {
+                                    visible: win.snapAsk !== modelData.name
+                                    text: "Volver aquí"
+                                    onClicked: win.snapAsk = modelData.name
+                                }
+                                Button { visible: win.snapAsk === modelData.name; text: "Cancelar"; onClicked: win.snapAsk = "" }
+                                Button {
+                                    visible: win.snapAsk === modelData.name
+                                    text: "Volver"; primary: true
+                                    onClicked: {
+                                        const d = modelData.date;
+                                        win.run(["pkexec", "/usr/local/bin/orbe-instantanea", "volver", modelData.name], "volver a una copia del sistema",
+                                                () => { win.snapAsk = ""; if (win.actionOk) win.snapRestored = d; });
+                                    }
+                                }
+                            }
+                        }
+                        Setting {
+                            visible: !win.snapRestored && win.snaps.length === 0
+                            title: "Aún no hay copias"
+                            subtitle: "La primera se guarda en la próxima actualización, o crea una ahora."
+                        }
+                    }
+
+                    Card {
+                        Setting {
+                            first: true
+                            title: "Informe de errores"
+                            subtitle: report.running ? "Reuniendo los datos…"
+                                    : "Crea un archivo de texto con lo necesario para entender un fallo (sin tus archivos ni tu nombre). No se envía nada: tú lo lees y decides si lo compartes."
+                            Button { text: "Crear informe"; visible: !report.running; onClicked: report.running = true }
+                            Process {
+                                id: report
+                                command: ["orbe-informe"]
+                                stdout: StdioCollector { onStreamFinished: if (text.trim()) Quickshell.execDetached(["xdg-open", text.trim()]) }
+                            }
+                        }
+                        Setting {
+                            title: "Impresoras"
+                            subtitle: "Añade una impresora o cambia sus opciones. Las de la red suelen aparecer solas."
+                            Button { text: "Abrir"; onClicked: { Quickshell.execDetached(["system-config-printer"]); Ui.settingsOpen = false; } }
                         }
                     }
 

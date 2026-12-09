@@ -11,7 +11,8 @@
 #
 # Cómo instala: copia al disco el sistema de la imagen tal cual (el squashfs que monta archiso),
 # así que no necesita red ni mirrors, y después lo convierte de «en vivo» a «instalado».
-# Particiones (vale para UEFI y BIOS): 1 GiB FAT32 montada en /boot (EFI y syslinux) + resto ext4.
+# Particiones (vale para UEFI y BIOS): 1 GiB FAT32 montada en /boot (EFI y syslinux) + resto Btrfs
+# (subvolúmenes @, @home, @snapshots, @cache y @swap; ver el paso de formateo).
 #
 # Progreso, una línea por paso, para la app:
 #   PASO <porcentaje> <texto>      ERROR <texto>      HECHO
@@ -130,7 +131,7 @@ for p in $(lsblk -n -l -o PATH "$DISK" | tail -n +2); do umount "$p" 2>/dev/null
 wipefs -a -q "$DISK" || die "No se pudo borrar el disco"
 parted -s "$DISK" mklabel gpt \
     mkpart ORBE_BOOT fat32 1MiB 1025MiB set 1 esp on set 1 legacy_boot on \
-    mkpart orbe ext4 1025MiB 100% || die "No se pudo particionar el disco"
+    mkpart orbe btrfs 1025MiB 100% || die "No se pudo particionar el disco"
 udevadm settle
 for _ in 1 2 3 4 5 6 7 8 9 10; do [[ -b "$P2" ]] && break; sleep 0.3; done
 [[ -b "$P1" && -b "$P2" ]] || die "No aparecen las particiones nuevas"
@@ -145,10 +146,23 @@ if (( ENCRYPT )); then
     printf '%s' "$PASSWORD" | cryptsetup open --key-file - "$P2" orbe-root || die "No se pudo abrir el disco cifrado"
     ROOTDEV=/dev/mapper/orbe-root
 fi
-mkfs.ext4 -q -F -L orbe "$ROOTDEV" || die "No se pudo formatear la partición del sistema"
+# Btrfs con subvolúmenes: @ es el sistema (lo que guardan las copias de orbe-instantanea),
+# @home tus archivos (volver atrás no los toca), @snapshots las copias, @cache los paquetes
+# descargados y @swap el archivo de intercambio para hibernar (ninguno entra en las copias)
+mkfs.btrfs -q -f -L orbe "$ROOTDEV" || die "No se pudo formatear la partición del sistema"
 mkdir -p "$MNT"
 mount "$ROOTDEV" "$MNT" || die "No se pudo montar el disco"
-mkdir -p "$MNT/boot"
+for sv in @ @home @snapshots @cache @swap; do
+    btrfs subvolume create "$MNT/$sv" >/dev/null || die "No se pudo preparar el disco"
+done
+umount "$MNT"
+BOPTS=noatime,compress=zstd:1
+mount -o "$BOPTS,subvol=@" "$ROOTDEV" "$MNT" || die "No se pudo montar el disco"
+mkdir -p "$MNT/boot" "$MNT/home" "$MNT/.snapshots" "$MNT/var/cache/pacman/pkg" "$MNT/swap"
+mount -o "$BOPTS,subvol=@home" "$ROOTDEV" "$MNT/home"
+mount -o "$BOPTS,subvol=@snapshots" "$ROOTDEV" "$MNT/.snapshots"
+mount -o "$BOPTS,subvol=@cache" "$ROOTDEV" "$MNT/var/cache/pacman/pkg"
+mount -o noatime,subvol=@swap "$ROOTDEV" "$MNT/swap" || die "No se pudo montar el disco"
 mount "$P1" "$MNT/boot" || die "No se pudo montar la partición de arranque"
 
 # ── 2. copia del sistema ──────────────────────────────────
@@ -179,14 +193,25 @@ rm -f "$MNT/etc/mkinitcpio.conf.d/archiso.conf" \
       "$MNT/usr/local/share/applications/orbe-installer.desktop"
 rm -rf "$MNT/etc/systemd/system/serial-getty@ttyS0.service.d"
 sed -i '/^# Sistema en vivo/,$d' "$MNT/etc/greetd/config.toml"
+# con el disco cifrado la contraseña ya se pidió al encender: se entra directo (solo al arrancar;
+# al cerrar sesión o bloquear vuelve a pedirse)
+if (( ENCRYPT )); then
+    cat >> "$MNT/etc/greetd/config.toml" <<EOF
+# Disco cifrado: la contraseña se pidió al encender, así que se entra directamente.
+[initial_session]
+command = "orbe-session"
+user = "$USERNAME"
+EOF
+fi
 printf '%%wheel ALL=(ALL:ALL) ALL\n' > "$MNT/etc/sudoers.d/10-wheel"
 chmod 440 "$MNT/etc/sudoers.d/10-wheel"
 cat > "$MNT/etc/mkinitcpio.conf.d/orbe.conf" <<'EOF'
 # Orbe OS: arranque silencioso con la pantalla de Plymouth desde el initramfs
-HOOKS=(base udev plymouth autodetect microcode modconf kms keyboard keymap consolefont block filesystems fsck)
+MODULES=(btrfs)
+HOOKS=(base udev plymouth autodetect microcode modconf kms keyboard keymap consolefont block resume filesystems)
 EOF
 # con cifrado, «encrypt» pide la contraseña (en la pantalla de Plymouth) antes de montar la raíz
-(( ENCRYPT )) && sed -i 's/ block filesystems/ block encrypt filesystems/' "$MNT/etc/mkinitcpio.conf.d/orbe.conf"
+(( ENCRYPT )) && sed -i 's/ block resume/ block encrypt resume/' "$MNT/etc/mkinitcpio.conf.d/orbe.conf"
 # Firefox: en la ISO la caché de disco va apagada para no llenar la RAM; en disco, vuelve
 python3 - "$MNT/etc/firefox/policies/policies.json" <<'EOF' || log "aviso: no se pudo ajustar Firefox"
 import json, sys
@@ -206,6 +231,23 @@ if compgen -G "/etc/NetworkManager/system-connections/*" >/dev/null; then
 fi
 
 genfstab -U "$MNT" > "$MNT/etc/fstab" || die "No se pudo generar fstab"
+# sin subvolid: al volver a una copia, @ es otro subvolumen con otro número
+sed -i 's/,subvolid=[0-9]*//; s/subvolid=[0-9]*,//' "$MNT/etc/fstab"
+# intercambio del tamaño de la RAM para poder hibernar, si el disco va sobrado
+# (al menos cuatro veces la RAM más 40 GB libres para el sistema y tus cosas)
+RESUME=""
+ram_g=$(( ($(awk '/MemTotal/ {print $2}' /proc/meminfo) + 1048575) / 1048576 ))
+disk_g=$(( $(lsblk -bdno SIZE "$DISK") / 1073741824 ))
+(( ram_g > 32 )) && ram_g=32
+if (( disk_g >= ram_g * 4 + 40 )); then
+    if btrfs filesystem mkswapfile --size "${ram_g}g" "$MNT/swap/swapfile" >/dev/null 2>&1; then
+        echo "/swap/swapfile none swap defaults,pri=10 0 0" >> "$MNT/etc/fstab"
+        off=$(btrfs inspect-internal map-swapfile -r "$MNT/swap/swapfile" 2>/dev/null)
+        [[ "$off" =~ ^[0-9]+$ ]] && RESUME="resume=$( (( ENCRYPT )) && echo /dev/mapper/orbe-root || echo "UUID=$(blkid -s UUID -o value "$ROOTDEV")") resume_offset=$off"
+    else
+        log "aviso: no se pudo crear el archivo de intercambio (no se podrá hibernar)"
+    fi
+fi
 echo "$HOSTNAME_" > "$MNT/etc/hostname"
 cat > "$MNT/etc/hosts" <<EOF
 127.0.0.1   localhost
@@ -249,6 +291,7 @@ step 95 "Instalando el gestor de arranque"
 root_uuid=$(blkid -s UUID -o value "$ROOTDEV")
 ROOTPARAM="root=UUID=$root_uuid"
 (( ENCRYPT )) && ROOTPARAM="cryptdevice=UUID=$(blkid -s UUID -o value "$P2"):orbe-root root=/dev/mapper/orbe-root"
+ROOTPARAM="$ROOTPARAM rootflags=subvol=@ $RESUME"
 if (( UEFI )); then
     arch-chroot "$MNT" bootctl --esp-path=/boot install >/dev/null 2>&1 || die "No se pudo instalar systemd-boot"
     mkdir -p "$MNT/boot/loader/entries"

@@ -8,8 +8,13 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 mkdir -p "$root/repo" "$root/.cache/pacman"
 if (( $# )); then pkgs=("$@"); else pkgs=($(ls "$root/packages")); fi
 
+# orbe-desktop lleva la fecha y hora como versión: cada construcción es una actualización
+ver=$(date +%Y.%m.%d.%H%M)
+
 docker run --rm \
+  -e ORBE_VER="$ver" \
   -v "$root/packages:/packages:ro" \
+  -v "$root/iso/airootfs:/airootfs:ro" \
   -v "$root/repo:/repo" \
   -v "$root/.cache/pacman:/var/cache/pacman/pkg" \
   archlinux:latest bash -c '
@@ -19,7 +24,9 @@ docker run --rm \
     for p in '"${pkgs[*]}"'; do
         echo "==> $p"
         cp -r /packages/$p /home/b/$p && chown -R b /home/b/$p
-        su b -c "cd ~/$p && makepkg -s --noconfirm --skippgpcheck PKGDEST=/tmp/out" >/tmp/$p.log 2>&1 \
+        # orbe-desktop no compila nada y sus dependencias (quickshell…) salen de este mismo repo: -d
+        flags=-s; [ $p = orbe-desktop ] && flags=-d
+        su b -c "cd ~/$p && ORBE_VER=$ORBE_VER makepkg $flags --noconfirm --skippgpcheck PKGDEST=/tmp/out" >/tmp/$p.log 2>&1 \
             || { tail -30 /tmp/$p.log; exit 1; }
         # quita las versiones anteriores de ese paquete
         for old in /repo/$p-[0-9]*.pkg.tar.zst; do [ -e "$old" ] && rm -f "$old"; done

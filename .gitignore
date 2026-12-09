@@ -7,3 +7,4 @@ repo/
 # Python
 __pycache__/
 *.pyc
+publicar/

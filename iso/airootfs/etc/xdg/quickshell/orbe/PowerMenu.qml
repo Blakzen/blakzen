@@ -20,12 +20,14 @@ PanelWindow {
     readonly property var actions: [
         { icon: "lock", title: "Bloquear", run: () => Lock.lock() },
         { icon: "moon", title: "Suspender", run: () => Power.suspend() },
+        ...(Power.canHibernate ? [{ icon: "snow", title: "Hibernar", run: () => Power.hibernate() }] : []),
         { icon: "logout", title: "Salir", run: () => Power.logout() },
         { icon: "restart", title: "Reiniciar", run: () => Power.reboot() },
         { icon: "power", title: "Apagar", run: () => Power.poweroff() }
     ]
-    property int current: 4
-    onVisibleChanged: if (visible) { current = 4; keys.forceActiveFocus(); }
+    readonly property int count: actions.length
+    property int current: count - 1
+    onVisibleChanged: if (visible) { current = count - 1; keys.forceActiveFocus(); }
     function pick(i) { Ui.powerMenuOpen = false; actions[i].run(); }
 
     Rectangle {
@@ -42,8 +44,8 @@ PanelWindow {
         focus: true
         Keys.onPressed: e => {
             if (e.key === Qt.Key_Escape) Ui.powerMenuOpen = false;
-            else if (e.key === Qt.Key_Left || e.key === Qt.Key_Backtab) menu.current = (menu.current + 4) % 5;
-            else if (e.key === Qt.Key_Right || e.key === Qt.Key_Tab) menu.current = (menu.current + 1) % 5;
+            else if (e.key === Qt.Key_Left || e.key === Qt.Key_Backtab) menu.current = (menu.current + menu.count - 1) % menu.count;
+            else if (e.key === Qt.Key_Right || e.key === Qt.Key_Tab) menu.current = (menu.current + 1) % menu.count;
             else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Space) menu.pick(menu.current);
             else return;
             e.accepted = true;

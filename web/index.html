@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbe OS: un escritorio tranquilo sobre Arch Linux</title>
+<meta name="description" content="Orbe OS es un sistema operativo libre basado en Arch Linux, con un escritorio propio, ventanas que se colocan solas, una tienda de apps y copias del sistema para volver atrás.">
+<link rel="icon" href="img/logo.png">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="img/logo.png" alt="">Orbe OS</a>
+    <nav>
+      <a href="#que-es">Qué es</a>
+      <a href="guia.html">Guía</a>
+      <a href="#descargar">Descargar</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <h1>Un escritorio tranquilo<br>sobre Arch Linux</h1>
+    <p class="lead">Orbe OS es un sistema libre para tu ordenador: rápido, ordenado y en español desde el primer arranque. Pruébalo desde un USB sin tocar tu disco e instálalo cuando quieras.</p>
+    <div class="actions">
+      <a class="btn primary" href="#descargar">Descargar Orbe</a>
+      <a class="btn" href="guia.html">Leer la guía</a>
+    </div>
+    <img class="shot" src="img/escritorio.jpg" width="1600" height="1000" alt="El escritorio de Orbe con la Tienda y los Ajustes abiertos uno al lado del otro">
+  </div>
+
+  <section id="que-es">
+    <div class="wrap">
+      <h2>Lo que hace distinto a Orbe</h2>
+      <p class="sub">Un escritorio hecho desde cero con Hyprland y Quickshell, pensado para quien quiere un sistema bonito que no estorba.</p>
+      <div class="grid">
+        <div class="card"><div class="ico">▦</div><h3>Ventanas que se ordenan solas</h3><p>Se colocan en mosaico. Arrastra una por su barra de título y suéltala en un borde, en una esquina o en una de las distribuciones que aparecen arriba.</p></div>
+        <div class="card"><div class="ico">⌕</div><h3>Un lanzador para todo</h3><p><kbd>Super</kbd> + <kbd>Espacio</kbd> abre apps, encuentra archivos y hace cuentas. Con Tab pasa a lo último que copiaste o a los emojis.</p></div>
+        <div class="card"><div class="ico">⬇</div><h3>Tienda de apps</h3><p>Miles de apps de Flathub con descripción y capturas en español. Se instalan con un clic, sin contraseña y sin tocar el sistema.</p></div>
+        <div class="card"><div class="ico">↺</div><h3>Volver atrás</h3><p>Antes de cada actualización se guarda una copia del sistema. Si algo deja de ir bien, vuelves a ella desde Ajustes. Tus archivos no cambian.</p></div>
+        <div class="card"><div class="ico">◐</div><h3>Claro u oscuro, a tu color</h3><p>Modo, color de acento y fondo de pantalla se aplican a la vez al escritorio, a las apps, a los iconos y a Firefox.</p></div>
+        <div class="card"><div class="ico">🔒</div><h3>Cifrado con una contraseña</h3><p>El instalador puede cifrar el disco con la misma contraseña de tu cuenta: la escribes al encender y entras directamente.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap split">
+      <div>
+        <h2>Listo para el día a día</h2>
+        <p class="sub">Lo básico viene puesto y funciona sin configurar nada.</p>
+        <ul class="check">
+          <li><strong>Capturas de pantalla</strong> con <kbd>Impr Pant</kbd>: de un área, de la ventana o de toda la pantalla.</li>
+          <li><strong>Memorias USB</strong>: al conectarlas, un aviso con «Abrir».</li>
+          <li><strong>Visor de fotos, PDF, vídeo, música, editor de texto y calculadora</strong> de GNOME, ya elegidos por defecto.</li>
+          <li><strong>Impresoras</strong>: las de la red suelen aparecer solas.</li>
+          <li><strong>Wifi, Bluetooth, VPN, pantallas, sonido y batería</strong> desde el panel rápido y Ajustes.</li>
+          <li><strong>Actualizaciones</strong> de todo el sistema de una vez, desde Ajustes.</li>
+        </ul>
+      </div>
+      <img src="img/lanzador.jpg" width="1600" height="1000" loading="lazy" alt="El lanzador de Orbe buscando Firefox, con pestañas de apps, portapapeles y emojis">
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap split">
+      <img src="img/bienvenida.jpg" width="1600" height="1000" loading="lazy" alt="La bienvenida del primer inicio: modo claro u oscuro, color de acento y fondo de pantalla">
+      <div>
+        <h2>Pruébalo sin instalar</h2>
+        <p class="sub">Arranca desde el USB y elige: «Probar Orbe» lo usa tal cual, sin escribir nada en tu disco; «Instalar Orbe» lo copia al disco en unos minutos. El botón de instalar se queda en la barra por si te decides más tarde.</p>
+        <p class="sub">La primera vez que entras en el sistema instalado, una bienvenida te ayuda a elegir el aspecto y te enseña los atajos básicos.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="descargar">
+    <div class="wrap">
+      <h2>Descargar</h2>
+      <p class="sub">Una sola imagen para equipos de 64 bits (Intel o AMD), con arranque UEFI o BIOS. Hacen falta un USB de 4 GB, 4 GB de memoria y 12 GB de disco para instalar (recomendado: 8 GB de memoria y 64 GB de disco).</p>
+      <div class="actions" style="justify-content: flex-start">
+        <a class="btn primary" href="iso/">Descargar la ISO</a>
+        <a class="btn" href="iso/SHA256SUMS">SHA256SUMS</a>
+        <a class="btn" href="iso/SHA256SUMS.sig">Firma</a>
+        <a class="btn" href="orbe.asc">Clave pública</a>
+      </div>
+      <h3 style="margin-top: 40px">Comprobar la descarga</h3>
+      <p class="sub" style="margin-bottom: 12px">La ISO va firmada con la clave de Orbe. Antes de grabarla, comprueba que es la que publicamos y que no se ha estropeado al bajarla:</p>
+<pre>gpg --import orbe.asc
+gpg --verify SHA256SUMS.sig SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing</pre>
+      <p class="sub">Después grábala en el USB con <a href="https://etcher.balena.io/">balenaEtcher</a>, <a href="https://www.ventoy.net/">Ventoy</a> o, en Linux, con <code>dd</code>. Los pasos están en la <a href="guia.html#grabar">guía</a>.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Orbe OS · software libre basado en Arch Linux, Hyprland y Quickshell</span>
+    <span><a href="guia.html">Guía</a> · <a href="guia.html#errores">Informar de un error</a></span>
+  </div>
+</footer>
+</body>
+</html>

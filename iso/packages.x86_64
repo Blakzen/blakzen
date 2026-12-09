@@ -4,6 +4,7 @@ arch-install-scripts
 base
 bluez
 bluez-utils
+btrfs-progs
 dosfstools
 firefox
 firefox-i18n-es-es
@@ -30,6 +31,7 @@ power-profiles-daemon
 qt6ct
 qt6-svg
 quickshell
+orbe-desktop
 orbe-hyprbars
 sof-firmware
 sudo
