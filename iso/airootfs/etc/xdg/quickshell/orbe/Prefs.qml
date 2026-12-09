@@ -54,6 +54,7 @@ Singleton {
             property int suspendAC: 60
             property string lidAction: "suspend"
             property bool notifSound: true
+            property var pinned: ["foot", "org.gnome.Nautilus", "firefox"]
             property string powerAction: "ask"
         }
     }

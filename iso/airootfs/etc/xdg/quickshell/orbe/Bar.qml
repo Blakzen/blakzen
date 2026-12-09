@@ -17,7 +17,7 @@ PanelWindow {
     IdleInhibitor { window: bar; enabled: Ui.keepAwake }
 
     property bool hovering: false
-    readonly property bool revealed: !Ui.barHidden || hovering || Ui.panelOpen || Ui.launcherOpen
+    readonly property bool revealed: !Ui.barHidden || hovering || Ui.panelOpen || Ui.launcherOpen || menu.visible
 
     WlrLayershell.namespace: "orbe-bar"
     anchors { bottom: true; left: true; right: true }
@@ -27,16 +27,87 @@ PanelWindow {
     exclusiveZone: revealed ? Theme.barHeight + Theme.gap : 0
     color: "transparent"
 
-    readonly property var apps: [
-        { id: "foot", icon: "terminal", command: ["foot"] },
-        { id: "org.gnome.Nautilus", icon: "folder", command: ["nautilus"] },
-        { id: "firefox", icon: "browser", command: ["firefox"] },
-    ]
+    // menú de una app de la barra (clic derecho)
+    PopupWindow {
+        id: menu
+        property string app: ""
+        property Item source: null
+        visible: false
+        anchor.item: source
+        anchor.rect.x: source ? source.width / 2 - width / 2 : 0
+        anchor.rect.y: -height - 10
+        implicitWidth: 220
+        implicitHeight: menuCol.implicitHeight + 12
+        color: "transparent"
+        function show(app, item) { menu.app = app; menu.source = item; menu.visible = true; }
+        readonly property int count: (Dock.windows[app] || []).length
+        // se cierra al pinchar fuera
+        HyprlandFocusGrab { active: menu.visible; windows: [menu]; onCleared: menu.visible = false }
+        Rectangle {
+            anchors.fill: parent
+            radius: 12
+            color: Theme.surfaceSolid
+            border { width: 1; color: Theme.border }
+            Column {
+                id: menuCol
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 6 }
+                Text {
+                    width: parent.width; leftPadding: 10; topPadding: 6; bottomPadding: 6
+                    text: Dock.name(menu.app); elide: Text.ElideRight
+                    color: Theme.dim; font { family: Theme.ui; pixelSize: 12; weight: Font.DemiBold }
+                }
+                Repeater {
+                    model: [
+                        { text: "Nueva ventana", show: menu.count > 0 && !(Dock.known[menu.app] && Dock.known[menu.app].open), run: () => Dock.launch(menu.app) },
+                        { text: Dock.isPinned(menu.app) ? "Quitar de la barra" : "Anclar a la barra", show: true, run: () => Dock.setPinned(menu.app, !Dock.isPinned(menu.app)) },
+                        { text: menu.count > 1 ? "Cerrar " + menu.count + " ventanas" : "Cerrar", show: menu.count > 0, run: () => Dock.closeAll(menu.app) }
+                    ].filter(o => o.show)
+                    Rectangle {
+                        required property var modelData
+                        width: menuCol.width; height: 34; radius: 8
+                        color: itemArea.containsMouse ? Theme.hover : "transparent"
+                        Text {
+                            anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
+                            text: modelData.text; color: Theme.text
+                            font { family: Theme.ui; pixelSize: 13 }
+                        }
+                        MouseArea {
+                            id: itemArea
+                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: { menu.visible = false; modelData.run(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // nombre de la app encima del botón, al pasar el ratón
+    component ToolTipText: PopupWindow {
+        id: tip
+        property string text
+        property bool shown: false
+        property Item target
+        visible: shown && !menu.visible
+        anchor.item: target
+        anchor.rect.x: target ? target.width / 2 - width / 2 : 0
+        anchor.rect.y: -height - 8
+        implicitWidth: tipText.implicitWidth + 20
+        implicitHeight: 28
+        color: "transparent"
+        Rectangle {
+            anchors.fill: parent; radius: 8
+            color: Theme.surfaceSolid
+            border { width: 1; color: Theme.border }
+            Text { id: tipText; anchors.centerIn: parent; text: tip.text; color: Theme.text; font { family: Theme.ui; pixelSize: 12; weight: Font.Medium } }
+        }
+    }
 
     component BarButton: Rectangle {
         id: button
         signal clicked()
         property bool active: false
+        readonly property bool hovered: area.containsMouse
         default property alias content: holder.data
         height: 38
         radius: 11
@@ -151,34 +222,80 @@ PanelWindow {
             }
         }
 
-        // centro: apps
+        // centro: en vivo, «Instalar Orbe»; luego las apps ancladas y las abiertas
         Row {
             anchors.centerIn: parent
             spacing: 2
+
+            Rectangle {
+                visible: Ui.live
+                anchors.verticalCenter: parent.verticalCenter
+                width: instRow.implicitWidth + 26; height: 34; radius: 10
+                color: instArea.containsMouse ? Qt.lighter(Theme.accent, 1.08) : Theme.accent
+                Row {
+                    id: instRow
+                    anchors.centerIn: parent
+                    spacing: 8
+                    Image {
+                        anchors.verticalCenter: parent.verticalCenter
+                        source: Qt.resolvedUrl("icons/install.svg")
+                        sourceSize { width: 36; height: 36 }
+                        width: 18; height: 18
+                        layer.enabled: true
+                        layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.onAccent }
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "Instalar Orbe"
+                        color: Theme.onAccent
+                        font { family: Theme.ui; pixelSize: 13; weight: Font.DemiBold }
+                    }
+                }
+                MouseArea { id: instArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Ui.installerOpen = true }
+            }
+            Item { visible: Ui.live; width: 10; height: 1 }
+
             Repeater {
-                model: bar.apps
+                model: Dock.items.filter(id => !(Ui.live && id === "orbe-installer"))
                 BarButton {
                     id: appButton
-                    required property var modelData
-                    readonly property bool running: ToplevelManager.toplevels.values.some(t => t.appId === modelData.id)
+                    required property string modelData
+                    readonly property var wins: Dock.windows[modelData] || []
+                    readonly property bool running: wins.length > 0
+                    readonly property bool focused: wins.some(t => t.activated)
+                    readonly property string own: Dock.ownIcon(modelData)
                     width: 46
-                    onClicked: Quickshell.execDetached(modelData.command)
+                    active: focused
+                    onClicked: Dock.activate(modelData)
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.RightButton | Qt.MiddleButton
+                        onClicked: mouse => mouse.button === Qt.MiddleButton ? Dock.launch(appButton.modelData) : menu.show(appButton.modelData, appButton)
+                    }
                     Image {
                         anchors.centerIn: parent
-                        source: Qt.resolvedUrl("icons/" + appButton.modelData.icon + ".svg")
+                        source: appButton.own || Dock.themeIcon(appButton.modelData)
                         sourceSize { width: 44; height: 44 }
                         width: 22; height: 22
                         opacity: appButton.running ? 1 : 0.6
-                        // los SVG son claros: se tiñen con el color de texto para que sirvan en ambos modos
-                        layer.enabled: true
+                        // los SVG propios son claros: se tiñen con el color de texto para que sirvan en ambos modos
+                        layer.enabled: appButton.own !== ""
                         layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.text }
                     }
-                    Rectangle {
-                        visible: appButton.running
+                    // un punto por ventana (hasta tres); más ancho el de la app activa
+                    Row {
                         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 1 }
-                        width: 5; height: 5; radius: 2.5
-                        color: Theme.accent
+                        spacing: 3
+                        Repeater {
+                            model: Math.min(3, appButton.wins.length)
+                            Rectangle {
+                                width: appButton.focused ? 10 : 5; height: 5; radius: 2.5
+                                color: appButton.focused ? Theme.accent : Theme.alpha(Theme.text, 0.55)
+                                Behavior on width { NumberAnimation { duration: 150 } }
+                            }
+                        }
                     }
+                    ToolTipText { target: appButton; text: Dock.name(appButton.modelData); shown: appButton.hovered }
                 }
             }
         }

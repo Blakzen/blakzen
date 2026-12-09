@@ -13,6 +13,7 @@ ShellRoot {
     NotifPopups {}
     Osd { id: osd }
     PowerMenu {}
+    Welcome {}
     Idle {}
     // la energía vigila el bloqueo antes de dormir desde el arranque
     property var power: Power

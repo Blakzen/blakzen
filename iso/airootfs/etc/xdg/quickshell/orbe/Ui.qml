@@ -6,6 +6,7 @@ import QtQuick
 
 // Estado compartido del shell.
 Singleton {
+    id: ui
     property bool barHidden: false
     property bool panelOpen: false
     property bool launcherOpen: false
@@ -14,6 +15,15 @@ Singleton {
     property string monitorSection: "cpu"     // cpu | mem | disk | net | bat
     property bool installerOpen: false
     property bool settingsOpen: false
+    property bool storeOpen: false
+    property bool welcomeOpen: false
+    // sistema en vivo (arrancado desde el USB): ofrece instalar
+    property bool live: false
+    Process {
+        running: true
+        command: ["test", "-d", "/run/archiso"]
+        onExited: code => ui.live = code === 0
+    }
     // «Mantener despierto» del panel: la pantalla no se apaga ni el equipo se suspende
     property bool keepAwake: false
     property bool powerMenuOpen: false

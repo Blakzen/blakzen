@@ -84,6 +84,10 @@ Orbe se instaló y funcionó en un portátil real. De esa prueba y de lo pendien
 5. Fondos más trabajados y selector en Apariencia (también fotos propias).
 6. Tienda de aplicaciones propia sobre Flatpak + Flathub.
 
+Hecho de la etapa 1:
+- Sistema en vivo: `Welcome.qml` sale una vez por arranque (marca en `$XDG_RUNTIME_DIR`) con «Probar Orbe» o «Instalar Orbe». En vivo, la barra lleva un botón «Instalar Orbe» destacado (`Ui.live` = existe `/run/archiso`).
+- Barra (`Dock.qml`): las ancladas (`Prefs.data.pinned`) y, detrás, las abiertas. Un punto por ventana; el de la app activa, alargado. Clic: abre o trae al frente (por turnos si hay varias); clic central: ventana nueva; clic derecho: anclar o quitar, nueva ventana, cerrar. Nombre al pasar el ratón. Las ventanas de Orbe (clase `org.quickshell`) se reconocen por el título; las demás apps usan su icono del tema.
+
 **Etapa 2 — Sistema completo** (Fase 3)
 - Paquetes propios (`orbe-shell`, `orbe-release`…) para que las mejoras lleguen al sistema instalado al actualizar.
 - Btrfs con instantáneas antes de cada actualización y vuelta atrás desde Ajustes.
