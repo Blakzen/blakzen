@@ -473,16 +473,27 @@ FloatingWindow {
     property string updState: "idle"        // idle | checking | list | none | error | updating | done | failed
     property var updates: []
     property string updLine: ""
+    property string updError: ""
     Process {
         id: updCheck
         command: ["checkupdates"]
+        stderr: StdioCollector { id: updErr }
         stdout: StdioCollector {
             onStreamFinished: {
                 win.updates = text.trim().split("\n").filter(l => l).map(l => { const p = l.split(" "); return { name: p[0], from: p[1], to: p[3] }; });
             }
         }
         // checkupdates: 0 hay, 2 no hay, 1 error
-        onExited: code => win.updState = code === 0 ? "list" : code === 2 ? "none" : "error"
+        onExited: code => {
+            win.updState = code === 0 ? "list" : code === 2 ? "none" : "error";
+            if (code === 0 || code === 2) return;
+            // distinguir la red de los fallos propios, para no culpar a la conexión sin motivo
+            const e = updErr.text;
+            win.updError = /resolve|resolver|connect|timed out|tiempo|Could not|No se pudo|failed retrieving|download/i.test(e) && !/fakeroot|lock|bloque/i.test(e)
+                ? "No llega a los servidores de Orbe. Comprueba la conexión a internet."
+                : /lock|bloque/i.test(e) ? "Otra actualización está en marcha. Prueba en un momento."
+                : "Algo falló al comprobar: " + (e.trim().split("\n").pop() || "error desconocido").replace(/^==> ERROR: /, "");
+        }
     }
     Process {
         id: updRun
@@ -1567,7 +1578,7 @@ FloatingWindow {
                                  : win.updState === "failed" ? "La actualización no terminó"
                                  : "Actualizaciones del sistema"
                             subtitle: win.updState === "updating" || win.updState === "failed" ? win.updLine
-                                    : win.updState === "error" ? "Comprueba la conexión a internet."
+                                    : win.updState === "error" ? win.updError
                                     : win.updState === "done" ? (win.kernelUpdated ? "Reinicia el equipo para terminar." : "Ya puedes seguir.")
                                     : win.updState === "list" ? win.updates.slice(0, 6).map(u => u.name).join(", ") + (win.updates.length > 6 ? "…" : "")
                                     : "Orbe se actualiza entero de una vez: sistema, apps y controladores."

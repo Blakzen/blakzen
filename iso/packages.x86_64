@@ -23,6 +23,7 @@ networkmanager
 networkmanager-openvpn
 noto-fonts-emoji
 pacman-contrib
+fakeroot
 pipewire-pulse
 plymouth
 power-profiles-daemon
