@@ -77,6 +77,24 @@ hl.bind("CTRL + SHIFT + Escape", hl.dsp.exec_cmd(shell .. " ipc call monitor tog
 hl.bind(mod .. " + I",      hl.dsp.exec_cmd(shell .. " ipc call settings open"))
 hl.bind(mod .. " + L",      hl.dsp.exec_cmd(shell .. " ipc call lock lock"))
 
+-- teclas especiales: las atiende el shell (volumen, brillo y música, con su indicador en pantalla)
+-- «locked»: funcionan también con la pantalla bloqueada
+local function key(name) return hl.dsp.exec_cmd(shell .. " ipc call keys press " .. name) end
+hl.bind("XF86AudioRaiseVolume",  key("volume-up"),       { locked = true, repeating = true })
+hl.bind("XF86AudioLowerVolume",  key("volume-down"),     { locked = true, repeating = true })
+hl.bind("XF86AudioMute",         key("mute"),            { locked = true })
+hl.bind("XF86AudioMicMute",      key("mic-mute"),        { locked = true })
+hl.bind("XF86MonBrightnessUp",   key("brightness-up"),   { locked = true, repeating = true })
+hl.bind("XF86MonBrightnessDown", key("brightness-down"), { locked = true, repeating = true })
+hl.bind("XF86AudioPlay",         key("play"),            { locked = true })
+hl.bind("XF86AudioPause",        key("play"),            { locked = true })
+hl.bind("XF86AudioNext",         key("next"),            { locked = true })
+hl.bind("XF86AudioPrev",         key("previous"),        { locked = true })
+-- botón de encendido y tapa (logind los deja al shell según Ajustes → Energía)
+hl.bind("XF86PowerOff",          key("power"),           { locked = true })
+hl.bind("switch:on:Lid Switch",  key("lid-close"),       { locked = true })
+hl.bind("switch:off:Lid Switch", key("lid-open"),        { locked = true })
+
 -- Super + flechas coloca la ventana; Super + Alt + flechas cambia el foco
 for _, dir in ipairs({ "left", "right", "up", "down" }) do
     hl.bind(mod .. " + " .. dir,         function() orbe.key(dir) end)

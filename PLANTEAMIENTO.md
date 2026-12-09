@@ -176,7 +176,11 @@ Fase 0: crear el perfil `archiso` y el script de construcción y arranque en QEM
   - Quickshell 0.3.2: un `IdleMonitor` no recoge los cambios de `timeout` ni funciona dentro de un singleton. `Idle.qml` vive en el árbol del shell y crea el monitor de nuevo cuando cambia el tiempo.
   - Suspender en QEMU funciona, pero la VM se cuelga poco después de despertar (gráficos virtuales). El flujo de bloqueo se probó con una suspensión simulada; falta probarlo en un portátil real.
   - «No suspender» en el panel rápido: un inhibidor de inactividad (en la barra) que evita apagar la pantalla y suspender.
-  - Falta: qué hacer al cerrar la tapa o pulsar el botón de encendido (ahora, lo que diga logind: suspender), atenuar la pantalla antes de apagarla e hibernar.
+  - Tapa (Suspender / Bloquear / Nada) y botón de encendido (Preguntar / Suspender / Apagar). Hyprland pasa los eventos al shell (`switch:on:Lid Switch`, `XF86PowerOff`) y el shell toma bloqueos «block» de logind (`handle-lid-switch` solo si la tapa no es «Suspender»; `handle-power-key` siempre). «Preguntar» abre un menú de apagado propio (`PowerMenu.qml`).
+  - Todos los bloqueos de logind duran lo que el shell (`systemd-inhibit … tail --pid=$PPID`): si se cae, no deja el botón de encendido sin efecto.
+  - La pantalla se oscurece 20 s antes de apagarse (`Dim.qml`); cualquier movimiento lo deshace.
+  - Teclas especiales (volumen, silencio, micrófono, brillo, reproducir/siguiente/anterior): las atiende el shell (`Osd.qml`, vía `qs ipc call keys press …`) con PipeWire, logind y MPRIS, y muestra un indicador sobre la barra. Brillo en `Brightness.qml` (también lo usa Ajustes).
+  - Falta: hibernar (hace falta swap) y probar tapa, brillo y teclas en un portátil real.
 - Bluetooth (`Bt.qml`, `BtList.qml`, módulo `Quickshell.Bluetooth` sobre BlueZ):
   - Casilla en el panel rápido (con flecha para desplegar los dispositivos; lo mismo la de Wi-Fi), icono en la barra y sección en Ajustes con «Mis dispositivos» y «Cerca».
   - Un clic empareja (y marca de confianza, para que se reconecte solo) o conecta; en uno conectado, Desconectar y Olvidar. Muestra la batería de los auriculares que la informan.

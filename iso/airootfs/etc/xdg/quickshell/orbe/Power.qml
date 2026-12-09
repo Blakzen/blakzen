@@ -78,6 +78,29 @@ Singleton {
 
     // los vigilantes de inactividad están en Idle.qml (tienen que vivir en el árbol del shell)
 
+    // ── tapa y botón de encendido ──
+    // El shell los atiende (Hyprland le pasa los eventos) en lugar de logind cuando la opción no es
+    // la de logind: para eso toma un bloqueo «block» que dura lo que el shell.
+    readonly property string lidAction: Prefs.data.lidAction          // suspend | lock | nothing
+    readonly property string powerAction: Prefs.data.powerAction      // ask | suspend | poweroff
+    Process {
+        running: power.lidAction !== "suspend"
+        command: ["sh", "-c", "exec systemd-inhibit --what=handle-lid-switch --mode=block --who=Orbe --why='Ajustes → Energía' tail --pid=$PPID -f /dev/null"]
+    }
+    Process {
+        running: true
+        command: ["sh", "-c", "exec systemd-inhibit --what=handle-power-key --mode=block --who=Orbe --why='Menú de apagado' tail --pid=$PPID -f /dev/null"]
+    }
+    function lidClosed() {
+        if (lidAction === "lock") { Lock.lock(); dpms(false); }
+        // «suspend» lo hace logind; «nothing», nada
+    }
+    function powerKey() {
+        if (powerAction === "suspend") suspend();
+        else if (powerAction === "poweroff") poweroff();
+        else Ui.powerMenuOpen = true;
+    }
+
     // ── acciones ──
     function suspend() { Lock.lock(); Quickshell.execDetached(["systemctl", "suspend"]); }
     function poweroff() { Quickshell.execDetached(["systemctl", "poweroff"]); }
@@ -90,7 +113,8 @@ Singleton {
     Process {
         id: inhibitor
         running: true
-        command: ["systemd-inhibit", "--what=sleep", "--mode=delay", "--who=Orbe", "--why=Bloquear la pantalla", "sleep", "infinity"]
+        // dura lo que dure el shell (tail --pid): si se cae, no deja el bloqueo colgado
+        command: ["sh", "-c", "exec systemd-inhibit --what=sleep --mode=delay --who=Orbe --why='Bloquear la pantalla' tail --pid=$PPID -f /dev/null"]
     }
     // también escucha «loginctl lock-session» (señal Lock de nuestra sesión)
     property string session: ""

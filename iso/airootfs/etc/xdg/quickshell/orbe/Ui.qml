@@ -16,6 +16,8 @@ Singleton {
     property bool settingsOpen: false
     // «Mantener despierto» del panel: la pantalla no se apaga ni el equipo se suspende
     property bool keepAwake: false
+    property bool powerMenuOpen: false
+    property bool dimmed: false             // a punto de apagarse la pantalla por inactividad
     // motivo que muestra el diálogo de contraseña cuando una orden va por pkexec (polkit solo dice «ejecutar un programa»)
     property string authHint: ""
     property string settingsSection: "red"   // red | pantalla | sonido | apariencia | ventanas | teclado | fecha | acerca

@@ -320,26 +320,9 @@ FloatingWindow {
     function keepMonitor() { revertTimer.stop(); pending = null; }
     property string openMonitor: ""      // salida con la lista de resoluciones desplegada
 
-    // brillo (portátiles): se lee de /sys y se cambia a través de logind, sin permisos extra
-    property string blName: ""
-    property real blValue: 0
-    property real blMax: 0
-    Process {
-        running: win.shows("pantalla")
-        command: ["sh", "-c", "d=$(ls -d /sys/class/backlight/* 2>/dev/null | head -1); [ -n \"$d\" ] && echo \"$(basename \"$d\") $(cat \"$d/brightness\") $(cat \"$d/max_brightness\")\""]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const p = text.trim().split(" ");
-                if (p.length === 3) { win.blName = p[0]; win.blValue = +p[1]; win.blMax = +p[2]; }
-            }
-        }
-    }
-    Timer {
-        id: blSend
-        interval: 60
-        onTriggered: Quickshell.execDetached(["busctl", "call", "org.freedesktop.login1", "/org/freedesktop/login1/session/auto",
-            "org.freedesktop.login1.Session", "SetBrightness", "ssu", "backlight", win.blName, String(Math.round(win.blValue))])
-    }
+    // brillo: Brightness.qml
+    property bool readBacklight: win.shows("pantalla")
+    onReadBacklightChanged: if (readBacklight) Brightness.read()
 
     // ── datos: sonido ────────────────────────────────────────
     readonly property var audioNodes: Pipewire.nodes.values.filter(n => n.audio && !n.isStream)
@@ -806,16 +789,16 @@ FloatingWindow {
                         }
                     }
 
-                    Label { visible: win.blMax > 0; text: "Brillo" }
+                    Label { visible: Brightness.available; text: "Brillo" }
                     Card {
-                        visible: win.blMax > 0
+                        visible: Brightness.available
                         Setting {
                             first: true
                             title: "Brillo de la pantalla"
                             Slider {
                                 width: 260
-                                value: win.blValue; from: Math.max(1, win.blMax * 0.02); to: win.blMax
-                                onMoved: v => { win.blValue = v; blSend.restart(); }
+                                value: Brightness.value; from: Brightness.minimum; to: Brightness.max
+                                onMoved: v => Brightness.set(v)
                             }
                         }
                     }
@@ -1028,6 +1011,28 @@ FloatingWindow {
                         width: parent.width; wrapMode: Text.WordWrap
                         text: "Mientras ves un vídeo o una videollamada, la pantalla no se apaga."
                         color: Theme.dim; font { family: Theme.ui; pixelSize: 12 }
+                    }
+                    Label { text: "Botones" }
+                    Card {
+                        Setting {
+                            first: true
+                            visible: Power.hasBattery
+                            title: "Al cerrar la tapa"
+                            Segmented {
+                                options: [{ label: "Suspender", value: "suspend" }, { label: "Bloquear", value: "lock" }, { label: "Nada", value: "nothing" }]
+                                current: Prefs.data.lidAction
+                                onPicked: value => Prefs.data.lidAction = value
+                            }
+                        }
+                        Setting {
+                            first: !Power.hasBattery
+                            title: "Al pulsar el botón de encendido"
+                            Segmented {
+                                options: [{ label: "Preguntar", value: "ask" }, { label: "Suspender", value: "suspend" }, { label: "Apagar", value: "poweroff" }]
+                                current: Prefs.data.powerAction
+                                onPicked: value => Prefs.data.powerAction = value
+                            }
+                        }
                     }
 
                     Label { text: "Ahora" }

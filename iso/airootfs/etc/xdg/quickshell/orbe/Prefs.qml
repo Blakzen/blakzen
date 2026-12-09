@@ -52,6 +52,8 @@ Singleton {
             property bool lockOnIdle: true
             property int suspendBattery: 15
             property int suspendAC: 60
+            property string lidAction: "suspend"
+            property string powerAction: "ask"
         }
     }
 

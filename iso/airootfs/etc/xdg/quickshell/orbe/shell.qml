@@ -11,6 +11,8 @@ ShellRoot {
     Settings {}
     Auth {}
     NotifPopups {}
+    Osd { id: osd }
+    PowerMenu {}
     Idle {}
     // la energía vigila el bloqueo antes de dormir desde el arranque
     property var power: Power
@@ -56,6 +58,11 @@ ShellRoot {
         // qs -c orbe ipc call settings view pantalla
         function view(section: string): void { if (section) Ui.settingsSection = section; Ui.settingsOpen = true }
     }
+    // teclas especiales y eventos que manda Hyprland: volume-up, brightness-down, play, power, lid-close…
+    IpcHandler {
+        target: "keys"
+        function press(key: string): void { osd.press(key) }
+    }
     // qs -c orbe ipc call lock lock  (Super + L)
     IpcHandler {
         target: "lock"
@@ -84,6 +91,7 @@ ShellRoot {
             QuickPanel { screen: perScreen.modelData; bar: bar }
             SnapOverlay { screen: perScreen.modelData }
             FadeIn { screen: perScreen.modelData }
+            Dim { screen: perScreen.modelData }
         }
     }
 }
