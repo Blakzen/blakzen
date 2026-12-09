@@ -14,6 +14,8 @@ Singleton {
     property string monitorSection: "cpu"     // cpu | mem | disk | net | bat
     property bool installerOpen: false
     property bool settingsOpen: false
+    // «Mantener despierto» del panel: la pantalla no se apaga ni el equipo se suspende
+    property bool keepAwake: false
     property string settingsSection: "red"   // red | pantalla | sonido | apariencia | ventanas | teclado | fecha | acerca
 
     // arrastre de ventanas (lo alimenta /usr/share/orbe/hypr/windows.lua)

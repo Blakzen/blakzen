@@ -2,6 +2,8 @@ adw-gtk-theme
 amd-ucode
 arch-install-scripts
 base
+bluez
+bluez-utils
 dosfstools
 firefox
 firefox-i18n-es-es

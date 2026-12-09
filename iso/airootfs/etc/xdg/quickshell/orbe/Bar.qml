@@ -13,6 +13,9 @@ import QtQuick.Effects
 PanelWindow {
     id: bar
 
+    // «Mantener despierto»: pide al compositor que no cuente la inactividad mientras esté activo
+    IdleInhibitor { window: bar; enabled: Ui.keepAwake }
+
     property bool hovering: false
     readonly property bool revealed: !Ui.barHidden || hovering || Ui.panelOpen || Ui.launcherOpen
 
@@ -209,6 +212,16 @@ PanelWindow {
                         color: Theme.accent
                         border { width: 1.5; color: Theme.surfaceSolid }
                     }
+                }
+                Image {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: Bt.icon !== ""
+                    source: Bt.icon ? Qt.resolvedUrl("icons/" + Bt.icon + ".svg") : ""
+                    sourceSize { width: 40; height: 40 }
+                    width: 20; height: 20
+                    opacity: Bt.connected.length ? 1 : 0.55
+                    layer.enabled: true
+                    layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.text }
                 }
                 Image {
                     anchors.verticalCenter: parent.verticalCenter

@@ -150,7 +150,7 @@ Fase 0: crear el perfil `archiso` y el script de construcción y arranque en QEM
   - **Acerca de:** equipo, procesador, memoria, gráficos, disco y versiones. En el sistema en vivo, un botón para instalar.
   - Lo que vive en Hyprland (teclado, ratón, pantallas) se guarda en `~/.config/orbe/ajustes.json` (`Prefs.qml`). Se traduce a `~/.config/orbe/hypr.lua`, que `hyprland.lua` carga al final, y se aplica en caliente con `hyprctl eval`.
   - Agente de polkit propio (`Auth.qml`): un diálogo pide la contraseña cuando algo necesita permisos de administrador. Los mensajes habituales están traducidos al español.
-  - Falta: cambiar la contraseña y el nombre del equipo, idioma del sistema, Bluetooth, disposición de varias pantallas, apps por defecto y actualizaciones.
+  - Falta: cambiar la contraseña y el nombre del equipo, idioma del sistema, disposición de varias pantallas, apps por defecto y actualizaciones.
   - «Ajustes de Qt6» (qt6ct) queda oculto en el lanzador para no confundirlo con Ajustes.
 - Notificaciones (`Notifs.qml`: el propio shell es el servidor `org.freedesktop.Notifications`, sin dunst ni mako):
   - Los avisos salen arriba a la derecha en la pantalla activa (`NotifPopups.qml`), hasta cuatro a la vez. Se cierran solos a los 6 s (o lo que pida la app); con el ratón encima, esperan.
@@ -170,4 +170,11 @@ Fase 0: crear el perfil `archiso` y el script de construcción y arranque en QEM
   - El panel rápido lleva Bloquear, Suspender, Reiniciar, Apagar y Salir.
   - Quickshell 0.3.2: un `IdleMonitor` no recoge los cambios de `timeout` ni funciona dentro de un singleton. `Idle.qml` vive en el árbol del shell y crea el monitor de nuevo cuando cambia el tiempo.
   - Suspender en QEMU funciona, pero la VM se cuelga poco después de despertar (gráficos virtuales). El flujo de bloqueo se probó con una suspensión simulada; falta probarlo en un portátil real.
-  - Falta: qué hacer al cerrar la tapa o pulsar el botón de encendido (ahora, lo que diga logind: suspender), atenuar la pantalla antes de apagarla, hibernar y «mantener despierto» a mano.
+  - «No suspender» en el panel rápido: un inhibidor de inactividad (en la barra) que evita apagar la pantalla y suspender.
+  - Falta: qué hacer al cerrar la tapa o pulsar el botón de encendido (ahora, lo que diga logind: suspender), atenuar la pantalla antes de apagarla e hibernar.
+- Bluetooth (`Bt.qml`, `BtList.qml`, módulo `Quickshell.Bluetooth` sobre BlueZ):
+  - Casilla en el panel rápido (con flecha para desplegar los dispositivos; lo mismo la de Wi-Fi), icono en la barra y sección en Ajustes con «Mis dispositivos» y «Cerca».
+  - Un clic empareja (y marca de confianza, para que se reconecte solo) o conecta; en uno conectado, Desconectar y Olvidar. Muestra la batería de los auriculares que la informan.
+  - Solo busca con el panel o la página abiertos, y el equipo solo es visible para otros con la página de Ajustes abierta.
+  - Agente de emparejamiento: `bluetoothctl` en modo NoInputNoOutput (acepta los emparejamientos normales). Un teclado que pida teclear un código no se puede emparejar todavía.
+  - Sin probar con un adaptador real: la VM no tiene, y la interfaz se revisó con dispositivos simulados.

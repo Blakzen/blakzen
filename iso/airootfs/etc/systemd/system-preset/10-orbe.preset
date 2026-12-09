@@ -1,6 +1,6 @@
 # Orbe OS: la red la lleva NetworkManager. Sin esto, el primer arranque (sin machine-id,
 # como el sistema en vivo) aplica los presets de systemd y enciende también systemd-networkd.
-# power-profiles-daemon da los perfiles de energía (Ajustes → Energía).
+# power-profiles-daemon da los perfiles de energía (Ajustes → Energía) y bluetooth el Bluetooth.
 enable NetworkManager.service
 disable systemd-networkd.service
 disable systemd-networkd.socket
@@ -9,3 +9,4 @@ disable systemd-networkd-varlink.socket
 disable systemd-networkd-varlink-metrics.socket
 disable systemd-networkd-resolve-hook.socket
 enable power-profiles-daemon.service
+enable bluetooth.service

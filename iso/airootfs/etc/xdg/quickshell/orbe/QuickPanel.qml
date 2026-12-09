@@ -22,9 +22,11 @@ PanelWindow {
     color: "transparent"
 
     readonly property var sink: Pipewire.defaultAudioSink
+    // lista desplegada bajo las casillas: "wifi", "bt" o ninguna
+    property string list: ""
     PwObjectTracker { objects: [panel.sink] }
     SystemClock { id: clock; precision: SystemClock.Minutes }
-    onVisibleChanged: if (visible) { Notifs.unread = 0; Notifs.popups = []; }
+    onVisibleChanged: if (visible) { Notifs.unread = 0; Notifs.popups = []; } else list = ""
 
     // un clic fuera del panel o de la barra lo cierra
     HyprlandFocusGrab {
@@ -43,6 +45,7 @@ PanelWindow {
         property string title
         property string subtitle: on ? "activado" : "apagado"
         property bool on: false
+        property string list: ""              // si tiene lista (wifi, bt), una flecha la despliega
         signal toggled()
         width: (column.width - 8) / 2
         height: 58
@@ -50,12 +53,29 @@ PanelWindow {
         color: on ? Theme.alpha(Theme.accent, 0.16) : Theme.hover
         border { width: 1; color: on ? Theme.alpha(Theme.accent, 0.4) : "transparent" }
         Column {
-            anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
+            anchors { left: parent.left; leftMargin: 14; right: parent.right; rightMargin: tile.list ? 40 : 10; verticalCenter: parent.verticalCenter }
             spacing: 2
-            Text { text: tile.title; color: Theme.text; font { family: Theme.ui; pixelSize: 14; weight: Font.DemiBold } }
-            Text { text: tile.subtitle; color: Theme.dim; font { family: Theme.mono; pixelSize: 11 } }
+            Text { width: parent.width; elide: Text.ElideRight; text: tile.title; color: Theme.text; font { family: Theme.ui; pixelSize: 14; weight: Font.DemiBold } }
+            Text { width: parent.width; elide: Text.ElideRight; text: tile.subtitle; color: Theme.dim; font { family: Theme.mono; pixelSize: 11 } }
         }
         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: tile.toggled() }
+        Rectangle {
+            visible: tile.list !== ""
+            anchors { right: parent.right; top: parent.top; bottom: parent.bottom; margins: 6 }
+            width: 30; radius: 8
+            color: chevArea.containsMouse || panel.list === tile.list ? Theme.alpha(Theme.text, 0.10) : "transparent"
+            Image {
+                anchors.centerIn: parent
+                source: Qt.resolvedUrl("icons/chevron.svg")
+                sourceSize { width: 32; height: 32 }
+                width: 16; height: 16
+                rotation: panel.list === tile.list ? 270 : 90
+                Behavior on rotation { NumberAnimation { duration: 150 } }
+                layer.enabled: true
+                layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.text }
+            }
+            MouseArea { id: chevArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: panel.list = panel.list === tile.list ? "" : tile.list }
+        }
     }
 
     // botón de icono con su nombre debajo (bloquear, suspender, apagar…)
@@ -131,7 +151,15 @@ PanelWindow {
                     title: Net.wifi ? "Wi-Fi" : "Red"
                     subtitle: !Net.wifi ? Net.summary : Net.active ? Net.active.name : Net.wifiOn ? "sin conectar" : "apagada"
                     on: Net.wifi ? Net.wifiOn : Net.online
+                    list: Net.wifi ? "wifi" : ""
                     onToggled: if (Net.wifi) Net.setWifi(!Net.wifiOn)
+                }
+                Tile {
+                    title: "Bluetooth"
+                    subtitle: Bt.summary
+                    on: Bt.on
+                    list: Bt.available ? "bt" : ""
+                    onToggled: Bt.setOn(!Bt.on)
                 }
                 Tile { title: "No molestar"; on: Notifs.dnd; onToggled: Notifs.setDnd(!Notifs.dnd) }
                 Tile {
@@ -147,6 +175,12 @@ PanelWindow {
                     onToggled: Ui.setTiling(!Ui.tiling)
                 }
                 Tile {
+                    title: "No suspender"
+                    subtitle: Ui.keepAwake ? "pantalla encendida" : "apagado"
+                    on: Ui.keepAwake
+                    onToggled: Ui.keepAwake = !Ui.keepAwake
+                }
+                Tile {
                     title: "Monitor"
                     subtitle: "rendimiento"
                     on: Ui.monitorOpen
@@ -156,11 +190,20 @@ PanelWindow {
 
             // redes wifi
             Column {
-                visible: Net.wifi !== null && Net.wifiOn
+                visible: panel.list === "wifi" && Net.wifi !== null && Net.wifiOn
                 width: parent.width
                 spacing: 4
                 Label { text: Net.networks.length ? "Redes wifi" : "Buscando redes…"; bottomPadding: 4 }
-                WifiList { width: parent.width; active: panel.visible }
+                WifiList { width: parent.width; active: panel.visible && panel.list === "wifi" }
+            }
+
+            // bluetooth
+            Column {
+                visible: panel.list === "bt" && Bt.on
+                width: parent.width
+                spacing: 4
+                Label { text: Bt.sorted.length ? "Dispositivos" : "Buscando dispositivos…"; bottomPadding: 4 }
+                BtList { width: parent.width; devices: Bt.sorted; limit: 6; active: panel.visible && panel.list === "bt" }
             }
 
             // notificaciones

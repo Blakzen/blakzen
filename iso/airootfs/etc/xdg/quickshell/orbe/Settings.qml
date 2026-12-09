@@ -18,6 +18,7 @@ FloatingWindow {
 
     readonly property var sections: [
         { key: "red", name: "Red", icon: "wifi-3" },
+        { key: "bluetooth", name: "Bluetooth", icon: "bluetooth" },
         { key: "pantalla", name: "Pantalla", icon: "display" },
         { key: "sonido", name: "Sonido", icon: "volume" },
         { key: "notificaciones", name: "Notificaciones", icon: "bell" },
@@ -477,6 +478,53 @@ FloatingWindow {
                             title: "Sin puerto de red"
                             subtitle: "Este equipo no tiene conexión por cable."
                         }
+                    }
+                }
+
+                // ── bluetooth ──
+                Column {
+                    visible: win.section === "bluetooth"
+                    width: parent.width; spacing: 12
+                    Title { title: "Bluetooth"; subtitle: "Auriculares, altavoces, ratones, teclados y mandos sin cable." }
+                    Card {
+                        Setting {
+                            first: true
+                            title: Bt.available ? "Bluetooth" : "Sin Bluetooth"
+                            subtitle: !Bt.available ? "Este equipo no tiene adaptador Bluetooth, o está bloqueado."
+                                    : Bt.on ? "Otros equipos te ven como «" + (Bt.adapter.name || "Orbe") + "» mientras esta página está abierta."
+                                    : "Apagado"
+                            Switch { visible: Bt.available; checked: Bt.on; onToggled: Bt.setOn(!Bt.on) }
+                        }
+                    }
+                    // visible para otros (un móvil que quiere emparejarse) solo con esta página abierta
+                    Binding {
+                        when: Bt.adapter !== null
+                        target: Bt.adapter; property: "discoverable"
+                        value: win.visible && win.section === "bluetooth" && Bt.on
+                        restoreMode: Binding.RestoreNone
+                    }
+
+                    Label { text: "Mis dispositivos"; visible: Bt.on && Bt.paired.length > 0 }
+                    Card {
+                        visible: Bt.on && Bt.paired.length > 0
+                        Item {
+                            width: parent.width; height: pairedList.implicitHeight + 16
+                            BtList { id: pairedList; x: 8; y: 8; width: parent.width - 16; devices: Bt.paired; limit: 20; active: win.visible }
+                        }
+                    }
+                    Label { text: Bt.nearby.length ? "Cerca" : "Buscando dispositivos…"; visible: Bt.on }
+                    Card {
+                        visible: Bt.on && Bt.nearby.length > 0
+                        Item {
+                            width: parent.width; height: nearList.implicitHeight + 16
+                            BtList { id: nearList; x: 8; y: 8; width: parent.width - 16; devices: Bt.nearby; limit: 20; active: win.visible }
+                        }
+                    }
+                    Text {
+                        visible: Bt.on
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "Pon el dispositivo en modo de emparejamiento (suele ser mantener pulsado su botón de encendido o el de Bluetooth) y pulsa su nombre."
+                        color: Theme.dim; font { family: Theme.ui; pixelSize: 12 }
                     }
                 }
 
