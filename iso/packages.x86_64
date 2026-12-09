@@ -11,6 +11,7 @@ grim
 hyprland
 intel-ucode
 inter-font
+libnotify
 linux
 linux-firmware
 mkinitcpio
@@ -20,8 +21,8 @@ networkmanager
 noto-fonts-emoji
 pipewire-pulse
 plymouth
-qt6-svg
 qt6ct
+qt6-svg
 quickshell
 sof-firmware
 sudo

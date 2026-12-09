@@ -190,6 +190,26 @@ PanelWindow {
                 id: status
                 anchors.centerIn: parent
                 spacing: 10
+                // campana: tachada con «No molestar»; con punto si hay notificaciones sin ver
+                Item {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: Notifs.dnd || Notifs.unread > 0
+                    width: 20; height: 20
+                    Image {
+                        anchors.fill: parent
+                        source: Qt.resolvedUrl(Notifs.dnd ? "icons/bell-off.svg" : "icons/bell.svg")
+                        sourceSize { width: 40; height: 40 }
+                        layer.enabled: true
+                        layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.text }
+                    }
+                    Rectangle {
+                        visible: Notifs.unread > 0
+                        anchors { right: parent.right; top: parent.top; rightMargin: -1; topMargin: -1 }
+                        width: 8; height: 8; radius: 4
+                        color: Theme.accent
+                        border { width: 1.5; color: Theme.surfaceSolid }
+                    }
+                }
                 Image {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: Net.devices.length > 0

@@ -150,5 +150,13 @@ Fase 0: crear el perfil `archiso` y el script de construcción y arranque en QEM
   - **Acerca de:** equipo, procesador, memoria, gráficos, disco y versiones. En el sistema en vivo, un botón para instalar.
   - Lo que vive en Hyprland (teclado, ratón, pantallas) se guarda en `~/.config/orbe/ajustes.json` (`Prefs.qml`). Se traduce a `~/.config/orbe/hypr.lua`, que `hyprland.lua` carga al final, y se aplica en caliente con `hyprctl eval`.
   - Agente de polkit propio (`Auth.qml`): un diálogo pide la contraseña cuando algo necesita permisos de administrador. Los mensajes habituales están traducidos al español.
-  - Falta: cambiar la contraseña y el nombre del equipo, idioma del sistema, notificaciones, energía y suspensión, Bluetooth, disposición de varias pantallas, apps por defecto y actualizaciones.
+  - Falta: cambiar la contraseña y el nombre del equipo, idioma del sistema, energía y suspensión, Bluetooth, disposición de varias pantallas, apps por defecto y actualizaciones.
   - «Ajustes de Qt6» (qt6ct) queda oculto en el lanzador para no confundirlo con Ajustes.
+- Notificaciones (`Notifs.qml`: el propio shell es el servidor `org.freedesktop.Notifications`, sin dunst ni mako):
+  - Los avisos salen arriba a la derecha en la pantalla activa (`NotifPopups.qml`), hasta cuatro a la vez. Se cierran solos a los 6 s (o lo que pida la app); con el ratón encima, esperan.
+  - Cada tarjeta (`NotifCard.qml`) muestra icono y nombre de la app, hora, título, texto con formato básico, imagen y botones de acción. Un clic en la tarjeta lanza la acción por defecto.
+  - Los urgentes llevan borde rojo, no se cierran solos y salen también con «No molestar».
+  - El historial vive en el panel rápido, con «Borrar todo». La barra muestra una campana con punto si hay algo sin ver, y tachada con «No molestar».
+  - Ajustes → Notificaciones: «No molestar», un aviso de prueba y silenciar cada app (se guarda en `ajustes.json`).
+  - `qs -c orbe ipc call notifs toggleDnd` · `notifs clear`. `libnotify` añade `notify-send`.
+  - Falta: sonido de aviso, respuesta en línea, agrupar por app y conservar el historial al reiniciar.

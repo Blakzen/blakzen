@@ -10,6 +10,7 @@ ShellRoot {
     Installer {}
     Settings {}
     Auth {}
+    NotifPopups {}
 
     // órdenes externas: qs -c orbe ipc call panel toggle
     IpcHandler {
@@ -51,6 +52,11 @@ ShellRoot {
         function open(): void { Ui.settingsOpen = true }
         // qs -c orbe ipc call settings view pantalla
         function view(section: string): void { if (section) Ui.settingsSection = section; Ui.settingsOpen = true }
+    }
+    IpcHandler {
+        target: "notifs"
+        function toggleDnd(): void { Notifs.setDnd(!Notifs.dnd) }
+        function clear(): void { Notifs.clear() }
     }
     IpcHandler {
         target: "bar"

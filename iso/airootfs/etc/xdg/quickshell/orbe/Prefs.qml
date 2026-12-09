@@ -44,6 +44,9 @@ Singleton {
             property bool touchpadNatural: true
             property bool tapToClick: true
             property var monitors: ({})             // salida → { mode, scale }
+            // notificaciones (no van a Hyprland)
+            property bool dnd: false
+            property var mutedApps: []
         }
     }
 

@@ -19,6 +19,7 @@ FloatingWindow {
         { key: "red", name: "Red", icon: "wifi-3" },
         { key: "pantalla", name: "Pantalla", icon: "display" },
         { key: "sonido", name: "Sonido", icon: "volume" },
+        { key: "notificaciones", name: "Notificaciones", icon: "bell" },
         { key: "apariencia", name: "Apariencia", icon: "palette" },
         { key: "ventanas", name: "Ventanas", icon: "windows" },
         { key: "teclado", name: "Teclado y ratón", icon: "keyboard" },
@@ -622,6 +623,51 @@ FloatingWindow {
                             }
                         }
                         Setting { visible: win.sources.length === 0; first: true; title: "No hay micrófono"; subtitle: "Conecta uno para elegirlo aquí." }
+                    }
+                }
+
+                // ── notificaciones ──
+                Column {
+                    visible: win.section === "notificaciones"
+                    width: parent.width; spacing: 12
+                    Title { title: "Notificaciones"; subtitle: "Los avisos de las apps salen arriba a la derecha y se guardan en el panel rápido." }
+                    Card {
+                        Setting {
+                            first: true
+                            title: "No molestar"
+                            subtitle: "Los avisos no salen en pantalla, pero se guardan. Los urgentes, como batería baja, salen igual."
+                            Switch { checked: Notifs.dnd; onToggled: Notifs.setDnd(!Notifs.dnd) }
+                        }
+                        Setting {
+                            title: "Probar"
+                            subtitle: "Envía un aviso de ejemplo."
+                            Button {
+                                text: "Enviar"
+                                onClicked: Quickshell.execDetached(["notify-send", "-a", "Ajustes", "-i", "orbe-settings",
+                                    "Así se ven los avisos", "Se cierran solos a los pocos segundos y quedan guardados en el panel rápido."])
+                            }
+                        }
+                    }
+                    Label { text: "Apps"; visible: Notifs.apps.length > 0 }
+                    Card {
+                        visible: Notifs.apps.length > 0
+                        Repeater {
+                            model: Notifs.apps
+                            Setting {
+                                required property string modelData
+                                required property int index
+                                first: index === 0
+                                title: modelData
+                                subtitle: Notifs.muted(modelData) ? "Silenciada: solo se guarda en el panel" : "Muestra avisos"
+                                Switch { checked: !Notifs.muted(modelData); onToggled: Notifs.setMuted(modelData, !Notifs.muted(modelData)) }
+                            }
+                        }
+                    }
+                    Text {
+                        visible: Notifs.apps.length === 0
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "Cuando una app te avise, aparecerá aquí para que puedas silenciarla."
+                        color: Theme.dim; font { family: Theme.ui; pixelSize: 13 }
                     }
                 }
 

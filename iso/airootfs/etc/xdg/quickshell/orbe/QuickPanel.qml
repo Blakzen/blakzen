@@ -24,6 +24,7 @@ PanelWindow {
     readonly property var sink: Pipewire.defaultAudioSink
     PwObjectTracker { objects: [panel.sink] }
     SystemClock { id: clock; precision: SystemClock.Minutes }
+    onVisibleChanged: if (visible) { Notifs.unread = 0; Notifs.popups = []; }
 
     // un clic fuera del panel o de la barra lo cierra
     HyprlandFocusGrab {
@@ -114,7 +115,7 @@ PanelWindow {
                     on: Net.wifi ? Net.wifiOn : Net.online
                     onToggled: if (Net.wifi) Net.setWifi(!Net.wifiOn)
                 }
-                Tile { title: "Ocultar barra"; on: Ui.barHidden; onToggled: Ui.barHidden = !Ui.barHidden }
+                Tile { title: "No molestar"; on: Notifs.dnd; onToggled: Notifs.setDnd(!Notifs.dnd) }
                 Tile {
                     title: "Silencio"
                     on: panel.sink?.audio?.muted ?? false
@@ -142,6 +143,48 @@ PanelWindow {
                 spacing: 4
                 Label { text: Net.networks.length ? "Redes wifi" : "Buscando redes…"; bottomPadding: 4 }
                 WifiList { width: parent.width; active: panel.visible }
+            }
+
+            // notificaciones
+            Column {
+                width: parent.width
+                spacing: 8
+                Item {
+                    width: parent.width; height: 20
+                    Label { anchors.verticalCenter: parent.verticalCenter; text: "Notificaciones" }
+                    Text {
+                        visible: Notifs.list.length > 0
+                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        text: "Borrar todo"
+                        color: clearArea.containsMouse ? Theme.text : Theme.dim
+                        font { family: Theme.ui; pixelSize: 12; weight: Font.Medium }
+                        MouseArea { id: clearArea; anchors { fill: parent; margins: -6 } hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Notifs.clear() }
+                    }
+                }
+                Text {
+                    visible: Notifs.list.length === 0
+                    width: parent.width
+                    text: Notifs.dnd ? "No molestar está activado" : "Nada nuevo"
+                    color: Theme.dim
+                    font { family: Theme.ui; pixelSize: 13 }
+                }
+                Flickable {
+                    visible: Notifs.list.length > 0
+                    width: parent.width
+                    height: Math.min(notifCol.implicitHeight, 300)
+                    contentHeight: notifCol.implicitHeight
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    Column {
+                        id: notifCol
+                        width: parent.width
+                        spacing: 6
+                        Repeater {
+                            model: ScriptModel { values: Notifs.list }
+                            NotifCard { required property var modelData; n: modelData; now: clock.date.getTime() }
+                        }
+                    }
+                }
             }
 
             // volumen
