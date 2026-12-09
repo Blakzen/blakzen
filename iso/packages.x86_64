@@ -21,6 +21,7 @@ networkmanager
 noto-fonts-emoji
 pipewire-pulse
 plymouth
+power-profiles-daemon
 qt6ct
 qt6-svg
 quickshell
@@ -28,6 +29,7 @@ sof-firmware
 sudo
 syslinux
 ttf-jetbrains-mono
+upower
 wireless-regdb
 wireplumber
 xdg-desktop-portal-gtk

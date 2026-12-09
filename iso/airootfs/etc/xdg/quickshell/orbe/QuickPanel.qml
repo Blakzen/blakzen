@@ -5,7 +5,7 @@ import Quickshell.Services.Pipewire
 import QtQuick
 import QtQuick.Effects
 
-// Panel rápido: fecha, ajustes, wifi, volumen, color de acento y apagado.
+// Panel rápido: fecha, ajustes, wifi, notificaciones, volumen, color de acento y energía.
 PanelWindow {
     id: panel
     required property var bar
@@ -58,16 +58,34 @@ PanelWindow {
         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: tile.toggled() }
     }
 
-    component TextButton: Rectangle {
-        id: tb
+    // botón de icono con su nombre debajo (bloquear, suspender, apagar…)
+    component PowerButton: Column {
+        id: pb
+        property string icon
         property string title
         signal clicked()
-        width: (column.width - 16) / 3
-        height: 38
-        radius: 10
-        color: tbArea.containsMouse ? Theme.alpha(Theme.text, 0.14) : Theme.hover
-        Text { anchors.centerIn: parent; text: tb.title; color: Theme.text; font { family: Theme.ui; pixelSize: 13; weight: Font.Medium } }
-        MouseArea { id: tbArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tb.clicked() }
+        width: (column.width - 4 * 6) / 5
+        spacing: 6
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: 44; height: 44; radius: 22
+            color: pbArea.containsMouse ? Theme.alpha(Theme.text, 0.14) : Theme.hover
+            Image {
+                anchors.centerIn: parent
+                source: Qt.resolvedUrl("icons/" + pb.icon + ".svg")
+                sourceSize { width: 40; height: 40 }
+                width: 20; height: 20
+                layer.enabled: true
+                layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.text }
+            }
+            MouseArea { id: pbArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { Ui.panelOpen = false; pb.clicked() } }
+        }
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: pb.title
+            color: Theme.dim
+            font { family: Theme.ui; pixelSize: 11 }
+        }
     }
 
     Rectangle {
@@ -250,10 +268,12 @@ PanelWindow {
             Rectangle { width: parent.width; height: 1; color: Theme.line }
 
             Row {
-                spacing: 8
-                TextButton { title: "Apagar"; onClicked: Quickshell.execDetached(["systemctl", "poweroff"]) }
-                TextButton { title: "Reiniciar"; onClicked: Quickshell.execDetached(["systemctl", "reboot"]) }
-                TextButton { title: "Salir"; onClicked: Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.exit()"]) }
+                spacing: 6
+                PowerButton { icon: "lock"; title: "Bloquear"; onClicked: Lock.lock() }
+                PowerButton { icon: "moon"; title: "Suspender"; onClicked: Power.suspend() }
+                PowerButton { icon: "restart"; title: "Reiniciar"; onClicked: Power.reboot() }
+                PowerButton { icon: "power"; title: "Apagar"; onClicked: Power.poweroff() }
+                PowerButton { icon: "logout"; title: "Salir"; onClicked: Power.logout() }
             }
         }
     }

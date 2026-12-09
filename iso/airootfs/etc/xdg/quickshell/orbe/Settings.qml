@@ -2,6 +2,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Pipewire
 import Quickshell.Networking
+import Quickshell.Services.UPower
 import QtQuick
 import QtQuick.Effects
 
@@ -20,6 +21,7 @@ FloatingWindow {
         { key: "pantalla", name: "Pantalla", icon: "display" },
         { key: "sonido", name: "Sonido", icon: "volume" },
         { key: "notificaciones", name: "Notificaciones", icon: "bell" },
+        { key: "energia", name: "Energía", icon: "bolt" },
         { key: "apariencia", name: "Apariencia", icon: "palette" },
         { key: "ventanas", name: "Ventanas", icon: "windows" },
         { key: "teclado", name: "Teclado y ratón", icon: "keyboard" },
@@ -671,6 +673,125 @@ FloatingWindow {
                     }
                 }
 
+                // ── energía ──
+                Column {
+                    visible: win.section === "energia"
+                    width: parent.width; spacing: 12
+                    Title {
+                        title: "Energía"
+                        subtitle: "Cuándo se apaga la pantalla, cuándo se suspende el equipo y cuánta batería queda."
+                    }
+
+                    // batería: porcentaje grande, estado y barra
+                    Card {
+                        visible: Power.hasBattery
+                        Item {
+                            width: parent.width; height: 96
+                            Text {
+                                id: batPct
+                                anchors { left: parent.left; leftMargin: 20; top: parent.top; topMargin: 16 }
+                                text: Power.percent + " %"
+                                color: Theme.text
+                                font { family: Theme.ui; pixelSize: 30; weight: Font.Bold }
+                            }
+                            Text {
+                                anchors { left: batPct.right; leftMargin: 14; baseline: batPct.baseline }
+                                text: Power.status
+                                color: Theme.dim
+                                font { family: Theme.ui; pixelSize: 14 }
+                            }
+                            Text {
+                                anchors { right: parent.right; rightMargin: 20; baseline: batPct.baseline }
+                                visible: Power.battery !== null && Power.battery.healthSupported
+                                text: Power.battery ? "Salud " + Math.round(Power.battery.healthPercentage) + " %" : ""
+                                color: Theme.dim
+                                font { family: Theme.mono; pixelSize: 12 }
+                            }
+                            Rectangle {
+                                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 20 }
+                                height: 8; radius: 4
+                                color: Theme.line
+                                Rectangle {
+                                    width: parent.width * Power.percent / 100; height: parent.height; radius: 4
+                                    color: Power.unplugged && Power.percent <= 15 ? "#ff8a8a" : Theme.accent
+                                }
+                            }
+                        }
+                    }
+
+                    Card {
+                        visible: Power.profilesAvailable
+                        Setting {
+                            first: true
+                            title: "Modo de energía"
+                            subtitle: Power.profile === PowerProfile.PowerSaver ? "Ahorro: la batería dura más, el equipo va algo más lento."
+                                    : Power.profile === PowerProfile.Performance ? "Rendimiento: lo más rápido posible; gasta más y se calienta más."
+                                    : "Equilibrado: rápido cuando hace falta y ahorra el resto del tiempo."
+                            Segmented {
+                                options: [{ label: "Ahorro", value: PowerProfile.PowerSaver }, { label: "Equilibrado", value: PowerProfile.Balanced }]
+                                         .concat(PowerProfiles.hasPerformanceProfile ? [{ label: "Rendimiento", value: PowerProfile.Performance }] : [])
+                                current: Power.profile
+                                onPicked: value => Power.setProfile(value)
+                            }
+                        }
+                    }
+
+                    Label { text: "Si no usas el equipo" }
+                    Card {
+                        Setting {
+                            first: true
+                            title: "Apagar la pantalla"
+                            Segmented {
+                                options: [{ label: "2 min", value: 2 }, { label: "5 min", value: 5 }, { label: "10 min", value: 10 }, { label: "30 min", value: 30 }, { label: "Nunca", value: 0 }]
+                                current: Prefs.data.screenOff
+                                onPicked: value => Prefs.data.screenOff = value
+                            }
+                        }
+                        Setting {
+                            title: "Bloquear al apagar la pantalla"
+                            subtitle: "Para volver hará falta tu contraseña. Al suspender siempre se bloquea."
+                            Switch { checked: Prefs.data.lockOnIdle; onToggled: Prefs.data.lockOnIdle = !Prefs.data.lockOnIdle }
+                        }
+                        Setting {
+                            visible: Power.hasBattery
+                            title: "Suspender con batería"
+                            Segmented {
+                                options: [{ label: "5 min", value: 5 }, { label: "15 min", value: 15 }, { label: "30 min", value: 30 }, { label: "1 h", value: 60 }, { label: "Nunca", value: 0 }]
+                                current: Prefs.data.suspendBattery
+                                onPicked: value => Prefs.data.suspendBattery = value
+                            }
+                        }
+                        Setting {
+                            title: Power.hasBattery ? "Suspender enchufado" : "Suspender"
+                            subtitle: "Suspendido gasta muy poca energía y vuelve al instante, tal como lo dejaste."
+                            Segmented {
+                                options: [{ label: "15 min", value: 15 }, { label: "30 min", value: 30 }, { label: "1 h", value: 60 }, { label: "2 h", value: 120 }, { label: "Nunca", value: 0 }]
+                                current: Prefs.data.suspendAC
+                                onPicked: value => Prefs.data.suspendAC = value
+                            }
+                        }
+                    }
+                    Text {
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "Mientras ves un vídeo o una videollamada, la pantalla no se apaga."
+                        color: Theme.dim; font { family: Theme.ui; pixelSize: 12 }
+                    }
+
+                    Label { text: "Ahora" }
+                    Card {
+                        Setting {
+                            first: true
+                            title: "Bloquear la pantalla"
+                            subtitle: "Super + L"
+                            Button { text: "Bloquear"; onClicked: Lock.lock() }
+                        }
+                        Setting {
+                            title: "Suspender"
+                            Button { text: "Suspender"; onClicked: Power.suspend() }
+                        }
+                    }
+                }
+
                 // ── apariencia ──
                 Column {
                     visible: win.section === "apariencia"
@@ -770,6 +891,7 @@ FloatingWindow {
                                 ["Super + B", "Navegador"],
                                 ["Super + E", "Archivos"],
                                 ["Super + I", "Ajustes"],
+                                ["Super + L", "Bloquear la pantalla"],
                                 ["Super + Q", "Cerrar la ventana"],
                                 ["Super + F", "Pantalla completa"],
                                 ["Super + V", "Ventana libre o en el mosaico"],

@@ -47,6 +47,11 @@ Singleton {
             // notificaciones (no van a Hyprland)
             property bool dnd: false
             property var mutedApps: []
+            // energía: minutos sin usar el equipo (0 = nunca)
+            property int screenOff: 5
+            property bool lockOnIdle: true
+            property int suspendBattery: 15
+            property int suspendAC: 60
         }
     }
 

@@ -219,6 +219,26 @@ PanelWindow {
                     layer.enabled: true
                     layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.text }
                 }
+                // batería (solo en portátiles): icono y porcentaje
+                Row {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: Power.hasBattery
+                    spacing: 4
+                    Image {
+                        anchors.verticalCenter: parent.verticalCenter
+                        source: Power.icon ? Qt.resolvedUrl("icons/" + Power.icon + ".svg") : ""
+                        sourceSize { width: 40; height: 40 }
+                        width: 20; height: 20
+                        layer.enabled: true
+                        layer.effect: MultiEffect { colorization: 1; colorizationColor: Power.unplugged && Power.percent <= 15 ? "#ff8a8a" : Theme.text }
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: Power.percent + "%"
+                        color: Theme.text
+                        font { family: Theme.mono; pixelSize: 12 }
+                    }
+                }
                 Image {
                     anchors.verticalCenter: parent.verticalCenter
                     readonly property bool muted: Pipewire.defaultAudioSink?.audio?.muted ?? false

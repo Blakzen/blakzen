@@ -11,6 +11,9 @@ ShellRoot {
     Settings {}
     Auth {}
     NotifPopups {}
+    Idle {}
+    // la energía vigila el bloqueo antes de dormir desde el arranque
+    property var power: Power
 
     // órdenes externas: qs -c orbe ipc call panel toggle
     IpcHandler {
@@ -52,6 +55,12 @@ ShellRoot {
         function open(): void { Ui.settingsOpen = true }
         // qs -c orbe ipc call settings view pantalla
         function view(section: string): void { if (section) Ui.settingsSection = section; Ui.settingsOpen = true }
+    }
+    // qs -c orbe ipc call lock lock  (Super + L)
+    IpcHandler {
+        target: "lock"
+        function lock(): void { Lock.lock() }
+        function suspend(): void { Power.suspend() }
     }
     IpcHandler {
         target: "notifs"

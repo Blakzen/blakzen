@@ -45,6 +45,8 @@ hl.config({
         disable_hyprland_logo   = true,
         disable_splash_rendering = true,
         background_color        = 0xff07080b,
+        -- si el shell se reinicia con la pantalla bloqueada, vuelve a ponerla en vez de dejarla en rojo
+        allow_session_lock_restore = true,
     },
     input = {
         kb_layout    = "es",
@@ -73,6 +75,7 @@ hl.bind(mod .. " + F",      hl.dsp.window.fullscreen())
 hl.bind(mod .. " + SHIFT + E", hl.dsp.exit())
 hl.bind("CTRL + SHIFT + Escape", hl.dsp.exec_cmd(shell .. " ipc call monitor toggle"))
 hl.bind(mod .. " + I",      hl.dsp.exec_cmd(shell .. " ipc call settings open"))
+hl.bind(mod .. " + L",      hl.dsp.exec_cmd(shell .. " ipc call lock lock"))
 
 -- Super + flechas coloca la ventana; Super + Alt + flechas cambia el foco
 for _, dir in ipairs({ "left", "right", "up", "down" }) do

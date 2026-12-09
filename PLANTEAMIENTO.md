@@ -150,7 +150,7 @@ Fase 0: crear el perfil `archiso` y el script de construcción y arranque en QEM
   - **Acerca de:** equipo, procesador, memoria, gráficos, disco y versiones. En el sistema en vivo, un botón para instalar.
   - Lo que vive en Hyprland (teclado, ratón, pantallas) se guarda en `~/.config/orbe/ajustes.json` (`Prefs.qml`). Se traduce a `~/.config/orbe/hypr.lua`, que `hyprland.lua` carga al final, y se aplica en caliente con `hyprctl eval`.
   - Agente de polkit propio (`Auth.qml`): un diálogo pide la contraseña cuando algo necesita permisos de administrador. Los mensajes habituales están traducidos al español.
-  - Falta: cambiar la contraseña y el nombre del equipo, idioma del sistema, energía y suspensión, Bluetooth, disposición de varias pantallas, apps por defecto y actualizaciones.
+  - Falta: cambiar la contraseña y el nombre del equipo, idioma del sistema, Bluetooth, disposición de varias pantallas, apps por defecto y actualizaciones.
   - «Ajustes de Qt6» (qt6ct) queda oculto en el lanzador para no confundirlo con Ajustes.
 - Notificaciones (`Notifs.qml`: el propio shell es el servidor `org.freedesktop.Notifications`, sin dunst ni mako):
   - Los avisos salen arriba a la derecha en la pantalla activa (`NotifPopups.qml`), hasta cuatro a la vez. Se cierran solos a los 6 s (o lo que pida la app); con el ratón encima, esperan.
@@ -160,3 +160,14 @@ Fase 0: crear el perfil `archiso` y el script de construcción y arranque en QEM
   - Ajustes → Notificaciones: «No molestar», un aviso de prueba y silenciar cada app (se guarda en `ajustes.json`).
   - `qs -c orbe ipc call notifs toggleDnd` · `notifs clear`. `libnotify` añade `notify-send`.
   - Falta: sonido de aviso, respuesta en línea, agrupar por app y conservar el historial al reiniciar.
+- Energía (`Power.qml`, `Idle.qml`, `Lock.qml`):
+  - Pantalla de bloqueo propia (ext-session-lock): reloj, usuario y contraseña comprobada con PAM (`/etc/pam.d/orbe-lock`), con botones de suspender y apagar. Mismo estilo que el login. Avisa a logind (`LockedHint`).
+  - Se bloquea con Super + L, con «Bloquear» del panel, con `loginctl lock-session`, al apagarse la pantalla por inactividad (se puede quitar) y siempre antes de suspender. Para lo último hay un bloqueo de suspensión de tipo «delay» que se suelta cuando la pantalla de bloqueo ya está puesta (cubre cerrar la tapa).
+  - Si el shell se cae con la pantalla bloqueada, Hyprland la vuelve a poner al reiniciarlo (`misc.allow_session_lock_restore`).
+  - Inactividad: apagar la pantalla (2–30 min, 5 por defecto) y suspender (15 min con batería, 1 h enchufado). Respeta a las apps que lo impiden (vídeo, videollamadas).
+  - Batería (UPower): icono y porcentaje en la barra (en rojo por debajo del 15 %); en Ajustes, carga, tiempo restante y salud. Avisos al 15 % y, urgente, al 5 %.
+  - Modos de energía (power-profiles-daemon): Ahorro, Equilibrado y Rendimiento (este último solo si el equipo lo admite).
+  - El panel rápido lleva Bloquear, Suspender, Reiniciar, Apagar y Salir.
+  - Quickshell 0.3.2: un `IdleMonitor` no recoge los cambios de `timeout` ni funciona dentro de un singleton. `Idle.qml` vive en el árbol del shell y crea el monitor de nuevo cuando cambia el tiempo.
+  - Suspender en QEMU funciona, pero la VM se cuelga poco después de despertar (gráficos virtuales). El flujo de bloqueo se probó con una suspensión simulada; falta probarlo en un portátil real.
+  - Falta: qué hacer al cerrar la tapa o pulsar el botón de encendido (ahora, lo que diga logind: suspender), atenuar la pantalla antes de apagarla, hibernar y «mantener despierto» a mano.
