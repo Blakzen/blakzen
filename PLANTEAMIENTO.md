@@ -266,7 +266,7 @@ La idea: una sola forma de ventana y un solo sitio para configurar. Lo que es pe
   - Calculadora (`Calculator.qml`), que sustituye a la de GNOME.
   - Descomprimir (`orbe-extraer` + `Extract.qml`, con bsdtar), que sustituye a File Roller. Comprimir ya lo hace Archivos.
 - **Iconos.** Visores, editor y reproductores llevan la baldosa de Orbe. Firefox conserva su logo.
+- **Firefox.** Las pestañas van en la barra de título (`browser.tabs.inTitlebar` en `policies.json`, como valor por defecto: el usuario puede cambiarlo en «Personalizar barra»). Sus botones son los círculos de Orbe, con una hoja de estilo que registra `orbe.cfg` solo para la ventana del navegador. Se arrastra desde el hueco libre de la barra de pestañas, con las zonas de colocación.
 - **Pendiente.**
-  - Firefox con las pestañas en la barra (como Safari): ahora va con la barra de Orbe encima.
   - Las apps GTK 3 (pocas: ninguna de las de serie) no tienen aún los botones de Orbe.
   - Impresoras de la red: con una simulada (`ippeveprinter`) se comprobó que aparecen solas en Ajustes y que CUPS resuelve su nombre `.local` (hizo falta `nss-mdns` y quitar el mDNS de systemd-resolved, que chocaba con Avahi). Imprimir en ella no se pudo probar porque el propio simulador responde con errores; falta una impresora real en la red.
