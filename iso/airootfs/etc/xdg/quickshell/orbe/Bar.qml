@@ -3,6 +3,7 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.Pipewire
+import Quickshell.Services.SystemTray
 import QtQuick
 import QtQuick.Effects
 
@@ -17,7 +18,277 @@ PanelWindow {
     IdleInhibitor { window: bar; enabled: Ui.keepAwake }
 
     property bool hovering: false
-    readonly property bool revealed: !Ui.barHidden || hovering || Ui.panelOpen || Ui.launcherOpen || menu.visible
+    readonly property bool revealed: !Ui.barHidden || hovering || Ui.panelOpen || Ui.launcherOpen || menu.visible || trayPop.visible
+
+    // apps en segundo plano (bandeja del sistema): las que piden atención, primero
+    readonly property var trayItems: SystemTray.items.values
+        .filter(i => i.status !== Status.Passive || i.status === undefined)
+        .slice().sort((a, b) => (b.status === Status.NeedsAttention) - (a.status === Status.NeedsAttention))
+    readonly property bool trayAttention: trayItems.some(i => i.status === Status.NeedsAttention)
+    function trayName(i) { return i.title || i.tooltipTitle || i.id || "App"; }
+    function trayNote(i) {
+        const t = (i.tooltipDescription || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+        if (t && t !== trayName(i)) return t;
+        return i.status === Status.NeedsAttention ? "Pide atención" : "";
+    }
+    // icono del tema que no existe: "" (se pone la inicial en su lugar, no el cuadro magenta)
+    function trayIcon(i) {
+        const u = i.icon || "";
+        if (u.startsWith("image://icon/") && u.indexOf("?path=") < 0) return Quickshell.iconPath(u.slice(13).split("?")[0], true);
+        return u;
+    }
+
+    component TrayIcon: Item {
+        id: ti
+        property var item
+        property int size: 16
+        readonly property string src: bar.trayIcon(item)
+        width: size; height: size
+        // un nombre de icono que no está en el tema llega como imagen vacía, que Quickshell pinta
+        // con el damero magenta de «falta textura»: se detecta leyendo cuatro píxeles
+        property bool missing: false
+        onSrcChanged: missing = false
+        Canvas {
+            width: 2; height: 2; visible: false
+            readonly property string probe: ti.src.startsWith("image://qspixmap/") ? ti.src : ""
+            onProbeChanged: if (probe) loadImage(probe)
+            onImageLoaded: requestPaint()
+            onPaint: {
+                if (!probe || !isImageLoaded(probe)) return;
+                const ctx = getContext("2d");
+                ctx.clearRect(0, 0, 2, 2);
+                ctx.drawImage(probe, 0, 0, 2, 2);
+                const d = ctx.getImageData(0, 0, 2, 2).data;
+                for (let k = 0; k < 16; k += 4)
+                    if (d[k] > 170 && d[k + 1] < 40 && d[k + 2] > 170) { ti.missing = true; return; }
+            }
+        }
+        Image {
+            id: tiImg
+            anchors.fill: parent
+            visible: ti.src !== "" && status === Image.Ready && !ti.missing
+            source: ti.src
+            sourceSize.width: ti.size * 2; sourceSize.height: ti.size * 2
+            smooth: true
+        }
+        Rectangle {
+            visible: !tiImg.visible
+            anchors.fill: parent; radius: width / 2
+            color: Theme.alpha(Theme.accent, 0.22)
+            Text {
+                anchors.centerIn: parent
+                text: bar.trayName(ti.item).charAt(0).toUpperCase()
+                color: Theme.accent
+                font { family: Theme.ui; pixelSize: ti.size * 0.6; weight: Font.Bold }
+            }
+        }
+    }
+
+    // lista de las apps en segundo plano; con «›» se ve el menú propio de cada una
+    PopupWindow {
+        id: trayPop
+        property Item source: null
+        property var item: null           // app cuyo menú se está viendo (null: la lista)
+        property var path: []             // submenús abiertos dentro de ese menú
+        visible: false
+        anchor.item: source
+        anchor.rect.x: source ? source.width - width : 0
+        anchor.rect.y: -height - 10
+        implicitWidth: 280
+        implicitHeight: trayCol.implicitHeight + 12
+        color: "transparent"
+        function show(item) { trayPop.source = item; trayPop.item = null; trayPop.path = []; trayPop.visible = true; }
+        function openMenu(i) { trayPop.item = i; trayPop.path = []; }
+        function back() { if (path.length) path = path.slice(0, -1); else item = null; }
+        onVisibleChanged: if (!visible) { item = null; path = []; }
+        readonly property bool hasChecks: trayMenu.children.values.some(e => e.buttonType !== QsMenuButtonType.None)
+        // si la app se cierra mientras se ve su menú, se vuelve a la lista
+        Connections {
+            target: bar
+            function onTrayItemsChanged() {
+                if (trayPop.item && bar.trayItems.indexOf(trayPop.item) < 0) trayPop.item = null;
+                if (bar.trayItems.length === 0) trayPop.visible = false;
+            }
+        }
+        HyprlandFocusGrab { active: trayPop.visible; windows: [trayPop]; onCleared: trayPop.visible = false }
+        // el menú raíz sigue abierto mientras se ve un submenú: si se cierra, se sueltan sus entradas
+        QsMenuOpener { menu: trayPop.item ? trayPop.item.menu : null }
+        QsMenuOpener {
+            id: trayMenu
+            menu: trayPop.item ? (trayPop.path.length ? trayPop.path[trayPop.path.length - 1] : trayPop.item.menu) : null
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: 12
+            color: Theme.surfaceSolid
+            border { width: 1; color: Theme.border }
+            Column {
+                id: trayCol
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 6 }
+
+                // cabecera: «En segundo plano» o «‹ Nombre de la app»
+                Item {
+                    width: parent.width; height: 30
+                    Text {
+                        visible: !trayPop.item
+                        anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
+                        text: "En segundo plano"
+                        color: Theme.dim; font { family: Theme.ui; pixelSize: 12; weight: Font.DemiBold }
+                    }
+                    Rectangle {
+                        visible: !!trayPop.item
+                        anchors.fill: parent; radius: 8
+                        color: backArea.containsMouse ? Theme.hover : "transparent"
+                        Row {
+                            anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
+                            spacing: 6
+                            Image {
+                                anchors.verticalCenter: parent.verticalCenter
+                                source: Qt.resolvedUrl("icons/chevron.svg")
+                                sourceSize { width: 32; height: 32 }
+                                width: 14; height: 14; rotation: 180
+                                layer.enabled: true
+                                layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.dim }
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: trayPop.item ? (trayPop.path.length ? trayPop.path[trayPop.path.length - 1].text.replace(/_/g, "") : bar.trayName(trayPop.item)) : ""
+                                color: Theme.dim; font { family: Theme.ui; pixelSize: 12; weight: Font.DemiBold }
+                            }
+                        }
+                        MouseArea { id: backArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: trayPop.back() }
+                    }
+                }
+
+                // la lista de apps
+                Repeater {
+                    model: trayPop.item ? [] : bar.trayItems
+                    Rectangle {
+                        id: trayRow
+                        required property var modelData
+                        readonly property bool attention: modelData.status === Status.NeedsAttention
+                        width: trayCol.width; height: 46; radius: 8
+                        color: rowArea.containsMouse ? Theme.hover : "transparent"
+                        MouseArea {
+                            id: rowArea
+                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                            onClicked: mouse => {
+                                const it = trayRow.modelData;
+                                if (mouse.button === Qt.MiddleButton) { it.secondaryActivate(); trayPop.visible = false; }
+                                else if ((mouse.button === Qt.RightButton || it.onlyMenu) && it.hasMenu) trayPop.openMenu(it);
+                                else { it.activate(); trayPop.visible = false; }
+                            }
+                        }
+                        Item {
+                            id: rowIcon
+                            anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
+                            width: 24; height: 24
+                            TrayIcon { anchors.fill: parent; item: trayRow.modelData; size: 24 }
+                            Rectangle {
+                                visible: trayRow.attention
+                                anchors { right: parent.right; top: parent.top; rightMargin: -2; topMargin: -2 }
+                                width: 9; height: 9; radius: 4.5
+                                color: Theme.accent; border { width: 1.5; color: Theme.surfaceSolid }
+                            }
+                        }
+                        Column {
+                            anchors { left: rowIcon.right; leftMargin: 12; right: more.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                            Text {
+                                width: parent.width; elide: Text.ElideRight
+                                text: bar.trayName(trayRow.modelData)
+                                color: Theme.text; font { family: Theme.ui; pixelSize: 13; weight: Font.Medium }
+                            }
+                            Text {
+                                width: parent.width; elide: Text.ElideRight
+                                visible: text !== ""
+                                text: bar.trayNote(trayRow.modelData)
+                                color: trayRow.attention ? Theme.accent : Theme.dim
+                                font { family: Theme.ui; pixelSize: 12 }
+                            }
+                        }
+                        // «›»: el menú de la app
+                        Rectangle {
+                            id: more
+                            visible: trayRow.modelData.hasMenu
+                            anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                            width: visible ? 30 : 0; height: 30; radius: 8
+                            color: moreArea.containsMouse ? Theme.hover : "transparent"
+                            Image {
+                                anchors.centerIn: parent
+                                source: Qt.resolvedUrl("icons/chevron.svg")
+                                sourceSize { width: 32; height: 32 }
+                                width: 14; height: 14
+                                layer.enabled: true
+                                layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.dim }
+                            }
+                            MouseArea { id: moreArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: trayPop.openMenu(trayRow.modelData) }
+                        }
+                    }
+                }
+
+                // el menú de una app (o un submenú)
+                Repeater {
+                    model: trayPop.item ? trayMenu.children.values : []
+                    Item {
+                        id: entry
+                        required property var modelData
+                        width: trayCol.width
+                        height: modelData.isSeparator ? 9 : 34
+                        Rectangle {
+                            visible: entry.modelData.isSeparator
+                            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 10; rightMargin: 10 }
+                            height: 1; color: Theme.line
+                        }
+                        Rectangle {
+                            visible: !entry.modelData.isSeparator
+                            anchors.fill: parent; radius: 8
+                            color: entryArea.containsMouse && entry.modelData.enabled ? Theme.hover : "transparent"
+                            // marca de casilla o de opción
+                            Rectangle {
+                                id: check
+                                visible: entry.modelData.buttonType !== QsMenuButtonType.None
+                                anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
+                                width: visible ? 14 : 0; height: 14
+                                radius: entry.modelData.buttonType === QsMenuButtonType.RadioButton ? 7 : 4
+                                color: entry.modelData.checkState === Qt.Checked ? Theme.accent : "transparent"
+                                border { width: 1.5; color: entry.modelData.checkState === Qt.Checked ? Theme.accent : Theme.dim }
+                            }
+                            Text {
+                                // si alguna opción del menú lleva marca, todas se alinean con ella
+                                anchors { left: parent.left; leftMargin: trayPop.hasChecks ? 34 : 10; right: sub.left; verticalCenter: parent.verticalCenter }
+                                text: entry.modelData.text.replace(/_(?=.)/g, "")
+                                elide: Text.ElideRight
+                                color: entry.modelData.enabled ? Theme.text : Theme.alpha(Theme.dim, 0.6)
+                                font { family: Theme.ui; pixelSize: 13 }
+                            }
+                            Image {
+                                id: sub
+                                visible: entry.modelData.hasChildren
+                                anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                                source: Qt.resolvedUrl("icons/chevron.svg")
+                                sourceSize { width: 32; height: 32 }
+                                width: visible ? 14 : 0; height: 14
+                                layer.enabled: true
+                                layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.dim }
+                            }
+                            MouseArea {
+                                id: entryArea
+                                anchors.fill: parent; hoverEnabled: true
+                                cursorShape: entry.modelData.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                onClicked: {
+                                    if (!entry.modelData.enabled) return;
+                                    if (entry.modelData.hasChildren) { trayPop.path = trayPop.path.concat([entry.modelData]); return; }
+                                    entry.modelData.triggered();
+                                    trayPop.visible = false;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     WlrLayershell.namespace: "orbe-bar"
     anchors { bottom: true; left: true; right: true }
@@ -302,6 +573,7 @@ PanelWindow {
 
         // grabando la pantalla: punto rojo y tiempo; un clic la para
         BarButton {
+            id: recButton
             visible: Recorder.recording
             anchors { right: statusButton.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
             width: recRow.implicitWidth + 24
@@ -330,6 +602,58 @@ PanelWindow {
                     anchors.verticalCenter: parent.verticalCenter
                     width: 10; height: 10; radius: 2
                     color: Theme.dim
+                }
+            }
+        }
+
+        // apps en segundo plano: sus iconos apilados (tres como mucho y «+N»); un clic abre la lista
+        BarButton {
+            id: trayButton
+            visible: bar.trayItems.length > 0
+            anchors { right: recButton.visible ? recButton.left : statusButton.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
+            width: trayRowBar.implicitWidth + 20
+            active: trayPop.visible
+            onClicked: trayPop.visible ? trayPop.visible = false : trayPop.show(trayButton)
+            Row {
+                id: trayRowBar
+                anchors.centerIn: parent
+                spacing: 6
+                Row {
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: -7
+                    Repeater {
+                        model: bar.trayItems.slice(0, 3)
+                        Rectangle {
+                            id: chip
+                            required property var modelData
+                            required property int index
+                            z: 3 - index
+                            width: 26; height: 26; radius: 13
+                            color: Theme.light ? "#e7e9ee" : "#1c1f28"
+                            border { width: 2; color: Theme.light ? "#f6f7f9" : "#0d0f14" }
+                            TrayIcon { anchors.centerIn: parent; item: chip.modelData; size: 16 }
+                        }
+                    }
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: bar.trayItems.length > 3
+                    text: "+" + (bar.trayItems.length - 3)
+                    color: Theme.dim
+                    font { family: Theme.ui; pixelSize: 12; weight: Font.DemiBold }
+                }
+            }
+            // alguna pide atención: punto de color (su icono ya está el primero)
+            Rectangle {
+                visible: bar.trayAttention
+                x: 8; y: 5
+                width: 9; height: 9; radius: 4.5
+                color: Theme.accent
+                border { width: 1.5; color: Theme.surfaceSolid }
+                SequentialAnimation on scale {
+                    running: bar.trayAttention; loops: 3
+                    NumberAnimation { to: 1.4; duration: 300; easing.type: Easing.OutQuad }
+                    NumberAnimation { to: 1; duration: 300; easing.type: Easing.InQuad }
                 }
             }
         }
