@@ -15,6 +15,7 @@ Item {
     required property var window          // la FloatingWindow
     property int strip: 44                // alto de la franja que arrastra
     property bool closable: true
+    property bool maximizable: true
     signal closeRequested()
 
     anchors { left: parent.left; right: parent.right; top: parent.top }
@@ -30,7 +31,7 @@ Item {
         acceptedButtons: Qt.LeftButton
         // el arrastre lo hace Hyprland (como con la barra): así funcionan las zonas de colocación
         onPressed: mouse => { if (!chrome.window.startSystemMove()) mouse.accepted = false; }
-        onDoubleClicked: chrome.toggleMax()
+        onDoubleClicked: if (chrome.maximizable) chrome.toggleMax()
     }
 
     Row {
@@ -65,7 +66,7 @@ Item {
         }
 
         Dot { visible: chrome.closable; tint: "#ff6b6b"; ink: "#2a0d0d"; glyph: "×"; onHit: chrome.closeRequested() }
-        Dot { tint: "#6f7686"; ink: "#0b0d12"; glyph: "+"; onHit: chrome.toggleMax() }
+        Dot { visible: chrome.maximizable; tint: "#6f7686"; ink: "#0b0d12"; glyph: "+"; onHit: chrome.toggleMax() }
     }
     // los iconos salen al pasar por encima de cualquiera de los dos, como en la barra de Hyprland
     MouseArea {

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Calculadora
+GenericName=Cuentas rápidas
+Comment=Suma, resta, multiplica y divide
+Keywords=calculadora;cuentas;sumar;restar;multiplicar;dividir;porcentaje;calculator;
+Icon=orbe-calculator
+Exec=qs -c orbe ipc call calculator open
+Terminal=false
+Categories=Utility;Calculator;

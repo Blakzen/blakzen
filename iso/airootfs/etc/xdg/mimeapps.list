@@ -1,5 +1,15 @@
 # Orbe OS: apps por defecto (cada usuario las cambia en Ajustes → Apps por defecto)
 [Default Applications]
+application/zip=orbe-extraer.desktop
+application/x-zip-compressed=orbe-extraer.desktop
+application/x-7z-compressed=orbe-extraer.desktop
+application/vnd.rar=orbe-extraer.desktop
+application/x-rar=orbe-extraer.desktop
+application/x-tar=orbe-extraer.desktop
+application/x-compressed-tar=orbe-extraer.desktop
+application/x-xz-compressed-tar=orbe-extraer.desktop
+application/x-bzip2-compressed-tar=orbe-extraer.desktop
+application/x-zstd-compressed-tar=orbe-extraer.desktop
 inode/directory=org.gnome.Nautilus.desktop
 text/html=firefox.desktop
 x-scheme-handler/http=firefox.desktop
@@ -24,7 +34,3 @@ audio/flac=org.gnome.Decibels.desktop
 audio/ogg=org.gnome.Decibels.desktop
 audio/x-wav=org.gnome.Decibels.desktop
 audio/mp4=org.gnome.Decibels.desktop
-application/zip=org.gnome.FileRoller.desktop
-application/x-7z-compressed=org.gnome.FileRoller.desktop
-application/x-tar=org.gnome.FileRoller.desktop
-application/x-compressed-tar=org.gnome.FileRoller.desktop

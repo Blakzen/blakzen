@@ -53,12 +53,24 @@ APPS = {
     "orbe-settings": f'<circle {S} cx="64" cy="64" r="23"/><circle {S} cx="64" cy="64" r="9"/><path fill="none" stroke="{ACC}" stroke-width="9" stroke-linecap="round" d="M87.1 73.6L95.4 77.0 M73.6 87.1L77.0 95.4 M54.4 87.1L51.0 95.4 M40.9 73.6L32.6 77.0 M40.9 54.4L32.6 51.0 M54.4 40.9L51.0 32.6 M73.6 40.9L77.0 32.6 M87.1 54.4L95.4 51.0"/>',
     # bolsa de la tienda con el orbe dentro
     "orbe-store": f'<path {S} d="M38 52h52l-4 38a6 6 0 0 1-6 5H48a6 6 0 0 1-6-5z"/><path {S} d="M52 52v-6a12 12 0 0 1 24 0v6"/><circle fill="{ACC}" cx="64" cy="73" r="6"/>',
+    # apps de Orbe
+    "orbe-calculator": f'<rect {S} x="40" y="30" width="48" height="68" rx="9"/><path {S} d="M50 46h28"/>'
+                       + "".join(f'<circle {F} cx="{x}" cy="{y}" r="4"/>' for y in (64, 76, 88) for x in (52, 64, 76)),
+    "orbe-archive": f'<rect {S} x="32" y="36" width="64" height="16" rx="5"/><path {S} d="M38 52v34a6 6 0 0 0 6 6h40a6 6 0 0 0 6-6V52"/><path {S} d="M56 66h16"/>',
+    # apps de GNOME que lleva Orbe, con la misma baldosa que el resto
+    "org.gnome.Loupe": f'<rect {S} x="32" y="38" width="64" height="52" rx="9"/><path {S} d="M38 84l17-17 12 12 8-8 15 15"/><circle {F} cx="79" cy="55" r="5.5"/>',
+    "org.gnome.Papers": f'<path {S} d="M44 32h26l16 16v48H44z"/><path {S} d="M70 32v16h16M54 68h22M54 80h22"/>',
+    "org.gnome.TextEditor": f'<path {S} d="M36 46h44M36 62h56M36 78h30"/><path {S} d="M80 92l4-12 12-12 8 8-12 12z"/>',
+    "org.gnome.Showtime": f'<rect {S} x="30" y="40" width="68" height="48" rx="9"/><path {F} d="M57 52v24l20-12z"/>',
+    "org.gnome.Decibels": f'<path {S} d="M38 58v12M51 48v32M64 38v52M77 50v28M90 58v12"/>',
     "qt6ct": f'<path {S} d="M36 48h56M36 80h56"/><circle fill="#1a1d27" stroke="{ACC}" stroke-width="6" cx="54" cy="48" r="9"/><circle fill="#1a1d27" stroke="{ACC}" stroke-width="6" cx="76" cy="80" r="9"/>',
 }
 APP_ALIASES = {"system-file-manager": "org.gnome.Nautilus", "utilities-terminal": "foot",
                "foot-symbolic": None, "preferences-desktop-theme": "qt6ct",
                "preferences-system": "orbe-settings",
-               "system-software-install": "orbe-store"}
+               "system-software-install": "orbe-store",
+               "accessories-calculator": "orbe-calculator",
+               "org.gnome.Loupe.Devel": None}
 
 def app(glyph):
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">

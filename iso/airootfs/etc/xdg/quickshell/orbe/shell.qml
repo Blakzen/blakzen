@@ -10,6 +10,8 @@ ShellRoot {
     Installer {}
     Settings {}
     Store {}
+    Calculator {}
+    Extract { id: extract }
     Auth {}
     NotifPopups {}
     Osd { id: osd }
@@ -59,6 +61,16 @@ ShellRoot {
     IpcHandler {
         target: "installer"
         function open(): void { Ui.installerOpen = true }
+    }
+    IpcHandler {
+        target: "calculator"
+        function open(): void { Ui.calcOpen = true }
+        function toggle(): void { Ui.calcOpen = !Ui.calcOpen }
+    }
+    // qs -c orbe ipc call archive open RUTA  (lo usa orbe-extraer)
+    IpcHandler {
+        target: "archive"
+        function open(path: string): void { extract.open(path) }
     }
     IpcHandler {
         target: "store"

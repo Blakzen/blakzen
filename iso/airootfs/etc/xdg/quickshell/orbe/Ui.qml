@@ -16,6 +16,7 @@ Singleton {
     property bool installerOpen: false
     property bool settingsOpen: false
     property bool storeOpen: false
+    property bool calcOpen: false
     property bool welcomeOpen: false
     // sistema en vivo (arrancado desde el USB): ofrece instalar
     property bool live: false

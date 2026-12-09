@@ -18,9 +18,12 @@ Singleton {
         "orbe-settings": { name: "Ajustes", icon: "gear", open: () => Ui.settingsOpen = true, close: () => Ui.settingsOpen = false },
         "orbe-monitor": { name: "Monitor del sistema", icon: "activity", open: () => Ui.monitorOpen = true, close: () => Ui.monitorOpen = false },
         "orbe-installer": { name: "Instalar Orbe", icon: "install", open: () => Ui.installerOpen = true, close: () => Ui.installerOpen = false },
-        "orbe-store": { name: "Tienda", icon: "store", open: () => Ui.storeOpen = true, close: () => Ui.storeOpen = false }
+        "orbe-store": { name: "Tienda", icon: "store", open: () => Ui.storeOpen = true, close: () => Ui.storeOpen = false },
+        "orbe-calculator": { name: "Calculadora", icon: "calculator", open: () => Ui.calcOpen = true, close: () => Ui.calcOpen = false },
+        "orbe-extraer": { name: "Descomprimir", icon: "archive" }
     })
-    readonly property var orbeTitles: ({ "Ajustes": "orbe-settings", "Monitor del sistema": "orbe-monitor", "Instalar Orbe": "orbe-installer", "Tienda": "orbe-store" })
+    readonly property var orbeTitles: ({ "Ajustes": "orbe-settings", "Monitor del sistema": "orbe-monitor", "Instalar Orbe": "orbe-installer",
+                                         "Tienda": "orbe-store", "Calculadora": "orbe-calculator", "Descomprimir": "orbe-extraer" })
 
     function appOf(t) {
         if (t.appId === "org.quickshell") return orbeTitles[t.title] || "";
