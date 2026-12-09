@@ -72,6 +72,28 @@ El problema no es que falten escritorios, es la **inconsistencia**: dos toolkits
 
 **Fase 4 — Distribución.** Repositorio de paquetes propio, ISOs publicadas, web. Valorar actualizaciones atómicas con vuelta atrás (instantáneas Btrfs).
 
+## Ruta tras la primera instalación real (9 dic 2026)
+
+Orbe se instaló y funcionó en un portátil real. De esa prueba y de lo pendiente sale esta ruta:
+
+**Etapa 1 — Lo que se vio en el portátil**
+1. Sistema en vivo: al entrar, una bienvenida con «Probar Orbe» o «Instalar Orbe»; si se prueba, el instalador queda a mano en la barra.
+2. Barra: muestra las apps abiertas (también Ajustes, Monitor e instalador) y permite anclar y desanclar.
+3. Actualizaciones: la comprobación fallaba y decía «comprueba la conexión» aunque hubiera red.
+4. Barra de título propia para todas las ventanas (cerrar, maximizar, arrastrar al mosaico).
+5. Fondos más trabajados y selector en Apariencia (también fotos propias).
+6. Tienda de aplicaciones propia sobre Flatpak + Flathub.
+
+**Etapa 2 — Sistema completo** (Fase 3)
+- Paquetes propios (`orbe-shell`, `orbe-release`…) para que las mejoras lleguen al sistema instalado al actualizar.
+- Btrfs con instantáneas antes de cada actualización y vuelta atrás desde Ajustes.
+- Bienvenida en el primer arranque.
+- Día a día: USB (aviso y montaje), capturas con interfaz, portapapeles y emojis, impresoras, lanzador que busca archivos y calcula, apps básicas que falten.
+- Pendientes técnicos: hibernar, entrar directo tras abrir el disco cifrado, particionado manual, RAM, varias pantallas y HiDPI, Secure Boot.
+
+**Etapa 3 — Distribución** (Fase 4)
+- Dónde vive el código (GitHub personal o SecuryBlack), repositorio de paquetes público y firmado con retraso respecto a Arch, ISOs firmadas, web, guía e informe de errores opcional.
+
 ## Riesgos
 
 - **Alcance.** Un escritorio es un proyecto de años. El mock y las fases existen para tener algo usable pronto y no perderse.
