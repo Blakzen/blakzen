@@ -35,7 +35,8 @@ crear)
     printf '%s\n%s\n%s\n' "$(date +%s)" "$why" "$([ "${3:-}" = auto ] && echo auto || echo manual)" > "$DIR/$n/info"
     # poda: solo las automáticas, deja las KEEP más recientes
     ls -1 "$DIR" | sort -r | while read -r o; do
-        [ "$(sed -n 3p "$DIR/$o/info" 2>/dev/null)" = auto ] && echo "$o"
+        # «if» y no «&&»: con pipefail, un bucle que acaba en falso haría fallar toda la orden
+        if [ "$(sed -n 3p "$DIR/$o/info" 2>/dev/null)" = auto ]; then echo "$o"; fi
     done | tail -n +$((KEEP + 1)) | while read -r o; do
         btrfs subvolume delete "$DIR/$o/raiz" >/dev/null 2>&1 && rm -rf "${DIR:?}/$o"
     done
