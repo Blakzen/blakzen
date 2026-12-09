@@ -59,6 +59,12 @@ Singleton {
             // fondo: nombre de uno de Orbe (variante clara u oscura según el modo), «lienzo» (el dibujo
             // que sigue al color de acento) o la ruta de una imagen propia
             property string wallpaper: "orbita"
+            // luz nocturna: siempre o de noche (minutos desde las 0:00) y su calidez en kelvin
+            property bool nightLight: false
+            property bool nightAuto: true
+            property int nightFrom: 1260
+            property int nightTo: 420
+            property int nightTemp: 4000
         }
     }
 

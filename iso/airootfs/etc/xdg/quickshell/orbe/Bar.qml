@@ -300,8 +300,43 @@ PanelWindow {
             }
         }
 
+        // grabando la pantalla: punto rojo y tiempo; un clic la para
+        BarButton {
+            visible: Recorder.recording
+            anchors { right: statusButton.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
+            width: recRow.implicitWidth + 24
+            onClicked: Recorder.stop()
+            Row {
+                id: recRow
+                anchors.centerIn: parent
+                spacing: 8
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 10; height: 10; radius: 5
+                    color: "#ff5f5f"
+                    SequentialAnimation on opacity {
+                        running: Recorder.recording; loops: Animation.Infinite
+                        NumberAnimation { to: 0.35; duration: 700; easing.type: Easing.InOutSine }
+                        NumberAnimation { to: 1; duration: 700; easing.type: Easing.InOutSine }
+                    }
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: Recorder.elapsed
+                    color: Theme.text
+                    font { family: Theme.mono; pixelSize: 13; weight: Font.Medium }
+                }
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 10; height: 10; radius: 2
+                    color: Theme.dim
+                }
+            }
+        }
+
         // derecha: estado y hora; abre el panel rápido
         BarButton {
+            id: statusButton
             anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
             width: status.implicitWidth + 24
             active: Ui.panelOpen

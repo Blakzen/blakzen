@@ -169,6 +169,7 @@ PanelWindow {
                     onToggled: if (panel.sink?.audio) panel.sink.audio.muted = !panel.sink.audio.muted
                 }
                 Tile { title: "Modo claro"; on: Theme.light; onToggled: Theme.mode = Theme.light ? "dark" : "light" }
+                Tile { title: "Luz nocturna"; subtitle: NightLight.summary; on: NightLight.enabled; onToggled: NightLight.setEnabled(!NightLight.enabled) }
                 Tile {
                     title: "Ordenar ventanas"
                     subtitle: Ui.tiling ? "mosaico" : "libres"
@@ -180,6 +181,12 @@ PanelWindow {
                     subtitle: Ui.keepAwake ? "pantalla encendida" : "apagado"
                     on: Ui.keepAwake
                     onToggled: Ui.keepAwake = !Ui.keepAwake
+                }
+                Tile {
+                    title: "Grabar pantalla"
+                    subtitle: Recorder.recording ? "grabando · " + Recorder.elapsed : "clic o arrastrar"
+                    on: Recorder.recording
+                    onToggled: { Ui.panelOpen = false; Recorder.toggle(); }
                 }
                 Tile {
                     title: "Monitor"

@@ -289,6 +289,40 @@ FloatingWindow {
     }
 
     // selector en píldoras para pocas opciones
+    // una hora del día que se cambia de media en media hora
+    component TimeBox: Rectangle {
+        id: tb
+        property int minutes: 0
+        signal changed(int m)
+        anchors.verticalCenter: parent.verticalCenter
+        width: 116; height: 34; radius: 9
+        color: Theme.hover
+        Text {
+            anchors.centerIn: parent
+            text: NightLight.clock(tb.minutes)
+            color: Theme.text
+            font { family: Theme.mono; pixelSize: 13; weight: Font.Medium }
+        }
+        Repeater {
+            model: [-30, 30]
+            Rectangle {
+                required property int modelData
+                x: modelData < 0 ? 3 : tb.width - width - 3
+                anchors.verticalCenter: parent.verticalCenter
+                width: 28; height: 28; radius: 7
+                color: stepArea.containsMouse ? Theme.alpha(Theme.text, 0.08) : "transparent"
+                Text { anchors.centerIn: parent; text: parent.modelData < 0 ? "−" : "+"; color: Theme.dim; font { family: Theme.ui; pixelSize: 16 } }
+                MouseArea {
+                    id: stepArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: tb.changed((tb.minutes + parent.modelData + 1440) % 1440)
+                }
+            }
+        }
+    }
+
     component Segmented: Row {
         id: seg
         property var options: []          // [{ label, value }]
@@ -1146,6 +1180,47 @@ FloatingWindow {
                                 width: 260
                                 value: Brightness.value; from: Brightness.minimum; to: Brightness.max
                                 onMoved: v => Brightness.set(v)
+                            }
+                        }
+                    }
+
+                    Label { text: "Luz nocturna" }
+                    Card {
+                        Setting {
+                            first: true
+                            title: "Luz nocturna"
+                            subtitle: NightLight.unsupported && Prefs.data.nightLight
+                                      ? "La tarjeta gráfica de este equipo no permite cambiar el color de la pantalla."
+                                      : "Colores más cálidos, que cansan menos la vista por la noche."
+                            Switch { checked: Prefs.data.nightLight; onToggled: NightLight.setEnabled(!Prefs.data.nightLight) }
+                        }
+                        Setting {
+                            visible: Prefs.data.nightLight
+                            title: "Cuándo"
+                            subtitle: NightLight.active ? "Activa ahora." : "Se activará a las " + NightLight.clock(Prefs.data.nightFrom) + "."
+                            Segmented {
+                                options: [{ label: "De noche", value: "noche" }, { label: "Siempre", value: "siempre" }]
+                                current: Prefs.data.nightAuto ? "noche" : "siempre"
+                                onPicked: value => Prefs.data.nightAuto = value === "noche"
+                            }
+                        }
+                        Setting {
+                            visible: Prefs.data.nightLight && Prefs.data.nightAuto
+                            title: "Horario"
+                            TimeBox { minutes: Prefs.data.nightFrom; onChanged: m => Prefs.data.nightFrom = m }
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: "a"; color: Theme.dim; font { family: Theme.ui; pixelSize: 13 } }
+                            TimeBox { minutes: Prefs.data.nightTo; onChanged: m => Prefs.data.nightTo = m }
+                        }
+                        Setting {
+                            visible: Prefs.data.nightLight
+                            title: "Calidez"
+                            subtitle: "Hacia la derecha, más anaranjada."
+                            // la barra va de menos a más cálida: 5500 K → 2500 K
+                            Slider {
+                                width: 240
+                                from: 2500; to: 5500
+                                value: 8000 - Prefs.data.nightTemp
+                                onMoved: v => Prefs.data.nightTemp = Math.round((8000 - v) / 100) * 100
                             }
                         }
                     }

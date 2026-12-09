@@ -43,6 +43,7 @@ PanelWindow {
         ["Arrastrar la barra de título", "Coloca la ventana: suéltala en un borde o en una zona"],
         ["Super + flechas", "Maximiza, devuelve al mosaico o mueve la ventana"],
         ["Impr Pant", "Captura un área (Mayús: la pantalla; Alt: la ventana)"],
+        ["Super + Mayús + R", "Graba la pantalla; otra vez, para"],
         ["Super + Mayús + V", "Lo último que has copiado"],
         ["Super + .", "Emojis"],
         ["Super + I", "Ajustes"],

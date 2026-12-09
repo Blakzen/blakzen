@@ -42,8 +42,9 @@ Scope {
     Process {
         id: fileFind
         property string q: ""
-        command: ["sh", "-c", "find \"$HOME\" -maxdepth 4 -name '.*' -prune -o -iname \"*$1*\" -printf '%y\\t%p\\n' 2>/dev/null | head -n 6", "sh", q]
-        stdout: StdioCollector { onStreamFinished: { root.files = text.split("\n").filter(l => l.length > 2); root.filesFor = fileFind.q; } }
+        // sin carpetas ocultas ni de código; como mucho un segundo, para no frenar al escribir
+        command: ["sh", "-c", "timeout 1 find \"$HOME\" -maxdepth 6 \\( -name '.*' -o -name node_modules -o -name __pycache__ -o -name venv \\) -prune -o -iname \"*$1*\" -printf '%y\\t%p\\n' 2>/dev/null | head -n 60", "sh", q]
+        stdout: StdioCollector { onStreamFinished: { root.files = root.rankFiles(text.split("\n").filter(l => l.length > 2), fileFind.q); root.filesFor = fileFind.q; } }
     }
     Timer {
         id: fileLater
@@ -86,6 +87,24 @@ Scope {
         { key: "apps", name: "Apps por defecto", words: "apps aplicaciones predeterminadas por defecto navegador correo" },
         { key: "acerca", name: "Sistema", words: "sistema actualizar actualizaciones copias informe errores acerca versión" }
     ]
+    // acciones del sistema que se encuentran escribiendo
+    readonly property var actionsIndex: [
+        { name: "Grabar la pantalla", words: "grabar grabación vídeo video captura pantalla", icon: "video-x-generic",
+          detail: () => Recorder.recording ? "Parar la grabación" : "Un clic, la pantalla; arrastrar, un área",
+          run: () => Recorder.recording ? Recorder.stop() : Recorder.toggle() },
+        { name: "Luz nocturna", words: "luz nocturna noche cálida calidez ojos", icon: "orbe-settings",
+          detail: () => NightLight.enabled ? "Apagar" : "Encender",
+          run: () => NightLight.setEnabled(!NightLight.enabled) }
+    ]
+    // primero lo que empieza por lo escrito; después, lo que está menos hondo
+    function rankFiles(lines, q) {
+        const pq = plain(q);
+        const score = l => {
+            const name = plain(l.slice(l.lastIndexOf("/") + 1));
+            return (name.startsWith(pq) ? 0 : 100) + l.split("/").length;
+        };
+        return lines.sort((a, b) => score(a) - score(b)).slice(0, 6);
+    }
     function plain(t) { return t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
 
     function copy(text) {
@@ -140,6 +159,11 @@ Scope {
                         }).slice(0, 2))
                         out.push({ name: st.name, detail: "Ajustes", icon: "orbe-settings",
                                    run: () => { Ui.settingsSection = st.key; Ui.settingsOpen = true; } });
+                }
+                if (q.length >= 3) {
+                    const pq = root.plain(q);
+                    for (const ac of root.actionsIndex.filter(ac => root.plain(ac.name + " " + ac.words).split(/\s+/).some(w => w.startsWith(pq))).slice(0, 2))
+                        out.push({ name: ac.name, detail: ac.detail(), icon: ac.icon, run: ac.run });
                 }
                 if (root.filesFor === win.q)
                     for (const l of root.files) {

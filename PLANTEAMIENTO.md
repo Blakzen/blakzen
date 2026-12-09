@@ -270,3 +270,11 @@ La idea: una sola forma de ventana y un solo sitio para configurar. Lo que es pe
 - **Firefox.** Las pestañas van en la barra de título (`browser.tabs.inTitlebar` en `policies.json`, como valor por defecto: el usuario puede cambiarlo en «Personalizar barra»). Sus botones son los círculos de Orbe, con una hoja de estilo que registra `orbe.cfg` solo para la ventana del navegador. Se arrastra desde el hueco libre de la barra de pestañas, con las zonas de colocación.
 - **Pendiente.**
   - Impresoras de la red: con una simulada (`ippeveprinter`) se comprobó que aparecen solas en Ajustes y que CUPS resuelve su nombre `.local` (hizo falta `nss-mdns` y quitar el mDNS de systemd-resolved, que chocaba con Avahi). Imprimir en ella no se pudo probar porque el propio simulador responde con errores; falta una impresora real en la red.
+
+### Uso diario (9 dic 2026)
+
+- **Luz nocturna** (Ajustes › Pantalla, panel rápido, lanzador): hyprsunset, siempre o con horario (21:00–7:00 de fábrica, de media en media hora) y calidez de 2500 a 5500 K, que cambia en vivo. `NightLight.qml` arranca hyprsunset y lo relanza si se cae. Necesita una gráfica que permita corregir el color (CTM): las virtuales no lo permiten y Ajustes lo dice («no disponible»). Falta verla en el portátil.
+- **Grabar la pantalla** (Super + Mayús + R, panel rápido o lanzador): wf-recorder; un clic graba la pantalla entera y arrastrar, un área (slurp). Mientras graba, la barra muestra un punto rojo y el tiempo; un clic la para. Se guarda en Vídeos/Grabaciones y avisa con un fotograma, «Abrir» y «Ver en carpeta». Sin sonido de momento.
+- **Vista rápida**: Espacio en Archivos (sushi, GTK 4, con el estilo de Orbe). En la barra cuenta como una ventana más de Archivos.
+- **Lanzador**: busca archivos hasta 6 carpetas de profundidad, sin las ocultas ni las de código (`node_modules`…), y pone primero los que empiezan por lo escrito. También encuentra «Grabar la pantalla» y «Luz nocturna».
+- Pendiente: grabar con sonido (del sistema o del micrófono), copias de la carpeta personal en un disco externo, varias pantallas.

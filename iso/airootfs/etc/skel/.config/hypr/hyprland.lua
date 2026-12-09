@@ -90,6 +90,8 @@ hl.bind("Print",               hl.dsp.exec_cmd("orbe-captura area"))
 hl.bind(mod .. " + SHIFT + S", hl.dsp.exec_cmd("orbe-captura area"))
 hl.bind("SHIFT + Print",       hl.dsp.exec_cmd("orbe-captura pantalla"))
 hl.bind("ALT + Print",         hl.dsp.exec_cmd("orbe-captura ventana"))
+-- grabar la pantalla: un clic, la pantalla entera; arrastrar, un área. Otra vez, para
+hl.bind(mod .. " + SHIFT + R", hl.dsp.exec_cmd("qs -c orbe ipc call record toggle"))
 -- portapapeles (historial) y emojis: modos del lanzador
 hl.bind(mod .. " + SHIFT + V", hl.dsp.exec_cmd(shell .. " ipc call launcher clipboard"))
 hl.bind(mod .. " + period",    hl.dsp.exec_cmd(shell .. " ipc call launcher emoji"))

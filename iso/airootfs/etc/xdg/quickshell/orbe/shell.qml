@@ -5,6 +5,8 @@ import Quickshell.Io
 import QtQuick
 
 ShellRoot {
+    // la luz nocturna se enciende sola a su hora aunque no se abra ni Ajustes ni el panel
+    readonly property bool nightLight: NightLight.active
     Launcher { id: launcher }
     Monitor {}
     Installer {}
@@ -68,6 +70,16 @@ ShellRoot {
         function toggle(): void { Ui.calcOpen = !Ui.calcOpen }
     }
     // qs -c orbe ipc call archive open RUTA  (lo usa orbe-extraer)
+    IpcHandler {
+        target: "record"
+        function toggle(): void { Recorder.toggle() }
+        function screen(): void { Recorder.screen() }
+        function stop(): void { Recorder.stop() }
+    }
+    IpcHandler {
+        target: "nightlight"
+        function toggle(): void { NightLight.setEnabled(!NightLight.enabled) }
+    }
     IpcHandler {
         target: "archive"
         function open(path: string): void { extract.open(path) }

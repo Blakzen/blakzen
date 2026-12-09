@@ -27,6 +27,8 @@ Singleton {
 
     function appOf(t) {
         if (t.appId === "org.quickshell") return orbeTitles[t.title] || "";
+        // la vista rápida (Espacio en Archivos) es parte de Archivos, no una app aparte
+        if (t.appId === "org.gnome.NautilusPreviewer") return "org.gnome.Nautilus";
         return t.appId || "";
     }
     // ventanas abiertas, por app
