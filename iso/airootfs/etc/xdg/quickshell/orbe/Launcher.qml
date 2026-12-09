@@ -68,6 +68,26 @@ Scope {
         } catch (e) { return ""; }
     }
 
+    // Secciones de Ajustes que se encuentran escribiendo (como en el buscador de Mac): todo lo que
+    // se configura está en Ajustes, así que basta con buscarlo aquí.
+    readonly property var settingsIndex: [
+        { key: "cuenta", name: "Cuenta", words: "cuenta usuario contraseña nombre foto" },
+        { key: "red", name: "Red", words: "red wifi wi-fi internet cable ethernet vpn conexión" },
+        { key: "bluetooth", name: "Bluetooth", words: "bluetooth auriculares altavoz ratón teclado mando" },
+        { key: "impresoras", name: "Impresoras", words: "impresora impresoras imprimir impresión" },
+        { key: "pantalla", name: "Pantalla", words: "pantalla monitor resolución brillo escala tamaño luz nocturna" },
+        { key: "sonido", name: "Sonido", words: "sonido volumen altavoces micrófono audio" },
+        { key: "notificaciones", name: "Notificaciones", words: "notificaciones avisos no molestar" },
+        { key: "energia", name: "Energía", words: "energía batería suspender hibernar ahorro rendimiento" },
+        { key: "apariencia", name: "Apariencia", words: "apariencia fondo fondos tema oscuro claro color acento" },
+        { key: "ventanas", name: "Ventanas", words: "ventanas mosaico" },
+        { key: "teclado", name: "Teclado y ratón", words: "teclado ratón touchpad distribución idioma del teclado atajos" },
+        { key: "fecha", name: "Idioma y hora", words: "idioma hora fecha zona horaria reloj" },
+        { key: "apps", name: "Apps por defecto", words: "apps aplicaciones predeterminadas por defecto navegador correo" },
+        { key: "acerca", name: "Sistema", words: "sistema actualizar actualizaciones copias informe errores acerca versión" }
+    ]
+    function plain(t) { return t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
+
     function copy(text) {
         Quickshell.execDetached(["sh", "-c", "printf '%s' \"$1\" | wl-copy", "sh", text]);
     }
@@ -112,6 +132,15 @@ Scope {
                 for (const e of DesktopEntries.applications.values.filter(e => !e.noDisplay && match(e))
                         .sort((a, b) => a.name.localeCompare(b.name)).slice(0, q ? 6 : 7))
                     out.push({ name: e.name, detail: e.genericName ?? "", icon: e.icon, run: () => e.execute() });
+                if (q.length >= 3) {
+                    const pq = root.plain(q);
+                    for (const st of root.settingsIndex.filter(st => {
+                            const hay = root.plain(st.name + " " + st.words);
+                            return pq.includes(" ") ? hay.includes(pq) : hay.split(/\s+/).some(w => w.startsWith(pq));
+                        }).slice(0, 2))
+                        out.push({ name: st.name, detail: "Ajustes", icon: "orbe-settings",
+                                   run: () => { Ui.settingsSection = st.key; Ui.settingsOpen = true; } });
+                }
                 if (root.filesFor === win.q)
                     for (const l of root.files) {
                         const [type, path] = [l.slice(0, 1), l.slice(2)];
