@@ -54,7 +54,7 @@ Singleton {
             property int suspendAC: 60
             property string lidAction: "suspend"
             property bool notifSound: true
-            property var pinned: ["foot", "org.gnome.Nautilus", "firefox"]
+            property var pinned: ["foot", "org.gnome.Nautilus", "firefox", "orbe-store"]
             property string powerAction: "ask"
             // fondo: nombre de uno de Orbe (variante clara u oscura según el modo), «lienzo» (el dibujo
             // que sigue al color de acento) o la ruta de una imagen propia

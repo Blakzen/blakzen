@@ -9,6 +9,7 @@ ShellRoot {
     Monitor {}
     Installer {}
     Settings {}
+    Store {}
     Auth {}
     NotifPopups {}
     Osd { id: osd }
@@ -52,6 +53,10 @@ ShellRoot {
     IpcHandler {
         target: "installer"
         function open(): void { Ui.installerOpen = true }
+    }
+    IpcHandler {
+        target: "store"
+        function open(): void { Ui.storeOpen = true }
     }
     IpcHandler {
         target: "settings"
