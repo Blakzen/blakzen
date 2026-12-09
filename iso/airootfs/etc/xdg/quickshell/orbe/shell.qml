@@ -15,6 +15,12 @@ ShellRoot {
     Osd { id: osd }
     PowerMenu {}
     Welcome {}
+    FirstRun { id: firstRun }
+    // qs -c orbe ipc call firstrun open  (vuelve a enseñar la bienvenida del primer inicio)
+    IpcHandler {
+        target: "firstrun"
+        function open(): void { firstRun.page = 0; firstRun.open = true }
+    }
     Idle {}
     // la energía vigila el bloqueo antes de dormir desde el arranque
     property var power: Power

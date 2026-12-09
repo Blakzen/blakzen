@@ -1,0 +1,35 @@
+#!/bin/bash
+# orbe-usb: vigila los discos que se conectan (memorias USB, tarjetas) y avisa con «Abrir»,
+# que lo monta con udisks y lo abre en Archivos. Lo arranca la sesión (hyprland.lua).
+set -u
+handle() {  # $1 dispositivo  $2 nombre visible
+  local dev="$1" name="$2" act out path
+  act="$(notify-send -a "Discos" -i drive-removable-media --action=open=Abrir \
+        "$name conectado" "Pulsa Abrir para ver lo que contiene.")"
+  [ "$act" = open ] || return
+  path="$(findmnt -nro TARGET "$dev" 2>/dev/null | head -1)"
+  if [ -z "$path" ]; then
+    out="$(udisksctl mount -b "$dev" --no-user-interaction 2>&1)" || {
+      notify-send -a "Discos" -i drive-removable-media "No se pudo abrir $name" "${out##*: }"; return; }
+    path="$(findmnt -nro TARGET "$dev" 2>/dev/null | head -1)"
+  fi
+  [ -n "$path" ] && xdg-open "$path"
+}
+
+udevadm monitor --udev --property --subsystem-match=block | {
+  declare -A p=()
+  while IFS= read -r line; do
+    if [ -z "$line" ]; then
+      if [ "${p[ACTION]:-}" = add ] && [ "${p[ID_FS_USAGE]:-}" = filesystem ] && [ "${p[DEVTYPE]:-}" = partition -o "${p[ID_PART_TABLE_TYPE]:-}" = "" ] \
+         && [[ "${p[ID_BUS]:-}" = usb || "${p[ID_DRIVE_FLASH_SD]:-}" = 1 || "${p[ID_DRIVE_MEDIA_FLASH_SD]:-}" = 1 ]]; then
+        name="${p[ID_FS_LABEL]:-}"
+        [ -n "$name" ] || name="${p[ID_MODEL]:-Disco}"
+        name="${name//_/ }"
+        handle "${p[DEVNAME]}" "$name" &
+      fi
+      p=()
+    elif [[ "$line" == *=* ]]; then
+      p["${line%%=*}"]="${line#*=}"
+    fi
+  done
+}

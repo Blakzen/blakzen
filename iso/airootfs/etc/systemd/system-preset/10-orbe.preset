@@ -10,3 +10,5 @@ disable systemd-networkd-varlink-metrics.socket
 disable systemd-networkd-resolve-hook.socket
 enable power-profiles-daemon.service
 enable bluetooth.service
+# impresoras (CUPS): se enciende al primer uso
+enable cups.socket

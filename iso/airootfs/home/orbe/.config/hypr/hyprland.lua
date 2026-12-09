@@ -16,6 +16,11 @@ hl.env("XDG_DATA_DIRS", os.getenv("HOME") .. "/.local/share/flatpak/exports/shar
 
 hl.on("hyprland.start", function()
     hl.exec_cmd(shell)
+    -- historial del portapapeles (texto e imágenes) para Super + Mayús + V
+    hl.exec_cmd("wl-paste --type text --watch cliphist -max-items 200 store")
+    hl.exec_cmd("wl-paste --type image --watch cliphist -max-items 200 store")
+    -- aviso al conectar una memoria USB o una tarjeta
+    hl.exec_cmd("orbe-usb")
 end)
 
 hl.config({
@@ -78,6 +83,14 @@ hl.bind(mod .. " + SHIFT + E", hl.dsp.exit())
 hl.bind("CTRL + SHIFT + Escape", hl.dsp.exec_cmd(shell .. " ipc call monitor toggle"))
 hl.bind(mod .. " + I",      hl.dsp.exec_cmd(shell .. " ipc call settings open"))
 hl.bind(mod .. " + L",      hl.dsp.exec_cmd(shell .. " ipc call lock lock"))
+-- capturas: Impr Pant elige un área; con Mayús, la pantalla; con Alt, la ventana activa
+hl.bind("Print",               hl.dsp.exec_cmd("orbe-captura area"))
+hl.bind(mod .. " + SHIFT + S", hl.dsp.exec_cmd("orbe-captura area"))
+hl.bind("SHIFT + Print",       hl.dsp.exec_cmd("orbe-captura pantalla"))
+hl.bind("ALT + Print",         hl.dsp.exec_cmd("orbe-captura ventana"))
+-- portapapeles (historial) y emojis: modos del lanzador
+hl.bind(mod .. " + SHIFT + V", hl.dsp.exec_cmd(shell .. " ipc call launcher clipboard"))
+hl.bind(mod .. " + period",    hl.dsp.exec_cmd(shell .. " ipc call launcher emoji"))
 
 -- teclas especiales: las atiende el shell (volumen, brillo y música, con su indicador en pantalla)
 -- «locked»: funcionan también con la pantalla bloqueada

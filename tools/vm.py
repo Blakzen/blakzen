@@ -142,6 +142,8 @@ def start(uefi, flat=False, disk=False, new_disk=False, hdd=False):
            "-virtfs", f"local,path={SHELL_DIR},mount_tag=shell,security_model=none,readonly=on",
            "-virtfs", f"local,path={SHOTS},mount_tag=shots,security_model=none",
            "-audiodev", "none,id=snd", "-device", "intel-hda", "-device", "hda-duplex,audiodev=snd",
+           # controlador USB: deja conectar memorias en caliente (vm.py usb IMAGEN)
+           "-device", "qemu-xhci,id=xhci",
            "-vnc", f"unix:{VNC}", "-daemonize", "-pidfile", PID]
     if uefi:
         nvram = os.path.join(RUN, "vars.fd")
@@ -198,6 +200,13 @@ def main():
         print(path)
     elif op == "dump":
         vnc_dump(os.path.abspath(args[0]))
+    elif op == "usb":
+        # conecta una imagen de disco como memoria USB (y «usb quitar» la desconecta)
+        if args and args[0] == "quitar":
+            print(monitor("device_del usbstick"))
+        else:
+            print(monitor(f"drive_add 0 if=none,id=usbdrive,format=raw,file={os.path.abspath(args[0])}"))
+            print(monitor("device_add usb-storage,bus=xhci.0,drive=usbdrive,id=usbstick"))
     elif op == "key":
         for k in args:
             monitor(f"sendkey {k}")
