@@ -995,13 +995,18 @@ FloatingWindow {
                 Column {
                     visible: win.section === "notificaciones"
                     width: parent.width; spacing: 12
-                    Title { title: "Notificaciones"; subtitle: "Los avisos de las apps salen arriba a la derecha y se guardan en el panel rápido." }
+                    Title { title: "Notificaciones"; subtitle: "Los avisos de las apps salen arriba a la derecha y se guardan en el panel rápido, también al apagar." }
                     Card {
                         Setting {
                             first: true
                             title: "No molestar"
                             subtitle: "Los avisos no salen en pantalla, pero se guardan. Los urgentes, como batería baja, salen igual."
                             Switch { checked: Notifs.dnd; onToggled: Notifs.setDnd(!Notifs.dnd) }
+                        }
+                        Setting {
+                            title: "Sonido"
+                            subtitle: "Un aviso corto al llegar una notificación (no suena con «No molestar» ni en las apps silenciadas)."
+                            Switch { checked: Prefs.data.notifSound; onToggled: Prefs.data.notifSound = !Prefs.data.notifSound }
                         }
                         Setting {
                             title: "Probar"

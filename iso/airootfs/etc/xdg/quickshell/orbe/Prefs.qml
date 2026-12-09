@@ -53,6 +53,7 @@ Singleton {
             property int suspendBattery: 15
             property int suspendAC: 60
             property string lidAction: "suspend"
+            property bool notifSound: true
             property string powerAction: "ask"
         }
     }

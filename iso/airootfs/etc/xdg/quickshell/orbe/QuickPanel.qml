@@ -26,7 +26,8 @@ PanelWindow {
     property string list: ""
     PwObjectTracker { objects: [panel.sink] }
     SystemClock { id: clock; precision: SystemClock.Minutes }
-    onVisibleChanged: if (visible) { Notifs.unread = 0; Notifs.popups = []; } else list = ""
+    property var openGroups: []         // apps con su grupo de notificaciones desplegado
+    onVisibleChanged: if (visible) { Notifs.unread = 0; Notifs.popups = []; } else { list = ""; openGroups = []; }
 
     // un clic fuera del panel o de la barra lo cierra
     HyprlandFocusGrab {
@@ -232,7 +233,7 @@ PanelWindow {
                 Flickable {
                     visible: Notifs.list.length > 0
                     width: parent.width
-                    height: Math.min(notifCol.implicitHeight, 300)
+                    height: Math.min(notifCol.implicitHeight, 360)
                     contentHeight: notifCol.implicitHeight
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
@@ -240,9 +241,44 @@ PanelWindow {
                         id: notifCol
                         width: parent.width
                         spacing: 6
+                        // una app con varias: se ve la última y «+N» despliega el resto
                         Repeater {
-                            model: ScriptModel { values: Notifs.list }
-                            NotifCard { required property var modelData; n: modelData; now: clock.date.getTime() }
+                            model: Notifs.groups
+                            Column {
+                                id: grp
+                                required property var modelData
+                                readonly property bool many: modelData.items.length > 1
+                                readonly property bool open: panel.openGroups.indexOf(modelData.app) >= 0
+                                width: notifCol.width
+                                spacing: 4
+                                Repeater {
+                                    model: ScriptModel { values: grp.open ? grp.modelData.items : grp.modelData.items.slice(0, 1) }
+                                    NotifCard { required property var modelData; n: modelData; now: clock.date.getTime() }
+                                }
+                                Item {
+                                    visible: grp.many
+                                    width: parent.width; height: 24
+                                    Text {
+                                        anchors { left: parent.left; leftMargin: 4; verticalCenter: parent.verticalCenter }
+                                        text: grp.open ? "Mostrar menos" : "+" + (grp.modelData.items.length - 1) + " más de " + grp.modelData.app
+                                        color: moreArea.containsMouse ? Theme.text : Theme.dim
+                                        font { family: Theme.ui; pixelSize: 12; weight: Font.Medium }
+                                        MouseArea {
+                                            id: moreArea
+                                            anchors { fill: parent; margins: -6 } hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                            onClicked: panel.openGroups = grp.open ? panel.openGroups.filter(a => a !== grp.modelData.app)
+                                                                                   : panel.openGroups.concat([grp.modelData.app])
+                                        }
+                                    }
+                                    Text {
+                                        anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                                        text: "Borrar las " + grp.modelData.items.length
+                                        color: grpClear.containsMouse ? Theme.text : Theme.dim
+                                        font { family: Theme.ui; pixelSize: 12; weight: Font.Medium }
+                                        MouseArea { id: grpClear; anchors { fill: parent; margins: -6 } hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Notifs.clearGroup(grp.modelData) }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

@@ -170,7 +170,10 @@ Fase 0: crear el perfil `archiso` y el script de construcción y arranque en QEM
   - El historial vive en el panel rápido, con «Borrar todo». La barra muestra una campana con punto si hay algo sin ver, y tachada con «No molestar».
   - Ajustes → Notificaciones: «No molestar», un aviso de prueba y silenciar cada app (se guarda en `ajustes.json`).
   - `qs -c orbe ipc call notifs toggleDnd` · `notifs clear`. `libnotify` añade `notify-send`.
-  - Falta: sonido de aviso, respuesta en línea, agrupar por app y conservar el historial al reiniciar.
+  - En el panel se agrupan por app: se ve la última, «+N más de App» despliega el resto y «Borrar las N» limpia el grupo.
+  - El historial se guarda en `~/.local/state/orbe/notificaciones.json` (hasta 100, sin las pasajeras) y vuelve al entrar de nuevo, solo como texto (las acciones mueren con la app que las ofrecía). Tras recargar el shell no se duplican.
+  - Sonido propio (`sounds/aviso.wav`, dos notas generadas, con `pw-play`) en cada aviso que sale en pantalla. Se puede quitar en Ajustes y no suena si la app pide silencio (`suppress-sound`) o trae su propio sonido.
+  - Falta: respuesta en línea.
 - Energía (`Power.qml`, `Idle.qml`, `Lock.qml`):
   - Pantalla de bloqueo propia (ext-session-lock): reloj, usuario y contraseña comprobada con PAM (`/etc/pam.d/orbe-lock`), con botones de suspender y apagar. Mismo estilo que el login. Avisa a logind (`LockedHint`).
   - Se bloquea con Super + L, con «Bloquear» del panel, con `loginctl lock-session`, al apagarse la pantalla por inactividad (se puede quitar) y siempre antes de suspender. Para lo último hay un bloqueo de suspensión de tipo «delay» que se suelta cuando la pantalla de bloqueo ya está puesta (cubre cerrar la tapa).
