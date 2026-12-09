@@ -1,0 +1,70 @@
+diff --git a/hyprbars/barDeco.cpp b/hyprbars/barDeco.cpp
+index 218b809..2d9d6bd 100644
+--- a/hyprbars/barDeco.cpp
++++ b/hyprbars/barDeco.cpp
+@@ -311,6 +311,13 @@ void CHyprBar::handleUpEvent(Event::SCallbackInfo& info) {
+ 
+     m_bCancelledDown = false;
+ 
++    if (m_bMoveHooked) {
++        m_bMoveHooked          = false;
++        const auto ON_DRAG_END = g_pGlobalState->config.onDragEnd->value();
++        if (!ON_DRAG_END.empty())
++            Config::Supplementary::executor()->spawn(ON_DRAG_END);
++    }
++
+     if (m_bDraggingThis) {
+         g_layoutManager->endDragTarget();
+         m_bDraggingThis = false;
+@@ -326,6 +333,11 @@ void CHyprBar::handleUpEvent(Event::SCallbackInfo& info) {
+ }
+ 
+ void CHyprBar::handleMovement() {
++    const auto ON_DRAG_START = g_pGlobalState->config.onDragStart->value();
++    if (!ON_DRAG_START.empty()) {
++        Config::Supplementary::executor()->spawn(ON_DRAG_START);
++        m_bMoveHooked = true;
++    }
+     g_layoutManager->beginDragTarget(m_pWindow.lock()->layoutTarget(), MBIND_MOVE);
+     m_bDraggingThis = true;
+     LOG(Log::DEBUG, "[hyprbars] Dragging initiated on {:x}", (uintptr_t)m_pWindow.lock().get());
+diff --git a/hyprbars/barDeco.hpp b/hyprbars/barDeco.hpp
+index 5b6a35e..168e7ca 100644
+--- a/hyprbars/barDeco.hpp
++++ b/hyprbars/barDeco.hpp
+@@ -114,6 +114,7 @@ class CHyprBar : public IHyprWindowDecoration {
+     bool                m_bDraggingThis  = false;
+     bool                m_bTouchEv       = false;
+     bool                m_bDragPending   = false;
++    bool                m_bMoveHooked    = false;
+     bool                m_bCancelledDown = false;
+     int                 m_touchId        = 0;
+ 
+diff --git a/hyprbars/globals.hpp b/hyprbars/globals.hpp
+index 2911644..70565f6 100644
+--- a/hyprbars/globals.hpp
++++ b/hyprbars/globals.hpp
+@@ -40,7 +40,7 @@ struct SGlobalState {
+         SP<Config::Values::CIntValue>        barPadding;
+         SP<Config::Values::CIntValue>        barButtonPadding;
+         SP<Config::Values::CBoolValue>       barBlur, barTitleEnabled, barPartOfWindow, barPrecedenceOverBorder, enabled, iconOnHover, buttonsOnHover;
+-        SP<Config::Values::CStringValue>     barTextFont, barTextAlign, barButtonsAlignment, onDoubleClick;
++        SP<Config::Values::CStringValue>     barTextFont, barTextAlign, barButtonsAlignment, onDoubleClick, onDragStart, onDragEnd;
+     } config;
+ };
+ 
+diff --git a/hyprbars/main.cpp b/hyprbars/main.cpp
+index 3d88b57..7f7ce24 100644
+--- a/hyprbars/main.cpp
++++ b/hyprbars/main.cpp
+@@ -197,6 +197,10 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
+         "plugin:hyprbars:buttons_on_hover", "Whether the buttons are only drawn while the cursor is over the bar", false);
+     g_pGlobalState->config.onDoubleClick       = makeShared<Config::Values::CStringValue>("plugin:hyprbars:on_double_click", "Action to execute on double click of the bar", "");
+ 
++    g_pGlobalState->config.onDragStart = makeShared<Config::Values::CStringValue>("plugin:hyprbars:on_drag_start", "Command to run when a bar drag starts", "");
++    g_pGlobalState->config.onDragEnd   = makeShared<Config::Values::CStringValue>("plugin:hyprbars:on_drag_end", "Command to run when a bar drag ends", "");
++    HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.onDragStart);
++    HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.onDragEnd);
+     HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.barColor);
+     HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.textColor);
+     HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.inactiveButtonColor);

@@ -1,6 +1,6 @@
 # ISO construida y caché de la VM (paquetes descargados, capturas temporales)
 out/
-# paquetes compilados (se regeneran con tools/build-quickshell.sh)
+# paquetes compilados (se regeneran con tools/build-repo.sh)
 repo/
 .cache/
 

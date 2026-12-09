@@ -109,6 +109,36 @@ end
 hl.bind(mod .. " + mouse:272", hl.dsp.window.drag(),   { mouse = true })
 hl.bind(mod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
 
+-- barras de título de Orbe (plugin hyprbars, paquete orbe-hyprbars): cerrar, maximizar y arrastrar.
+-- Los colores los pone orbe-style según el modo; si el plugin no carga (otra versión de Hyprland),
+-- las ventanas siguen funcionando sin barra.
+local bars = pcall(hl.plugin.load, "/usr/lib/orbe/hyprbars.so") and hl.plugin and hl.plugin.hyprbars
+if bars then
+    hl.config({ plugin = { hyprbars = {
+        bar_height = 30,
+        bar_color = "rgb(101219)",
+        ["col.text"] = "rgb(c9cdd6)",
+        bar_text_font = "Inter",
+        bar_text_size = 10,
+        bar_text_weight = "medium",
+        bar_text_align = "center",
+        bar_padding = 12,
+        bar_button_padding = 9,
+        bar_part_of_window = true,
+        bar_precedence_over_border = true,
+        icon_on_hover = true,
+        on_double_click = [[hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" })']],
+        -- el mosaico de Orbe (windows.lua) coloca la ventana al soltarla
+        on_drag_start = [[hyprctl eval 'orbe.bar_press()']],
+        on_drag_end = [[hyprctl eval 'orbe.bar_release()']],
+    } } })
+    -- de derecha a izquierda: cerrar y maximizar
+    bars.add_button({ bg_color = "rgb(ff6b6b)", fg_color = "rgb(2a0d0d)", size = 13, icon = "×",
+        action = [[hyprctl dispatch 'hl.dsp.window.close()']] })
+    bars.add_button({ bg_color = "rgb(6f7686)", fg_color = "rgb(0b0d12)", size = 13, icon = "+",
+        action = [[hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" })']] })
+end
+
 -- manejo de ventanas (arrastre con zonas sugeridas, modo libre): /usr/share/orbe/hypr/windows.lua
 dofile("/usr/share/orbe/hypr/windows.lua")
 

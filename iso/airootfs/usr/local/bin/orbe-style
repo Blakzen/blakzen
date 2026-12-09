@@ -46,6 +46,9 @@ if [ "$mode" = light ]; then scheme=default theme=adw-gtk3; else scheme=prefer-d
 gsettings set org.gnome.desktop.interface color-scheme "$scheme" 2>/dev/null
 gsettings set org.gnome.desktop.interface gtk-theme "$theme" 2>/dev/null
 gsettings set org.gnome.desktop.interface accent-color "$name" 2>/dev/null
+# con las barras de título de Orbe, las apps GTK no dibujan sus propios botones (saldrían dos)
+if hyprctl plugin list 2>/dev/null | grep -q hyprbars; then layout=":"; else layout="appmenu:close"; fi
+gsettings set org.gnome.desktop.wm.preferences button-layout "$layout" 2>/dev/null
 
 # ── terminal (foot) ───────────────────────────────────────
 mkdir -p "$cfg/foot"
@@ -67,6 +70,8 @@ elif [ -d "$src" ]; then
 fi
 
 # ── compositor ────────────────────────────────────────────
-if [ "$mode" = light ]; then bg=0xffeef0f4 shadow=0x30101420; else bg=0xff07080b shadow=0x99000000; fi
+if [ "$mode" = light ]; then bg=0xffeef0f4 shadow=0x30101420 barbg=f3f4f7 bartx=2a2f3a; else bg=0xff07080b shadow=0x99000000 barbg=101219 bartx=c9cdd6; fi
 hyprctl eval "hl.config({ general = { col = { active_border = \"rgba(${acc#\#}cc)\" } }, misc = { background_color = $bg }, decoration = { shadow = { color = $shadow } } })" >/dev/null 2>&1
+# barras de título (si el plugin está cargado)
+hyprctl eval "if hl.plugin and hl.plugin.hyprbars then hl.config({ plugin = { hyprbars = { bar_color = \"rgb($barbg)\", [\"col.text\"] = \"rgb($bartx)\" } } }) end" >/dev/null 2>&1
 exit 0

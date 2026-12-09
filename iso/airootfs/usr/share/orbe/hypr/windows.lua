@@ -503,6 +503,11 @@ local function onRelease()
     end
 end
 
+-- Arrastre por la barra de título (hyprbars): el plugin se queda el clic, así que avisa él
+-- con on_drag_start / on_drag_end y el arrastre sigue el mismo camino que con Super.
+function O.bar_press() local ok, e = pcall(onPress); if not ok then log(e) end end
+function O.bar_release() local ok, e = pcall(onRelease); if not ok then log(e) end end
+
 -- Super + Alt + arrastrar también mueve (y suelta libre, sin zonas)
 hl.bind("SUPER + ALT + mouse:272", hl.dsp.window.drag(), { mouse = true })
 
