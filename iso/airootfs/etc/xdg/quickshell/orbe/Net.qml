@@ -1,6 +1,7 @@
 pragma Singleton
 
 import Quickshell
+import Quickshell.Io
 import Quickshell.Networking
 import QtQuick
 
@@ -40,6 +41,109 @@ Singleton {
     function bars(s) { return s >= 0.66 ? 3 : s >= 0.4 ? 2 : s > 0.15 ? 1 : 0; }
     function secured(n) { return n.security !== WifiSecurityType.Open && n.security !== WifiSecurityType.Owe; }
     function setWifi(on) { Networking.wifiEnabled = on; }
+
+    // ── VPN ──
+    // El módulo de Quickshell no las ve: se leen con nmcli y se refrescan con cada aviso de «nmcli monitor».
+    property var vpns: []                    // [{ name, uuid, type: "wireguard" | "vpn", active }]
+    readonly property var vpnActive: vpns.find(v => v.active) ?? null
+    property string vpnBusy: ""              // uuid de la que está conectándose o desconectándose
+    property string vpnError: ""
+    property string vpnNeedsLogin: ""        // uuid de una OpenVPN que pide usuario y contraseña
+
+    function fields(line) {                  // nmcli -t separa con «:» y escapa los suyos como «\:»
+        return line.replace(/\\:/g, "\u0001").split(":").map(f => f.replace(/\u0001/g, ":"));
+    }
+    Process {
+        id: vpnList
+        command: ["nmcli", "-t", "-f", "NAME,UUID,TYPE,ACTIVE", "connection", "show"]
+        stdout: StdioCollector {
+            onStreamFinished: net.vpns = text.trim().split("\n").map(net.fields)
+                .filter(f => f.length >= 4 && (f[2] === "wireguard" || f[2] === "vpn"))
+                .map(f => ({ name: f[0], uuid: f[1], type: f[2], active: f[3] === "yes" }))
+        }
+    }
+    function refreshVpns() { vpnRefresh.restart(); }
+    Timer { id: vpnRefresh; interval: 250; onTriggered: vpnList.running = true }
+    Process {
+        running: true
+        command: ["nmcli", "monitor"]
+        stdout: SplitParser { onRead: net.refreshVpns() }
+    }
+    Component.onCompleted: vpnList.running = true
+
+    // conectar: los secretos (si los hay) van por stdin, nunca en la línea de órdenes
+    Process {
+        id: vpnCmd
+        property string input: ""
+        stdinEnabled: true
+        onStarted: { write(input); stdinEnabled = false; input = ""; }
+        stderr: StdioCollector { id: vpnErr }
+        onExited: code => {
+            const uuid = net.vpnBusy;
+            net.vpnBusy = "";
+            if (code !== 0) {
+                const e = vpnErr.text;
+                if (/secret|password|contraseñ/i.test(e)) { net.vpnNeedsLogin = uuid; net.vpnError = "Hace falta usuario y contraseña."; }
+                else net.vpnError = /Timeout|tiempo/i.test(e) ? "El servidor no responde." : "No se pudo conectar.";
+            }
+            net.refreshVpns();
+        }
+    }
+    function vpnRun(v, args, input) {
+        if (vpnCmd.running) return;
+        vpnError = ""; vpnBusy = v ? v.uuid : "";
+        vpnCmd.input = input || "";
+        vpnCmd.stdinEnabled = true;
+        vpnCmd.command = ["nmcli"].concat(args);
+        vpnCmd.running = true;
+    }
+    function vpnUp(v) { vpnRun(v, ["connection", "up", "uuid", v.uuid]); }
+    function vpnDown(v) { vpnRun(v, ["connection", "down", "uuid", v.uuid]); }
+    function vpnLogin(v, user, pass) {
+        vpnNeedsLogin = ""; vpnError = ""; vpnBusy = v.uuid;
+        // el usuario se guarda en la conexión; luego se conecta con la contraseña por stdin
+        userSet.then = () => vpnRun(v, ["connection", "up", "uuid", v.uuid, "passwd-file", "/dev/stdin"],
+                                    "vpn.secrets.password:" + pass + "\n");
+        userSet.command = ["nmcli", "connection", "modify", "uuid", v.uuid, "+vpn.data", "username=" + user];
+        userSet.running = true;
+    }
+    Process {
+        id: userSet
+        property var then: null
+        onExited: { const f = then; then = null; net.vpnBusy = ""; if (f) f(); }
+    }
+
+    // borrar o importar cambian conexiones de todo el sistema: polkit pide la contraseña
+    Process {
+        id: vpnAdmin
+        stderr: StdioCollector { id: adminErr }
+        onExited: code => {
+            if (code !== 0 && !/dismissed|Not authorized|no autorizado/i.test(adminErr.text))
+                net.vpnError = "No se pudo " + (command[2] === "import" ? "importar el archivo." : "quitar la VPN.");
+            net.refreshVpns();
+        }
+    }
+    function vpnRemove(v) { vpnError = ""; vpnAdmin.command = ["nmcli", "connection", "delete", "uuid", v.uuid]; vpnAdmin.running = true; }
+    function vpnImport(kind, path) { vpnError = ""; vpnAdmin.command = ["nmcli", "connection", "import", "type", kind, "file", path]; vpnAdmin.running = true; }
+
+    // red wifi oculta: conexión del usuario (no pide contraseña de administrador)
+    property string hiddenState: ""         // "" | "connecting" | "failed"
+    signal hiddenConnected()
+    Process {
+        id: hiddenCmd
+        property string input: ""
+        stdinEnabled: true
+        onStarted: { write(input); stdinEnabled = false; input = ""; }
+        onExited: code => { net.hiddenState = code === 0 ? "" : "failed"; if (code === 0) net.hiddenConnected(); }
+    }
+    function connectHidden(ssid, pass) {
+        if (hiddenCmd.running) return;
+        hiddenState = "connecting";
+        hiddenCmd.input = ssid + "\n" + pass + "\n";
+        hiddenCmd.stdinEnabled = true;
+        hiddenCmd.command = ["sh", Quickshell.shellDir + "/scripts/hidden-wifi.sh"];
+        hiddenCmd.running = true;
+    }
 
     // buscar redes solo mientras alguien las está mirando (panel rápido o Ajustes › Red)
     Binding { when: net.wifi !== null; target: net.wifi; property: "scannerEnabled"; value: Ui.panelOpen || Ui.settingsOpen && Ui.settingsSection === "red" }

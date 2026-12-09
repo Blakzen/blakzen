@@ -57,6 +57,25 @@ FloatingWindow {
             if (after) after();
         }
     }
+    // Red: formulario de red oculta y archivos de VPN que se pueden importar
+    property bool hiddenOpen: false
+    property bool hiddenSecured: true
+    property bool vpnImportOpen: false
+    property var vpnFiles: []
+    Process {
+        id: vpnFind
+        running: win.vpnImportOpen
+        command: ["sh", Quickshell.shellDir + "/scripts/vpn-files.sh"]
+        stdout: StdioCollector {
+            onStreamFinished: win.vpnFiles = text.trim().split("\n").filter(l => l.indexOf("\t") > 0)
+                .map(l => ({ kind: l.split("\t")[0], path: l.split("\t")[1] }))
+        }
+    }
+    Connections {
+        target: Net
+        function onHiddenConnected() { win.hiddenOpen = false; }
+    }
+
     function run(cmd, what, after, input) {
         if (action.running) return;          // una cada vez: la anterior puede estar esperando la contraseña
         Ui.authHint = "Para " + what + ".";
@@ -575,6 +594,45 @@ FloatingWindow {
                         limit: 12
                         active: win.shows("red")
                     }
+                    // red oculta: no sale en la lista, hay que escribir su nombre
+                    Card {
+                        visible: Net.wifi !== null && Net.wifiOn
+                        Setting {
+                            first: true
+                            title: "Red oculta"
+                            subtitle: "Para una red que no anuncia su nombre."
+                            Button { visible: !win.hiddenOpen; text: "Conectar…"; onClicked: { win.hiddenOpen = true; Net.hiddenState = ""; ssidField.text = ""; hidPass.text = ""; ssidField.input.forceActiveFocus(); } }
+                        }
+                        Column {
+                            visible: win.hiddenOpen
+                            width: parent.width
+                            leftPadding: 16; rightPadding: 16; bottomPadding: 16
+                            spacing: 10
+                            Row {
+                                spacing: 10
+                                Field { id: ssidField; width: 220; placeholder: "Nombre de la red"; onAccepted: hidPass.input.forceActiveFocus() }
+                                Segmented {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    options: [{ label: "Con contraseña", value: true }, { label: "Abierta", value: false }]
+                                    current: win.hiddenSecured
+                                    onPicked: value => win.hiddenSecured = value
+                                }
+                            }
+                            Row {
+                                spacing: 10
+                                readonly property bool ready: ssidField.text.trim() !== "" && (!win.hiddenSecured || hidPass.text.length >= 8)
+                                Field { id: hidPass; visible: win.hiddenSecured; width: 220; password: true; placeholder: "Contraseña"; onAccepted: hidGo.clicked() }
+                                Button {
+                                    id: hidGo
+                                    text: Net.hiddenState === "connecting" ? "Conectando…" : "Conectar"
+                                    primary: parent.ready && Net.hiddenState !== "connecting"
+                                    onClicked: if (parent.ready && Net.hiddenState !== "connecting") Net.connectHidden(ssidField.text.trim(), win.hiddenSecured ? hidPass.text : "")
+                                }
+                                Button { text: "Cancelar"; onClicked: win.hiddenOpen = false }
+                            }
+                            Error { text: Net.hiddenState === "failed" ? "No se pudo conectar. Revisa el nombre (distingue mayúsculas) y la contraseña." : "" }
+                        }
+                    }
                     Label { text: "Cable" }
                     Card {
                         Repeater {
@@ -595,6 +653,75 @@ FloatingWindow {
                             subtitle: "Este equipo no tiene conexión por cable."
                         }
                     }
+
+                    Label { text: "VPN" }
+                    Card {
+                        Repeater {
+                            model: Net.vpns
+                            Column {
+                                id: vpnRow
+                                required property var modelData
+                                required property int index
+                                readonly property bool busy: Net.vpnBusy === modelData.uuid
+                                readonly property bool login: Net.vpnNeedsLogin === modelData.uuid
+                                width: parent.width
+                                Setting {
+                                    first: vpnRow.index === 0
+                                    title: vpnRow.modelData.name
+                                    subtitle: (vpnRow.modelData.type === "wireguard" ? "WireGuard" : "OpenVPN") + " · "
+                                              + (vpnRow.busy ? "un momento…" : vpnRow.modelData.active ? "conectada" : "sin conectar")
+                                    Button { text: "Quitar"; onClicked: Net.vpnRemove(vpnRow.modelData) }
+                                    Switch {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        checked: vpnRow.modelData.active
+                                        opacity: vpnRow.busy ? 0.5 : 1
+                                        onToggled: if (!vpnRow.busy) vpnRow.modelData.active ? Net.vpnDown(vpnRow.modelData) : Net.vpnUp(vpnRow.modelData)
+                                    }
+                                }
+                                // OpenVPN con usuario y contraseña
+                                Row {
+                                    visible: vpnRow.login
+                                    leftPadding: 16; bottomPadding: 14
+                                    spacing: 10
+                                    Field { id: vpnUser; width: 180; placeholder: "Usuario"; onAccepted: vpnPass.input.forceActiveFocus() }
+                                    Field { id: vpnPass; width: 180; password: true; placeholder: "Contraseña"; onAccepted: vpnLoginGo.clicked() }
+                                    Button {
+                                        id: vpnLoginGo
+                                        text: "Conectar"; primary: vpnUser.text !== "" && vpnPass.text !== ""
+                                        onClicked: if (primary) { Net.vpnLogin(vpnRow.modelData, vpnUser.text, vpnPass.text); vpnPass.text = ""; }
+                                    }
+                                }
+                            }
+                        }
+                        Setting {
+                            first: Net.vpns.length === 0
+                            title: Net.vpns.length ? "Añadir otra VPN" : "Ninguna VPN"
+                            subtitle: "Importa el archivo que te da tu proveedor o tu empresa: WireGuard (.conf) u OpenVPN (.ovpn)."
+                            Button { text: win.vpnImportOpen ? "Cerrar" : "Importar…"; onClicked: win.vpnImportOpen = !win.vpnImportOpen }
+                        }
+                        Column {
+                            visible: win.vpnImportOpen
+                            width: parent.width
+                            bottomPadding: 8
+                            Text {
+                                visible: !vpnFind.running && win.vpnFiles.length === 0
+                                leftPadding: 16; bottomPadding: 8
+                                width: parent.width - 32; wrapMode: Text.WordWrap
+                                text: "No hay archivos de VPN en Descargas, Documentos ni en tu carpeta personal. Guárdalo en una de ellas y vuelve a abrir esto."
+                                color: Theme.dim; font { family: Theme.ui; pixelSize: 13 }
+                            }
+                            Repeater {
+                                model: win.vpnFiles
+                                Option {
+                                    required property var modelData
+                                    title: modelData.path.split("/").pop()
+                                    detail: (modelData.kind === "wireguard" ? "WireGuard · " : "OpenVPN · ") + modelData.path.replace(/^\/home\/[^/]+/, "~").replace(/\/[^/]*$/, "")
+                                    onPicked: { win.vpnImportOpen = false; Net.vpnImport(modelData.kind, modelData.path); }
+                                }
+                            }
+                        }
+                    }
+                    Error { text: Net.vpnError }
                 }
 
                 // ── cuenta ──

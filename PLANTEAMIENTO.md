@@ -141,6 +141,9 @@ Fase 0: crear el perfil `archiso` y el script de construcción y arranque en QEM
   - Una red abierta o guardada se conecta con un clic. Una protegida pide la contraseña en la propia fila. Si la contraseña falla, la conexión se olvida y se vuelve a pedir.
   - Una red conectada o guardada ofrece Desconectar/Conectar y Olvidar.
   - El instalador copia al disco las wifis guardadas en el sistema en vivo.
+  - Red oculta (Ajustes → Red): nombre, con o sin contraseña. `scripts/hidden-wifi.sh` crea una conexión del usuario (`connection.permissions user:…`, no pide contraseña de administrador) y la contraseña llega por stdin y `passwd-file`, nunca en la línea de órdenes. Si no conecta, no se queda guardada.
+  - VPN (Ajustes → Red): importar WireGuard (`.conf`) u OpenVPN (`.ovpn`, paquete `networkmanager-openvpn`) de entre los archivos que haya en Descargas, Documentos o la carpeta personal (`scripts/vpn-files.sh`); activar con un interruptor y quitar. Importar y quitar son cambios de sistema: polkit pide la contraseña. Una OpenVPN con usuario y contraseña los pide en la propia fila (la contraseña por stdin). Con una VPN activa, la barra muestra un escudo. La lista se refresca con `nmcli monitor`.
+  - Probados en QEMU: red oculta (hostapd con `ignore_broadcast_ssid`) y WireGuard (importar, activar, desactivar, quitar). Falta probar OpenVPN con un servidor real.
   - Falta: redes ocultas, WPA-Enterprise (eduroam), compartir conexión y VPN.
 - Ajustes (`Settings.qml`; Super + I, el engranaje del panel rápido o «Ajustes» en el lanzador):
   - **Red:** wifi (la misma lista que el panel, `WifiList.qml`) y estado del cable.

@@ -223,6 +223,16 @@ PanelWindow {
                     layer.enabled: true
                     layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.text }
                 }
+                // VPN conectada
+                Image {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: Net.vpnActive !== null
+                    source: Qt.resolvedUrl("icons/vpn.svg")
+                    sourceSize { width: 40; height: 40 }
+                    width: 18; height: 18
+                    layer.enabled: true
+                    layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.accent }
+                }
                 Image {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: Net.devices.length > 0

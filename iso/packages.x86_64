@@ -20,6 +20,7 @@ mkinitcpio
 mkinitcpio-archiso
 nautilus
 networkmanager
+networkmanager-openvpn
 noto-fonts-emoji
 pacman-contrib
 pipewire-pulse
