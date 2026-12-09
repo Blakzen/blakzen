@@ -1,5 +1,7 @@
 # ISO construida y caché de la VM (paquetes descargados, capturas temporales)
 out/
+# paquetes compilados (se regeneran con tools/build-quickshell.sh)
+repo/
 .cache/
 
 # Python

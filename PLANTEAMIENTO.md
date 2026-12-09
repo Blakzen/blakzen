@@ -93,7 +93,7 @@ El problema no es que falten escritorios, es la **inconsistencia**: dos toolkits
   - La red la lleva NetworkManager (con wpa_supplicant), en lugar de systemd-networkd. Los DNS van a systemd-resolved.
   - El preset `/etc/systemd/system-preset/10-orbe.preset` evita que el primer arranque, sin machine-id, vuelva a encender networkd.
   - Probado en QEMU con radios simuladas (`mac80211_hwsim` + `hostapd`, script `.cache/vm/shots/wifi-ap.sh`). Falta probarlo con una tarjeta wifi real.
-- **Quickshell y Qt desacompasados** (9 dic 2026): la ISO trae `quickshell 0.3.2-1` de `extra`, compilado contra Qt 6.12.0, con Qt 6.12.1. Quickshell avisa de que puede fallar (usa API privada de Qt). En la VM no ha fallado nada. Arreglo: reconstruir la ISO cuando Arch saque `quickshell` recompilado, o compilarlo en un repositorio propio (`/home/custompkgs` ya está previsto en `pacman.conf`).
+- ~~**Quickshell y Qt desacompasados.**~~ Resuelto (9 dic 2026): `quickshell 0.3.2-1` de `extra` estaba compilado contra Qt 6.12.0 y la ISO trae 6.12.1 (usa API privada de Qt y avisaba de posibles fallos). `tools/build-quickshell.sh` lo recompila en Docker con el PKGBUILD oficial (código de la réplica de GitHub, pkgrel `1.1`) y lo deja en `repo/`, el repositorio `[orbe]` que `iso/pacman.conf` pone antes que los de Arch. `build.sh` lo genera si falta. Cuando Arch publique uno nuevo, la actualización lo sustituye sola; si Qt vuelve a subir antes, se repite el script.
 - **Por probar en el portátil:** batería, brillo, teclas especiales, tapa, suspensión real, Bluetooth, wifi real, OpenVPN con un servidor real y el cifrado con el teclado del equipo.
 
 ## Siguiente paso

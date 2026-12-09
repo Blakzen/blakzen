@@ -3,6 +3,9 @@
 set -euo pipefail
 root="$(cd "$(dirname "$0")" && pwd)"
 
+# repositorio propio (quickshell recompilado contra el Qt actual)
+[[ -f "$root/repo/orbe.db.tar.gz" ]] || "$root/tools/build-quickshell.sh"
+
 docker build -q -t orbe-builder "$root/build" >/dev/null
 mkdir -p "$root/out" "$root/.cache/pacman"
 
