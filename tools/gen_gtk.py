@@ -3,7 +3,8 @@
 
 GTK 4 lleva las dos paletas en un mismo archivo con @media (prefers-color-scheme), así las apps
 cambian de modo en vivo. El acento va aparte (orbe-accent.css), lo reescribe orbe-style.
-GTK 3 no entiende @media: orbe-style copia la paleta del modo activo a gtk-3.0/orbe-colors.css.
+GTK 3 no entiende @media: orbe-style copia la paleta del modo activo (con los botones de la ventana)
+a gtk-3.0/orbe-colors.css en cada inicio, así los retoques llegan también a los perfiles de antes.
 """
 import os
 
@@ -96,13 +97,34 @@ def accent4(dark, light):
 @media (prefers-color-scheme: light) {{ :root {{ --accent-color: {light}; --accent-bg-color: {light}; --accent-fg-color: #ffffff; }} }}
 """
 
+WIDGETS3 = """
+/* Botones de la ventana como los del resto de Orbe: círculos gris y rojo. GTK 3 no pasa el «encima» a la
+   barra, así que el símbolo sale solo en el botón que tiene el ratón encima. */
+button.titlebutton,
+button.titlebutton:hover,
+button.titlebutton:active,
+button.titlebutton:backdrop {
+  min-width: 13px; min-height: 13px; padding: 0; margin: 0 2px;
+  border: none; border-radius: 50%; box-shadow: none; outline: none;
+  background-image: none; background-color: #6f7686;
+  color: transparent; -gtk-icon-shadow: none;
+}
+button.titlebutton.close { background-color: #ff6b6b; }
+button.titlebutton.minimize { min-width: 0; min-height: 0; margin: 0; padding: 0; opacity: 0; }
+button.titlebutton:hover { background-color: shade(#6f7686, 1.12); }
+button.titlebutton.close:hover { background-color: shade(#ff6b6b, 1.08); }
+button.titlebutton image { margin: -2px; -gtk-icon-transform: scale(0.62); }
+button.titlebutton:hover { color: #0b0d12; }
+button.titlebutton.close:hover { color: #2a0d0d; }
+"""
+
 def gtk3(p, acc, fg):
     return f"""/* Orbe · paleta para GTK 3. Generado por orbe-style: no editar a mano. */
 @define-color accent_color {acc};
 @define-color accent_bg_color {acc};
 @define-color accent_fg_color {fg};
 {defines(p)}
-"""
+{WIDGETS3}"""
 
 def write(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -120,8 +142,8 @@ def main():
     # Plantillas de GTK 3 para orbe-style (sin acento: lo añade el script).
     share = os.path.join(ROOT, SHARE)
     write(f"{share}/gtk4.css", GTK4)
-    write(f"{share}/gtk3-dark.css", defines(DARK) + "\n")
-    write(f"{share}/gtk3-light.css", defines(LIGHT) + "\n")
+    write(f"{share}/gtk3-dark.css", defines(DARK) + "\n" + WIDGETS3)
+    write(f"{share}/gtk3-light.css", defines(LIGHT) + "\n" + WIDGETS3)
     print("ok")
 
 if __name__ == "__main__":

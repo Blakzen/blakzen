@@ -258,6 +258,7 @@ La idea: una sola forma de ventana y un solo sitio para configurar. Lo que es pe
   - Las ventanas de Orbe (Ajustes, Tienda, Instalador, Monitor, Calculadora, Descomprimir) no llevan barra de Hyprland (regla en `windows.lua`). Dibujan sus propios botones y se arrastran desde arriba con `WinChrome.qml`, que usa `startSystemMove`, así que salen las zonas de colocación de siempre.
   - La barra lateral es un panel redondeado dentro de la ventana, sin líneas de corte.
   - Las ventanas que aún llevan barra (terminal, Firefox) la tienen del color del fondo de la ventana.
+  - Las apps GTK 3 llevan los mismos círculos (en la paleta que `orbe-style` copia a `gtk-3.0/orbe-colors.css`). GTK 3 no deja cambiar el símbolo por CSS: el de maximizar es un cuadrado y no un +, y solo sale en el botón que tiene el ratón encima.
 - **Ajustes, único sitio.**
   - Impresoras dentro de Ajustes: Avahi e ipp-usb, IPP Everywhere sin controladores, predeterminada, prueba, cola y añadir por dirección. Fuera system-config-printer.
   - El lanzador encuentra las secciones de Ajustes al escribir («impresora», «wifi», «fondo»…).
@@ -268,5 +269,4 @@ La idea: una sola forma de ventana y un solo sitio para configurar. Lo que es pe
 - **Iconos.** Visores, editor y reproductores llevan la baldosa de Orbe. Firefox conserva su logo.
 - **Firefox.** Las pestañas van en la barra de título (`browser.tabs.inTitlebar` en `policies.json`, como valor por defecto: el usuario puede cambiarlo en «Personalizar barra»). Sus botones son los círculos de Orbe, con una hoja de estilo que registra `orbe.cfg` solo para la ventana del navegador. Se arrastra desde el hueco libre de la barra de pestañas, con las zonas de colocación.
 - **Pendiente.**
-  - Las apps GTK 3 (pocas: ninguna de las de serie) no tienen aún los botones de Orbe.
   - Impresoras de la red: con una simulada (`ippeveprinter`) se comprobó que aparecen solas en Ajustes y que CUPS resuelve su nombre `.local` (hizo falta `nss-mdns` y quitar el mDNS de systemd-resolved, que chocaba con Avahi). Imprimir en ella no se pudo probar porque el propio simulador responde con errores; falta una impresora real en la red.
