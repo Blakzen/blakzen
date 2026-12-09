@@ -67,6 +67,9 @@ Singleton {
             property int nightTemp: 4000
             // copias de la carpeta personal en un disco externo, cada hora con el disco conectado
             property bool backupAuto: true
+            // apps en segundo plano que no se muestran en la barra: clave → nombre (para listarlas
+            // en Ajustes también cuando no están abiertas)
+            property var trayHidden: ({})
         }
     }
 
@@ -98,6 +101,14 @@ Singleton {
         Quickshell.execDetached(["hyprctl", "eval", text.split("\n").filter(l => !l.startsWith("--")).join("\n")]);
     }
 
+    // apps de la bandeja: la clave es el título (las apps de Electron comparten el mismo id)
+    function trayKey(i) { return i.title || i.id || ""; }
+    function trayIsHidden(i) { return (adapter.trayHidden || {})[trayKey(i)] !== undefined; }
+    function setTrayHidden(key, name, hidden) {
+        const m = Object.assign({}, adapter.trayHidden || {});
+        if (hidden) m[key] = name; else delete m[key];
+        adapter.trayHidden = m;
+    }
     function setLayout(l) { adapter.kbLayout = l.layout; adapter.kbVariant = l.variant; commit(); }
     function setMonitor(name, mode, scale) {
         const m = Object.assign({}, adapter.monitors || {});

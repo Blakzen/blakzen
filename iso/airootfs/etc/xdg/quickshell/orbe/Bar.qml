@@ -22,7 +22,7 @@ PanelWindow {
 
     // apps en segundo plano (bandeja del sistema): las que piden atención, primero
     readonly property var trayItems: SystemTray.items.values
-        .filter(i => i.status !== Status.Passive || i.status === undefined)
+        .filter(i => i.status !== Status.Passive && !Prefs.trayIsHidden(i))
         .slice().sort((a, b) => (b.status === Status.NeedsAttention) - (a.status === Status.NeedsAttention))
     readonly property bool trayAttention: trayItems.some(i => i.status === Status.NeedsAttention)
     function trayName(i) { return i.title || i.tooltipTitle || i.id || "App"; }

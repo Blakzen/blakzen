@@ -3,6 +3,7 @@ import Quickshell.Io
 import Quickshell.Services.Pipewire
 import Quickshell.Networking
 import Quickshell.Services.UPower
+import Quickshell.Services.SystemTray
 import QtQuick
 import QtQuick.Effects
 
@@ -398,6 +399,16 @@ FloatingWindow {
     property var backupDisks: []
     property string backupConfirm: ""      // disco que se va a borrar, pendiente de confirmar
     property string backupNote: ""
+    // apps de la bandeja para Ajustes › Notificaciones: abiertas y ocultas, por nombre
+    readonly property var trayApps: {
+        const out = {}, hidden = Prefs.data.trayHidden || {};
+        for (const i of SystemTray.items.values) {
+            const k = Prefs.trayKey(i);
+            if (k) out[k] = { key: k, name: i.title || i.tooltipTitle || i.id, open: true, hidden: hidden[k] !== undefined };
+        }
+        for (const k in hidden) if (!out[k]) out[k] = { key: k, name: hidden[k], open: false, hidden: true };
+        return Object.values(out).sort((a, b) => a.name.localeCompare(b.name));
+    }
     property bool backupEncrypt: true      // al preparar un disco nuevo, cifrarlo (lo normal)
     property string backupAskPass: ""      // disco cifrado de otro equipo: se pide su contraseña
     Process {
@@ -1407,6 +1418,30 @@ FloatingWindow {
                         visible: Notifs.apps.length === 0
                         width: parent.width; wrapMode: Text.WordWrap
                         text: "Cuando una app te avise, aparecerá aquí para que puedas silenciarla."
+                        color: Theme.dim; font { family: Theme.ui; pixelSize: 13 }
+                    }
+
+                    // apps en segundo plano: las abiertas ahora y las que se ocultaron alguna vez
+                    Label { text: "En segundo plano"; visible: win.trayApps.length > 0 }
+                    Card {
+                        visible: win.trayApps.length > 0
+                        Repeater {
+                            model: win.trayApps
+                            Setting {
+                                required property var modelData
+                                required property int index
+                                first: index === 0
+                                title: modelData.name
+                                subtitle: (modelData.hidden ? "No se muestra en la barra" : "Se muestra en la barra")
+                                          + (modelData.open ? "" : " · No está abierta")
+                                Switch { checked: !modelData.hidden; onToggled: Prefs.setTrayHidden(modelData.key, modelData.name, !modelData.hidden) }
+                            }
+                        }
+                    }
+                    Text {
+                        visible: win.trayApps.length > 0
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "Las apps que siguen abiertas sin ventana, como las de mensajes o sincronización. Una oculta sigue funcionando; se abre desde el lanzador."
                         color: Theme.dim; font { family: Theme.ui; pixelSize: 13 }
                     }
                 }
