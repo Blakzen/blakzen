@@ -11,6 +11,8 @@ FloatingWindow {
     visible: Ui.installerOpen
     implicitWidth: 900
     implicitHeight: 620
+    // por debajo de esto la barra lateral no deja sitio al contenido
+    minimumSize: Qt.size(720, 520)
     color: Theme.window
     onVisibleChanged: if (!visible && !installing) Ui.installerOpen = false
 

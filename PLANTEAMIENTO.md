@@ -247,3 +247,26 @@ Fase 0: crear el perfil `archiso` y el script de construcción y arranque en QEM
   - Solo busca con el panel o la página abiertos, y el equipo solo es visible para otros con la página de Ajustes abierta.
   - Agente de emparejamiento: `bluetoothctl` en modo NoInputNoOutput (acepta los emparejamientos normales). Un teclado que pida teclear un código no se puede emparejar todavía.
   - Sin probar con un adaptador real: la VM no tiene, y la interfaz se revisó con dispositivos simulados.
+
+### Coherencia de las apps (9 dic 2026)
+
+La idea: una sola forma de ventana y un solo sitio para configurar. Lo que es pequeño lo hace Orbe; lo grande (gestor de archivos, visores, navegador) se queda en GNOME/Firefox, adaptado, porque rehacerlo serían meses por app y acabaría peor.
+
+- **Marco de ventana.**
+  - El plugin de barras (`orbe-hyprbars`, `packages/orbe-hyprbars/orbe.patch`) no pone barra a las apps que dibujan la suya: mira qué pidió cada app por `xdg-decoration` o por el protocolo de decoración de KDE. Así acierta también con las apps que se instalen desde la Tienda, sin listas.
+  - GTK 4 y libadwaita dibujan su propia barra, con botones que imitan los de Orbe (círculos gris y rojo; el símbolo sale al pasar por encima). El estilo está en `/usr/share/orbe/gtk/gtk4.css`, generado por `tools/gen_gtk.py`. `orbe-style` lo copia al perfil en cada inicio, así llega con las actualizaciones y lo ven también las apps de Flatpak (`flatpak override`).
+  - Las ventanas de Orbe (Ajustes, Tienda, Instalador, Monitor, Calculadora, Descomprimir) no llevan barra de Hyprland (regla en `windows.lua`). Dibujan sus propios botones y se arrastran desde arriba con `WinChrome.qml`, que usa `startSystemMove`, así que salen las zonas de colocación de siempre.
+  - La barra lateral es un panel redondeado dentro de la ventana, sin líneas de corte.
+  - Las ventanas que aún llevan barra (terminal, Firefox) la tienen del color del fondo de la ventana.
+- **Ajustes, único sitio.**
+  - Impresoras dentro de Ajustes: Avahi e ipp-usb, IPP Everywhere sin controladores, predeterminada, prueba, cola y añadir por dirección. Fuera system-config-printer.
+  - El lanzador encuentra las secciones de Ajustes al escribir («impresora», «wifi», «fondo»…).
+  - Las herramientas sueltas que traen los paquetes (CUPS, Qt, lstopo, Avahi…) quedan ocultas con entradas `NoDisplay` en `/usr/local/share/applications`, que van en `orbe-desktop`.
+- **Apps propias.**
+  - Calculadora (`Calculator.qml`), que sustituye a la de GNOME.
+  - Descomprimir (`orbe-extraer` + `Extract.qml`, con bsdtar), que sustituye a File Roller. Comprimir ya lo hace Archivos.
+- **Iconos.** Visores, editor y reproductores llevan la baldosa de Orbe. Firefox conserva su logo.
+- **Pendiente.**
+  - Firefox con las pestañas en la barra (como Safari): ahora va con la barra de Orbe encima.
+  - Las apps GTK 3 (pocas: ninguna de las de serie) no tienen aún los botones de Orbe.
+  - Impresoras de la red: con una simulada (`ippeveprinter`) se comprobó que aparecen solas en Ajustes y que CUPS resuelve su nombre `.local` (hizo falta `nss-mdns` y quitar el mDNS de systemd-resolved, que chocaba con Avahi). Imprimir en ella no se pudo probar porque el propio simulador responde con errores; falta una impresora real en la red.

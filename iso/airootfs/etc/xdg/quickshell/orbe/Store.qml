@@ -10,6 +10,8 @@ FloatingWindow {
     visible: Ui.storeOpen
     implicitWidth: 1080
     implicitHeight: 720
+    // por debajo de esto la barra lateral no deja sitio al contenido
+    minimumSize: Qt.size(760, 480)
     color: Theme.window
     onVisibleChanged: {
         if (!visible) { Ui.storeOpen = false; return; }

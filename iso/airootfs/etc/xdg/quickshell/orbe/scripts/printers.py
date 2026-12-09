@@ -59,7 +59,8 @@ for name in dict.fromkeys(l.strip() for l in run("lpstat", "-e").splitlines() if
         "state": {"4": "busy", "5": "stopped"}.get(st, "idle"),
         "reason": "" if reason in ("none", "") else reason.split(",")[0],
         "default": name == default,
-        "fixed": name in fixed,
+        # las que CUPS crea al imprimir en una de la red son temporales: no se «quitan»
+        "fixed": name in fixed and o.get("printer-is-temporary") != "true",
         "jobs": jobs.get(name, 0),
     })
 
