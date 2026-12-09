@@ -93,6 +93,8 @@ El problema no es que falten escritorios, es la **inconsistencia**: dos toolkits
   - La red la lleva NetworkManager (con wpa_supplicant), en lugar de systemd-networkd. Los DNS van a systemd-resolved.
   - El preset `/etc/systemd/system-preset/10-orbe.preset` evita que el primer arranque, sin machine-id, vuelva a encender networkd.
   - Probado en QEMU con radios simuladas (`mac80211_hwsim` + `hostapd`, script `.cache/vm/shots/wifi-ap.sh`). Falta probarlo con una tarjeta wifi real.
+- **Quickshell y Qt desacompasados** (9 dic 2026): la ISO trae `quickshell 0.3.2-1` de `extra`, compilado contra Qt 6.12.0, con Qt 6.12.1. Quickshell avisa de que puede fallar (usa API privada de Qt). En la VM no ha fallado nada. Arreglo: reconstruir la ISO cuando Arch saque `quickshell` recompilado, o compilarlo en un repositorio propio (`/home/custompkgs` ya está previsto en `pacman.conf`).
+- **Por probar en el portátil:** batería, brillo, teclas especiales, tapa, suspensión real, Bluetooth, wifi real, OpenVPN con un servidor real y el cifrado con el teclado del equipo.
 
 ## Siguiente paso
 
