@@ -48,7 +48,13 @@ Singleton {
         return out;
     }
 
-    function entry(id) { return DesktopEntries.byId(id) ?? DesktopEntries.heuristicLookup(id); }
+    // leer la lista hace que el icono y el nombre se recalculen cuando se carga (tarda un poco al
+    // arrancar) o cambia: sin eso, una app cuya ventana no se llama como su icono (Chrome:
+    // google-chrome / com.google.Chrome) se quedaba con el icono genérico
+    function entry(id) {
+        if (DesktopEntries.applications.values.length === 0) return null;
+        return DesktopEntries.byId(id) ?? DesktopEntries.heuristicLookup(id);
+    }
     function name(id) {
         if (known[id]) return known[id].name;
         const e = entry(id);
