@@ -6,7 +6,7 @@ pkgver=${BLAKZEN_VER:-0}
 pkgrel=1
 pkgdesc="Escritorio de Blakzen OS"
 arch=(any)
-url="https://blakzen.invalid"
+url="https://blakzen.com"
 license=(GPL-3.0-or-later)
 depends=(quickshell hyprland blakzen-hyprbars btrfs-progs flatpak cliphist wl-clipboard slurp grim libnotify
          gst-libav gst-plugins-bad gst-plugins-ugly fwupd pacman-contrib

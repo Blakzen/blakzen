@@ -1,6 +1,7 @@
 pragma Singleton
 
 import Quickshell
+import Quickshell.Io
 import QtQuick
 
 // Catálogo de fondos, por secciones como en Ajustes → Apariencia:
@@ -33,6 +34,20 @@ Singleton {
 
     readonly property var sections: [{ title: "Blakzen", items: blakzen }]
         .concat(nature.map(s => ({ title: s[0], items: s[1].map(i => ({ key: "naturaleza/" + i[0], name: i[1] })) })))
+
+    // créditos de las fotos de naturaleza (creditos.json, de tools/fondos_naturaleza.py): sus licencias
+    // CC BY y CC BY-SA piden citar al autor, y Ajustes → Apariencia lo hace con la foto elegida
+    property var credits: ({})
+    FileView {
+        path: fondos.dir + "naturaleza/creditos.json"
+        printErrors: false
+        onLoaded: { try { fondos.credits = JSON.parse(text()); } catch (e) { fondos.credits = {}; } }
+    }
+    // { nombre, autor, licencia, original } de una foto de naturaleza; null para el resto
+    function credit(key) {
+        const k = resolve(key);
+        return k.startsWith("naturaleza/") ? (credits[k.slice(11)] || null) : null;
+    }
 
     readonly property var known: sections.reduce((acc, s) => acc.concat(s.items.map(i => i.key)), [])
 

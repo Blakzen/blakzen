@@ -2362,6 +2362,21 @@ FloatingWindow {
                         }
                     }
                     Text {
+                        // crédito de la foto de naturaleza elegida (lo piden sus licencias)
+                        readonly property var c: Fondos.credit(Prefs.data.wallpaper)
+                        visible: c !== null
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        textFormat: Text.StyledText
+                        text: c ? "Foto actual: " + c.nombre + ", de " + c.autor + " (" + c.licencia + "). "
+                            + "<a href=\"" + c.original + "\">Ver el original</a>" : ""
+                        color: Theme.text
+                        linkColor: Theme.accent
+                        font { family: Theme.ui; pixelSize: Theme.px(13) }
+                        onLinkActivated: link => Qt.openUrlExternally(link)
+                        HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                    }
+                    Text {
                         width: parent.width
                         wrapMode: Text.Wrap
                         text: "Los fondos de Blakzen cambian solos con el modo claro u oscuro. Las fotos de naturaleza son de Wikimedia Commons, "

@@ -1,0 +1,122 @@
+{
+ "montes-1": {
+  "nombre": "Lago Louise",
+  "autor": "Chensiyuan",
+  "licencia": "CC BY-SA 4.0",
+  "original": "https://commons.wikimedia.org/wiki/File:1_lake_louise_pano_2019.jpg"
+ },
+ "montes-2": {
+  "nombre": "Lago Mystery",
+  "autor": "Michal Klajban",
+  "licencia": "CC BY-SA 4.0",
+  "original": "https://commons.wikimedia.org/wiki/File:Lake_Mystery,_Canterbury,_New_Zealand_05.jpg"
+ },
+ "montes-3": {
+  "nombre": "Watzmann",
+  "autor": "Jörg Braukmann",
+  "licencia": "CC BY-SA 4.0",
+  "original": "https://commons.wikimedia.org/wiki/File:Watzmann_mit_Sch%C3%B6nfeldspitze.jpg"
+ },
+ "montes-4": {
+  "nombre": "Flatirons",
+  "autor": "Tyler Cipriani",
+  "licencia": "CC BY-SA 4.0",
+  "original": "https://commons.wikimedia.org/wiki/File:Flatirons_Sunrise.jpg"
+ },
+ "montes-5": {
+  "nombre": "Rainier",
+  "autor": "Timothy A. Gonsalves",
+  "licencia": "CC BY-SA 4.0",
+  "original": "https://commons.wikimedia.org/wiki/File:Rainier_Aerial_West_Close_Washington_Mar23_R16_07149.jpg"
+ },
+ "mar-1": {
+  "nombre": "Atardecer",
+  "autor": "Christian Ferrer",
+  "licencia": "CC BY 4.0",
+  "original": "https://commons.wikimedia.org/wiki/File:Sunset_on_the_Aresquiers_beach.jpg"
+ },
+ "mar-2": {
+  "nombre": "Cayo Coco",
+  "autor": "Didier Baertschiger",
+  "licencia": "CC BY-SA 2.0",
+  "original": "https://commons.wikimedia.org/wiki/File:Cuba_-_Cayo_Coco.jpg"
+ },
+ "mar-3": {
+  "nombre": "Báltico",
+  "autor": "Jar.ciurus",
+  "licencia": "CC BY 3.0",
+  "original": "https://commons.wikimedia.org/wiki/File:Plaza_Pustkowo_1.jpg"
+ },
+ "mar-4": {
+  "nombre": "Doce Apóstoles",
+  "autor": "Dietmar Rabich",
+  "licencia": "CC BY-SA 4.0",
+  "original": "https://commons.wikimedia.org/wiki/File:Princetown_(AU),_Port_Campbell_National_Park,_Twelve_Apostles_--_2019_--_0930.jpg"
+ },
+ "mar-5": {
+  "nombre": "Second Beach",
+  "autor": "King of Hearts",
+  "licencia": "CC BY-SA 4.0",
+  "original": "https://commons.wikimedia.org/wiki/File:Second_Beach_Olympic_June_2018_008.jpg"
+ },
+ "bosque-1": {
+  "nombre": "Hallasan",
+  "autor": "Basile Morin",
+  "licencia": "CC BY-SA 4.0",
+  "original": "https://commons.wikimedia.org/wiki/File:Wooden_staircase_steps_in_the_forest_of_Hallasan_Park_Eorimok_Trail_at_dusk_on_Jeju_Island_in_South_Korea.jpg"
+ },
+ "bosque-2": {
+  "nombre": "Montriond",
+  "autor": "Krzysztof Golik",
+  "licencia": "CC BY-SA 4.0",
+  "original": "https://commons.wikimedia.org/wiki/File:Lac_de_Montriond_06.jpg"
+ },
+ "bosque-3": {
+  "nombre": "Tahoe",
+  "autor": "John D.",
+  "licencia": "CC BY 2.0",
+  "original": "https://commons.wikimedia.org/wiki/File:Lake_Tahoe_at_morning_-_7-2023.jpg"
+ },
+ "bosque-4": {
+  "nombre": "Niebla",
+  "autor": "Abrget47j",
+  "licencia": "CC BY-SA 3.0",
+  "original": "https://commons.wikimedia.org/wiki/File:Hommikune_udu_Kakerdaja_rabas.jpg"
+ },
+ "bosque-5": {
+  "nombre": "Almsee",
+  "autor": "Isiwal",
+  "licencia": "CC BY-SA 4.0",
+  "original": "https://commons.wikimedia.org/wiki/File:Almsee_Nordbucht-4224.jpg"
+ },
+ "cielo-1": {
+  "nombre": "Lofoten",
+  "autor": "Johannes Groll followhansi",
+  "licencia": "CC0",
+  "original": "https://commons.wikimedia.org/wiki/File:Lofoten,_Norway_(Unsplash).jpg"
+ },
+ "cielo-2": {
+  "nombre": "Mývatn",
+  "autor": "Giles Laurent",
+  "licencia": "CC BY-SA 4.0",
+  "original": "https://commons.wikimedia.org/wiki/File:039_Northern_lights_over_M%C3%BDvatn_(Iceland)_Photo_by_Giles_Laurent.jpg"
+ },
+ "cielo-3": {
+  "nombre": "Øksfjorden",
+  "autor": "Ximonic (Simo Räsänen)",
+  "licencia": "CC BY-SA 4.0",
+  "original": "https://commons.wikimedia.org/wiki/File:Low_sunlight_at_%C3%98ksfjorden_in_Loppa,_Troms_og_Finnmark,_Norway,_2022_August.jpg"
+ },
+ "cielo-4": {
+  "nombre": "Sobre las nubes",
+  "autor": "Dietmar Rabich",
+  "licencia": "CC BY-SA 4.0",
+  "original": "https://commons.wikimedia.org/wiki/File:Gu%C3%ADa_de_Isora_(Tenerife,_Spain),_Mirador_de_Chio_--_2026_--_5466.jpg"
+ },
+ "cielo-5": {
+  "nombre": "Cirros",
+  "autor": "Ximonic (Simo Räsänen)",
+  "licencia": "CC BY-SA 3.0",
+  "original": "https://commons.wikimedia.org/wiki/File:Cirrus_front_over_Austnesfjorden,_Austv%C3%A5g%C3%B8ya,_Lofoten,_Norway,_2015_April.jpg"
+ }
+}

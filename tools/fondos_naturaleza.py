@@ -27,6 +27,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "iso/airootfs/usr/share/backgrounds/blakzen/naturaleza")
 W, H = 3840, 2400
 UA = {"User-Agent": "BlakzenWallpapers/1.0 (fondos de un sistema libre)"}
+# autores cuyo campo en Commons no es solo un nombre (avisos, correos…): se cita el nombre
+AUTORES = {"montes-5": "Timothy A. Gonsalves"}
 LICENSES = re.compile(r"^(CC0|Public domain|PD\b|CC BY(-SA)? (2\.0|2\.5|3\.0|4\.0))", re.I)
 
 # sección → [(clave, nombre, archivo en Commons, encuadre vertical 0 arriba … 1 abajo)]
@@ -106,7 +108,7 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     credits = ["Fotos de naturaleza de los fondos de Blakzen, de Wikimedia Commons.",
                "Recortadas a 16:10; por lo demás, sin cambios. Cada una conserva su licencia.", ""]
-    qml = []
+    qml, js = [], {}
     for section, items in FOTOS:
         qml.append('        ["%s", [%s]],' % (section, ", ".join('["%s", "%s"]' % (k, n) for k, n, _t, _f in items)))
         credits.append("── " + section)
@@ -120,10 +122,15 @@ def main():
                 im.save(path, quality=86, optimize=True, progressive=True)
                 im.resize((480, 300), Image.LANCZOS).save(os.path.join(OUT, key + ".thumb.jpg"), quality=86)
                 print(path, os.path.getsize(path) // 1024, "KB")
-            credits += ["%s (%s.jpg)" % (name, key), "  Autor: " + i["artist"], "  Licencia: " + i["license"],
+            autor = AUTORES.get(key, i["artist"])
+            credits += ["%s (%s.jpg)" % (name, key), "  Autor: " + autor, "  Licencia: " + i["license"],
                         "  Original: " + i["page"], ""]
+            js[key] = dict(nombre=name, autor=autor, licencia=i["license"], original=i["page"])
     with open(os.path.join(OUT, "CREDITOS.txt"), "w") as f:
         f.write("\n".join(credits))
+    # lo mismo para Ajustes → Apariencia, que enseña el crédito de la foto elegida
+    with open(os.path.join(OUT, "creditos.json"), "w") as f:
+        json.dump(js, f, ensure_ascii=False, indent=1)
     print("\nPara Fondos.qml:\n" + "\n".join(qml))
 
 
