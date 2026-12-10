@@ -30,7 +30,13 @@ PanelWindow {
     property string icon: "volume"
     property real value: 0
     property string label: ""
-    function show(i, v, l) { icon = i; value = v; label = l; shown = true; hide.restart(); }
+    function show(i, v, l) {
+        icon = i; value = v; label = l; shown = true; hide.restart();
+        // lector de pantalla: lo mismo, dicho (el lector ya anuncia él mismo que se activa)
+        if (A11y.reader && i !== "accessibility") sayLater.restart();
+    }
+    readonly property string spoken: (icon === "volume" ? "Volumen " : icon === "sun" ? "Brillo " : "") + label
+    Timer { id: sayLater; interval: 120; onTriggered: card.Accessible.announce(osd.spoken) }
     Timer { id: hide; interval: 1400; onTriggered: osd.shown = false }
 
     function volumeLabel(a) { return a.muted ? "silencio" : Math.round(a.volume * 100) + " %"; }

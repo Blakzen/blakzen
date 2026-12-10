@@ -35,7 +35,15 @@ PanelWindow {
                 // entra deslizándose desde la derecha
                 opacity: 0
                 transform: Translate { id: slide; x: 40 }
-                Component.onCompleted: enter.start()
+                Component.onCompleted: {
+                    enter.start();
+                    // lector de pantalla: el aviso se lee al llegar (sin etiquetas HTML del cuerpo)
+                    if (A11y.reader && modelData) {
+                        const body = (modelData.body || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+                        const msg = "Aviso de " + (modelData.appName || "una app") + ": " + (modelData.summary || "") + (body ? ". " + body : "");
+                        Qt.callLater(() => card.Accessible.announce(msg));
+                    }
+                }
                 ParallelAnimation {
                     id: enter
                     NumberAnimation { target: card; property: "opacity"; to: 1; duration: Theme.dur(180); easing.type: Easing.OutCubic }

@@ -17,7 +17,12 @@ FloatingWindow {
     // por debajo de esto la barra lateral no deja sitio al contenido
     minimumSize: Qt.size(720, 480)
     color: Theme.window
-    onVisibleChanged: if (!visible) Ui.settingsOpen = false
+    onVisibleChanged: if (!visible) Ui.settingsOpen = false; else Qt.callLater(focusRail)
+    // al abrir, el teclado empieza en la sección actual de la barra lateral
+    function focusRail() {
+        const it = railList.itemAt(sections.findIndex(x => x.key === section));
+        if (it) it.forceActiveFocus();
+    }
 
     readonly property var sections: [
         { key: "cuenta", name: "Cuenta", icon: "user" },
@@ -38,6 +43,20 @@ FloatingWindow {
         { key: "acerca", name: "Sistema", icon: "info" }
     ]
     readonly property string section: Ui.settingsSection
+
+    // ── teclado y lector de pantalla ──
+    // fila de ajuste que contiene un control: su título y explicación dan nombre al control
+    function rowOf(item) { for (let p = item; p; p = p.parent) if (p.isSettingRow === true) return p; return null; }
+    function rowTitle(item) { const r = rowOf(item); return r ? r.title : ""; }
+    function rowText(item) { const r = rowOf(item); return r ? r.subtitle : ""; }
+    // al llegar con Tab a un control fuera de la vista, la página se desplaza hasta él
+    function reveal(item) {
+        if (!item || !flick.contentItem) return;
+        const p = item.mapToItem(flick.contentItem, 0, 0);
+        if (p.y < flick.contentY + 12) flick.contentY = Math.max(0, p.y - 24);
+        else if (p.y + item.height > flick.contentY + flick.height - 12)
+            flick.contentY = Math.min(Math.max(0, flick.contentHeight - flick.height), p.y + item.height - flick.height + 24);
+    }
     function shows(key) { return win.visible && win.section === key; }
 
     readonly property var es: Qt.locale("es_ES")
@@ -164,6 +183,16 @@ FloatingWindow {
         }
     }
 
+    // aro del control que tiene el foco del teclado
+    component FocusRing: Rectangle {
+        anchors { fill: parent; margins: -3 }
+        radius: (parent && parent.radius !== undefined ? parent.radius : 8) + 3
+        color: "transparent"
+        border { width: 2; color: Theme.accent }
+        visible: parent ? parent.activeFocus : false
+        onVisibleChanged: if (visible) win.reveal(parent)
+    }
+
     component Label: Text {
         color: Theme.dim
         topPadding: 10
@@ -173,6 +202,9 @@ FloatingWindow {
     component Title: Column {
         property string title
         property string subtitle
+        Accessible.role: Accessible.Heading
+        Accessible.name: title
+        Accessible.description: subtitle
         spacing: 6
         width: parent ? parent.width : 400
         bottomPadding: 6
@@ -202,6 +234,7 @@ FloatingWindow {
         property string title
         property string subtitle
         property bool first: false
+        readonly property bool isSettingRow: true
         default property alias control: slot.data
         width: parent ? parent.width : 600
         // si el control es ancho (con el texto grande, sobre todo), va debajo del texto y no lo aplasta
@@ -237,6 +270,16 @@ FloatingWindow {
         height: 46
         radius: 14
         color: opArea.containsMouse ? Theme.hover : "transparent"
+        activeFocusOnTab: true
+        Accessible.role: Accessible.RadioButton
+        Accessible.name: op.title + (op.detail ? ", " + op.detail : "")
+        Accessible.checkable: true
+        Accessible.checked: op.selected
+        Accessible.focusable: true
+        Accessible.onPressAction: op.picked()
+        Keys.onSpacePressed: op.picked()
+        Keys.onReturnPressed: op.picked()
+        FocusRing { anchors.margins: 1 }
         Divider { visible: !op.first && !opArea.containsMouse }
         Text {
             anchors { left: parent.left; leftMargin: 16; right: opDetail.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
@@ -263,8 +306,21 @@ FloatingWindow {
     component Switch: Rectangle {
         id: sw
         property bool checked: false
+        property string label: ""          // sin él, el título de su fila
         signal toggled()
         width: 42; height: 24; radius: 12
+        activeFocusOnTab: true
+        Accessible.role: Accessible.CheckBox
+        Accessible.name: sw.label || win.rowTitle(sw)
+        Accessible.description: win.rowText(sw)
+        Accessible.checkable: true
+        Accessible.checked: sw.checked
+        Accessible.focusable: true
+        Accessible.onPressAction: sw.toggled()
+        Accessible.onToggleAction: sw.toggled()
+        Keys.onSpacePressed: sw.toggled()
+        Keys.onReturnPressed: sw.toggled()
+        FocusRing {}
         color: checked ? Theme.accent : Theme.alpha(Theme.text, 0.18)
         Behavior on color { ColorAnimation { duration: Theme.dur(140) } }
         Rectangle {
@@ -284,6 +340,16 @@ FloatingWindow {
         signal moved(real v)
         readonly property real frac: Math.max(0, Math.min(1, (value - from) / (to - from)))
         width: 240; height: 24
+        property real radius: 6
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Slider
+        Accessible.name: win.rowTitle(sl) + ", " + Math.round(sl.frac * 100) + " %"
+        Accessible.focusable: true
+        Keys.onLeftPressed: sl.moved(Math.max(sl.from, sl.value - (sl.to - sl.from) / 20))
+        Keys.onRightPressed: sl.moved(Math.min(sl.to, sl.value + (sl.to - sl.from) / 20))
+        Keys.onDownPressed: sl.moved(Math.max(sl.from, sl.value - (sl.to - sl.from) / 20))
+        Keys.onUpPressed: sl.moved(Math.min(sl.to, sl.value + (sl.to - sl.from) / 20))
+        FocusRing {}
         Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 5; radius: 3; color: Theme.line }
         Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width * sl.frac; height: 5; radius: 3; color: Theme.accent }
         Rectangle {
@@ -309,6 +375,14 @@ FloatingWindow {
         anchors.verticalCenter: parent.verticalCenter
         width: 116; height: 34; radius: 9
         color: Theme.hover
+        activeFocusOnTab: true
+        Accessible.role: Accessible.SpinBox
+        Accessible.name: NightLight.clock(tb.minutes)
+        Accessible.description: win.rowTitle(tb) + ". Flechas arriba y abajo: media hora más o menos."
+        Accessible.focusable: true
+        Keys.onUpPressed: tb.changed((tb.minutes + 30) % 1440)
+        Keys.onDownPressed: tb.changed((tb.minutes + 1410) % 1440)
+        FocusRing {}
         Text {
             anchors.centerIn: parent
             text: NightLight.clock(tb.minutes)
@@ -347,6 +421,17 @@ FloatingWindow {
                 required property var modelData
                 readonly property bool on: modelData.value === seg.current
                 width: segText.implicitWidth + 24; height: 32; radius: 9
+                activeFocusOnTab: true
+                Accessible.role: Accessible.RadioButton
+                Accessible.name: modelData.label
+                Accessible.description: win.rowTitle(seg)
+                Accessible.checkable: true
+                Accessible.checked: on
+                Accessible.focusable: true
+                Accessible.onPressAction: seg.picked(modelData.value)
+                Keys.onSpacePressed: seg.picked(modelData.value)
+                Keys.onReturnPressed: seg.picked(modelData.value)
+                FocusRing {}
                 color: on ? Theme.alpha(Theme.accent, 0.16) : segArea.containsMouse ? Theme.hover : Theme.alpha(Theme.text, 0.05)
                 border { width: 1; color: on ? Theme.alpha(Theme.accent, 0.5) : "transparent" }
                 Text { id: segText; anchors.centerIn: parent; text: modelData.label; color: on ? Theme.accent : Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.Medium } }
@@ -361,6 +446,15 @@ FloatingWindow {
         property bool primary: false
         signal clicked()
         width: Math.max(96, btnText.implicitWidth + 30); height: 34; radius: 10
+        activeFocusOnTab: visible
+        Accessible.role: Accessible.Button
+        Accessible.name: btn.text
+        Accessible.description: win.rowTitle(btn)
+        Accessible.focusable: true
+        Accessible.onPressAction: btn.clicked()
+        Keys.onSpacePressed: btn.clicked()
+        Keys.onReturnPressed: btn.clicked()
+        FocusRing {}
         color: primary ? Theme.accent : btnArea.containsMouse ? Theme.alpha(Theme.text, 0.14) : Theme.alpha(Theme.text, 0.07)
         Text { id: btnText; anchors.centerIn: parent; text: btn.text; color: btn.primary ? Theme.onAccent : Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.DemiBold } }
         MouseArea { id: btnArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: btn.clicked() }
@@ -386,6 +480,9 @@ FloatingWindow {
             color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14) }
             clip: true
             onAccepted: fld.accepted()
+            activeFocusOnTab: true
+            // «Por su dirección, 192.168.1.50», «Contraseña, Otra vez»
+            Accessible.name: [win.rowTitle(fld), fld.placeholder].filter(t => t).join(", ")
             Text { visible: !parent.text; anchors.verticalCenter: parent.verticalCenter; text: fld.placeholder; color: Theme.alpha(Theme.dim, 0.7); font: parent.font }
         }
     }
@@ -791,6 +888,9 @@ FloatingWindow {
         anchors.fill: parent
         focus: true
         Keys.onEscapePressed: Ui.settingsOpen = false
+        // sin ningún control con el foco (tras pinchar en una zona vacía), Tab vuelve a la barra lateral
+        Keys.onTabPressed: win.focusRail()
+        Keys.onBacktabPressed: win.focusRail()
 
         // barra lateral con las secciones
         Rectangle {
@@ -814,11 +914,28 @@ FloatingWindow {
                 width: parent.width - 32
                 spacing: 2
                 Repeater {
+                    id: railList
                     model: win.sections
                     Rectangle {
+                        id: railItem
                         required property var modelData
+                        required property int index
                         readonly property bool on: win.section === modelData.key
                         width: parent.width; height: 40; radius: 10
+                        function pick() { Ui.settingsSection = modelData.key; win.actionError = ""; flick.contentY = 0; }
+                        // flechas: sección anterior o siguiente (y la abre); Tab: a su contenido
+                        activeFocusOnTab: on
+                        Accessible.role: Accessible.PageTab
+                        Accessible.name: modelData.name
+                        Accessible.selectable: true
+                        Accessible.selected: on
+                        Accessible.focusable: true
+                        Accessible.onPressAction: pick()
+                        Keys.onUpPressed: { const it = railList.itemAt(Math.max(0, index - 1)); it.pick(); it.forceActiveFocus(); }
+                        Keys.onDownPressed: { const it = railList.itemAt(Math.min(railList.count - 1, index + 1)); it.pick(); it.forceActiveFocus(); }
+                        Keys.onSpacePressed: pick()
+                        Keys.onReturnPressed: pick()
+                        FocusRing {}
                         color: on ? Theme.alpha(Theme.text, Theme.light ? 0.07 : 0.08) : railArea.containsMouse ? Theme.hover : "transparent"
                         Row {
                             anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
@@ -839,7 +956,7 @@ FloatingWindow {
                         MouseArea {
                             id: railArea
                             anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                            onClicked: { Ui.settingsSection = modelData.key; win.actionError = ""; flick.contentY = 0; }
+                            onClicked: railItem.pick()
                         }
                     }
                 }
@@ -1661,7 +1778,7 @@ FloatingWindow {
                     }
                     Text {
                         width: parent.width; wrapMode: Text.WordWrap
-                        text: "El lector funciona en Archivos, Firefox y las apps de GNOME. La barra, el lanzador y Ajustes de Orbe todavía no se leen."
+                        text: "Se leen Ajustes (Tab y flechas para moverse, Espacio para elegir), el lanzador, los avisos y los cambios de volumen y brillo, además de Archivos, Firefox y las apps de GNOME. Al panel rápido y a la barra todavía no se llega con el teclado."
                         color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
                     }
                 }

@@ -378,6 +378,10 @@ PanelWindow {
         id: button
         signal clicked()
         property bool active: false
+        property string label: ""          // para el lector de pantalla
+        Accessible.role: Accessible.Button
+        Accessible.name: label
+        Accessible.onPressAction: button.clicked()
         readonly property bool hovered: area.containsMouse
         default property alias content: holder.data
         height: 38
@@ -447,6 +451,7 @@ PanelWindow {
             BarButton {
                 width: label.implicitWidth + 24
                 active: Ui.launcherOpen
+                label: "Lanzador de apps"
                 onClicked: Ui.launcherOpen = !Ui.launcherOpen
                 Row {
                     id: label
@@ -537,6 +542,7 @@ PanelWindow {
                     readonly property string own: Dock.ownIcon(modelData)
                     width: 46
                     active: focused
+                    label: Dock.name(modelData) + (running ? (wins.length > 1 ? ", " + wins.length + " ventanas" : ", abierta") : "")
                     onClicked: Dock.activate(modelData)
                     MouseArea {
                         anchors.fill: parent
@@ -577,6 +583,7 @@ PanelWindow {
             visible: Recorder.recording
             anchors { right: statusButton.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
             width: recRow.implicitWidth + 24
+            label: "Grabando la pantalla, " + Recorder.elapsed + ". Parar"
             onClicked: Recorder.stop()
             Row {
                 id: recRow
@@ -613,6 +620,7 @@ PanelWindow {
             anchors { right: recButton.visible ? recButton.left : statusButton.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
             width: trayRowBar.implicitWidth + 20
             active: trayPop.visible
+            label: "En segundo plano: " + bar.trayItems.map(i => bar.trayName(i)).join(", ")
             onClicked: trayPop.visible ? trayPop.visible = false : trayPop.show(trayButton)
             Row {
                 id: trayRowBar
@@ -664,6 +672,9 @@ PanelWindow {
             anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
             width: status.implicitWidth + 24
             active: Ui.panelOpen
+            label: "Panel rápido. Son las " + Qt.formatDateTime(clock.date, "HH:mm")
+                   + (Power.hasBattery ? ", batería al " + Power.percent + " %" : "")
+                   + (Notifs.unread > 0 ? ", " + Notifs.unread + (Notifs.unread === 1 ? " aviso sin ver" : " avisos sin ver") : "")
             onClicked: Ui.panelOpen = !Ui.panelOpen
             Row {
                 id: status

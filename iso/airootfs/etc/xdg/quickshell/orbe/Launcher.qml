@@ -140,6 +140,20 @@ Scope {
 
         property int selected: 0
         readonly property string q: input.text.trim()
+
+        // lector de pantalla: el foco se queda en la búsqueda, así que se anuncia lo elegido
+        // (con una pausa al escribir, para no leer cada letra)
+        readonly property string spoken: {
+            if (root.mode === "emoji") {
+                const e = emojiResults[selected];
+                return e ? e[1] : (q ? "Ningún emoji" : "");
+            }
+            const r = results[selected];
+            if (!r) return q ? "Sin resultados" : "";
+            return r.name.replace(/^= /, "igual a ") + (r.detail ? ", " + r.detail : "") + ", " + (selected + 1) + " de " + results.length;
+        }
+        onSpokenChanged: if (visible && A11y.reader) sayLater.restart()
+        Timer { id: sayLater; interval: 350; onTriggered: if (win.spoken) input.Accessible.announce(win.spoken) }
         readonly property int cols: 10
 
         // lo que se ve en Apps y Portapapeles: { name, detail, icon, run }
@@ -211,7 +225,10 @@ Scope {
         onVisibleChanged: if (visible) { input.text = ""; selected = 0; input.forceActiveFocus(); if (root.mode === "clip") clipList.running = true; }
         Connections {
             target: root
-            function onModeChanged() { win.selected = 0; input.text = ""; if (root.mode === "clip") clipList.running = true; }
+            function onModeChanged() {
+                win.selected = 0; input.text = ""; if (root.mode === "clip") clipList.running = true;
+                if (A11y.reader) input.Accessible.announce(root.mode === "clip" ? "Portapapeles" : root.mode === "emoji" ? "Emojis" : "Apps");
+            }
         }
 
         MouseArea { anchors.fill: parent; onClicked: Ui.launcherOpen = false }
@@ -241,6 +258,8 @@ Scope {
                         selectionColor: Theme.alpha(Theme.accent, 0.4)
                         font { family: Theme.ui; pixelSize: Theme.px(20); weight: Font.Medium }
                         clip: true
+                        Accessible.name: root.mode === "clip" ? "Buscar en lo copiado" : root.mode === "emoji" ? "Buscar emojis" : "Buscar apps y archivos, o hacer cuentas"
+                        Accessible.description: "Flechas para elegir, Intro para abrir, Tab para cambiar entre Apps, Portapapeles y Emojis"
                         onTextChanged: { win.selected = 0; fileLater.restart(); }
                         Keys.onEscapePressed: Ui.launcherOpen = false
                         Keys.onReturnPressed: win.activate()

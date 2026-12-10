@@ -51,20 +51,24 @@ Singleton {
         function onTextScaleChanged() { applyLater.restart(); }
         function onHighContrastChanged() { applyLater.restart(); }
         function onReduceMotionChanged() { applyLater.restart(); Prefs.commit(); }
+        // se mira Prefs.data y no a11y.reader: este aviso puede llegar antes de que se actualice
         function onScreenReaderChanged() {
+            const on = Prefs.data.screenReader;
             applyLater.restart();
-            orca.running = a11y.reader;
-            a11y.notice("accessibility", a11y.reader ? 1 : 0, a11y.reader ? "Lector de pantalla activado" : "Lector de pantalla desactivado");
+            orca.running = on;
+            if (!on) Quickshell.execDetached(["sh", "-c", "pkill -u \"$(id -u)\" -x orca"]);
+            a11y.notice("accessibility", on ? 1 : 0, on ? "Lector de pantalla activado" : "Lector de pantalla desactivado");
         }
     }
 
-    // Orca; si se cae estando activado, se vuelve a lanzar
+    // Orca; si se cae estando activado, se vuelve a lanzar. Si ya hay uno (la barra se ha reiniciado),
+    // se adopta: no se corta la voz; solo se lanza otro cuando ese termine.
     Process {
         id: orca
-        command: ["orca", "--replace"]
-        onExited: if (a11y.reader) relaunch.restart()
+        command: ["sh", "-c", "p=$(pgrep -u \"$(id -u)\" -x orca | head -1); if [ -n \"$p\" ]; then exec tail --pid=\"$p\" -f /dev/null; else exec orca; fi"]
+        onExited: if (Prefs.data.screenReader) relaunch.restart()
     }
-    Timer { id: relaunch; interval: 2000; onTriggered: if (a11y.reader) orca.running = true }
+    Timer { id: relaunch; interval: 2000; onTriggered: if (Prefs.data.screenReader) orca.running = true }
 
     Component.onCompleted: { apply(); orca.running = reader; }
 }
