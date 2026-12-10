@@ -4,13 +4,21 @@
 #   publicar/iso/           la ISO, su .sig y SHA256SUMS (también firmado)
 #   publicar/orbe.asc       la clave pública (va en la web y en orbe-keyring)
 # No sube nada: eso se hace a mano (rsync/scp) cuando esté decidido el alojamiento.
-#   ORBE_CLAVE=<id o correo de la clave GPG> tools/publicar.sh
-# Una clave nueva, si aún no existe (sin caducidad, solo para firmar):
-#   gpg --quick-gen-key "Orbe OS <firma@DOMINIO>" ed25519 sign never
+#   tools/publicar.sh        (clave y servidor de distribucion.conf; la clave, con tools/crear-clave.sh)
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-key="${ORBE_CLAVE:?Falta ORBE_CLAVE (id o correo de la clave GPG de firma)}"
+. "$root/tools/distribucion.sh"
+key="${ORBE_CLAVE:?Falta ORBE_CLAVE en distribucion.conf (créala con tools/crear-clave.sh)}"
 gpg --list-secret-keys "$key" >/dev/null 2>&1 || { echo "No encuentro la clave secreta «$key» en gpg" >&2; exit 1; }
+# orbe-keyring tiene que llevar esta misma clave: si no, los sistemas instalados rechazarían todo
+fpr=$(gpg --with-colons --fingerprint "$key" | awk -F: '/^fpr/ {print $10; exit}')
+asc="$root/packages/orbe-keyring/orbe.asc"
+[[ -f "$asc" ]] && gpg --with-colons --import-options show-only --import "$asc" 2>/dev/null |
+    awk -F: -v f="$fpr" '$1 == "fpr" && $10 == f {ok = 1} END {exit !ok}' ||
+    { echo "packages/orbe-keyring/orbe.asc no es la clave $fpr: no publico" >&2; exit 1; }
+ls "$root"/repo/orbe-keyring-[0-9]*.pkg.tar.zst >/dev/null 2>&1 ||
+    { echo "Falta orbe-keyring en repo/ (tools/build-repo.sh orbe-keyring)" >&2; exit 1; }
+[[ -n "$ORBE_SERVIDOR" ]] || echo "aviso: ORBE_SERVIDOR vacío en distribucion.conf: el orbe-keyring de repo/ no lleva servidor" >&2
 out="$root/publicar"
 rm -rf "$out"; mkdir -p "$out/repo/x86_64" "$out/iso"
 

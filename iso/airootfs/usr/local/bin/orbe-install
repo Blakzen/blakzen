@@ -295,7 +295,17 @@ unset PASSWORD
 chroot_do passwd -l root || true
 
 step 88 "Preparando las actualizaciones"
-chroot_do pacman-key --init && chroot_do pacman-key --populate archlinux || log "aviso: el llavero de pacman no se pudo preparar"
+# --populate sin nombre: todas las claves que traiga la ISO (Arch y, con orbe-keyring, la de Orbe)
+chroot_do pacman-key --init && chroot_do pacman-key --populate || log "aviso: el llavero de pacman no se pudo preparar"
+# el repositorio de Orbe, para que el escritorio se actualice: solo si orbe-keyring trae servidor
+if [[ -x "$MNT/usr/bin/orbe-repositorio" ]]; then
+    rc=0; "$MNT/usr/bin/orbe-repositorio" activar "$MNT" >/dev/null 2>&1 || rc=$?
+    case $rc in
+        0) log "repositorio de Orbe activado" ;;
+        2) log "repositorio de Orbe sin servidor todavía: no se activa" ;;
+        *) log "aviso: no se pudo activar el repositorio de Orbe" ;;
+    esac
+fi
 chroot_do pacman -Rdd --noconfirm mkinitcpio-archiso || true
 
 step 91 "Generando el arranque"
