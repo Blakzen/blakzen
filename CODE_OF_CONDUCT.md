@@ -19,7 +19,7 @@ Blakzen quiere ser un sitio tranquilo, también para quien participa en él.
 
 ## Si pasa algo
 
-Escribe a **conducta@blakzen.com**. Leemos cada aviso en privado y decidimos qué hacer: desde una
+Escribe a **conduct@blakzen.com**. Leemos cada aviso en privado y decidimos qué hacer: desde una
 advertencia hasta retirar a alguien del proyecto. Quien avisa no sufre ninguna consecuencia por
 hacerlo.
 

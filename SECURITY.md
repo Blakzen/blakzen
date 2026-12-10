@@ -3,7 +3,7 @@
 Si encuentras un fallo de seguridad en Blakzen, **no abras una issue pública**. Avísanos en privado:
 
 - Con el aviso privado de GitHub: pestaña **Security → Report a vulnerability** de este repositorio.
-- O por correo a **seguridad@blakzen.com**.
+- O por correo a **security@blakzen.com**.
 
 Cuéntanos qué has encontrado, cómo reproducirlo y qué versión usas (`bzn-informe` lo recoge).
 Respondemos en cuanto podamos, arreglamos el fallo y publicamos el aviso con tu nombre si quieres
