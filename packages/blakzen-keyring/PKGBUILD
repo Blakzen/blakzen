@@ -1,5 +1,5 @@
 # Blakzen OS: la clave con la que se firma el repositorio [blakzen], el servidor de donde se descarga y
-# bzn-repositorio, que añade [blakzen] a pacman.conf. Se construye solo si existe blakzen.asc
+# bzn-repositorio, que añade [blakzen] a pacman.conf y pone los de Arch en la fecha probada. Se construye solo si existe blakzen.asc
 # (tools/crear-clave.sh); el servidor sale de distribucion.conf (BLAKZEN_SERVIDOR), y sin él la lista
 # de servidores queda vacía y bzn-repositorio no activa nada.
 pkgname=blakzen-keyring
@@ -28,6 +28,17 @@ package() {
         if [[ -n "${BLAKZEN_SERVIDOR:-}" ]]; then echo "Server = ${BLAKZEN_SERVIDOR%/}/repo/\$arch"
         else echo "# (sin servidor todavía: el repositorio [blakzen] no se activa)"; fi
     } > "$pkgdir/etc/pacman.d/blakzen-mirrorlist"
+    # Arch en la fecha que Blakzen ha probado: el índice de core, extra y multilib sale del servidor de
+    # Blakzen (que redirige a la copia fechada de archive.archlinux.org); los paquetes, primero del
+    # espejo normal de Arch (CacheServer), y solo los que ya no estén ahí, de la copia fechada
+    {
+        echo "# Arch Linux en la fecha que Blakzen ha probado (lo instala blakzen-keyring; no lo edites a mano)."
+        echo "# Para seguir a Arch al día, vuelve a poner en pacman.conf: Include = /etc/pacman.d/mirrorlist"
+        if [[ -n "${BLAKZEN_SERVIDOR:-}" ]]; then
+            echo 'CacheServer = https://geo.mirror.pkgbuild.com/$repo/os/$arch'
+            echo "Server = ${BLAKZEN_SERVIDOR%/}/arch/\$repo/os/\$arch"
+        fi
+    } > "$pkgdir/etc/pacman.d/blakzen-arch"
 
     install -Dm755 "$startdir/bzn-repositorio" "$pkgdir/usr/bin/bzn-repositorio"
 }

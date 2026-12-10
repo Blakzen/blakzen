@@ -129,13 +129,18 @@ Preparado de la etapa 3 (en local; falta decidir el alojamiento):
 - Para activarlo: elegir dominio y servidor, rellenar `BLAKZEN_SERVIDOR`, `tools/crear-clave.sh`, `./build.sh`, `tools/publicar.sh` y subir `publicar/` conservando los enlaces (`rsync -a`: `blakzen.db` es un enlace a `blakzen.db.tar.gz`). Guardar fuera del equipo la clave secreta y el certificado de revocación.
 - Sistemas ya instalados sin `blakzen-keyring` (el portátil de la primera prueba): `sudo pacman-key --add blakzen.asc && sudo pacman-key --lsign-key <huella>`, después `sudo pacman -U <servidor>/repo/x86_64/blakzen-keyring-….pkg.tar.zst` y `sudo bzn-repositorio activar`.
 - Consecuencia de `[blakzen]` delante: pacman toma `quickshell` y `blakzen-hyprbars` de nuestro repositorio aunque Arch publique uno más nuevo. Ya no se sustituyen solos: hay que recompilarlos al ritmo de Qt y Hyprland. Es el retraso controlado que se busca abajo, pero exige mantenerlo.
-- Retraso respecto a Arch: la idea es que el sistema instalado no apunte a los espejos de Arch sino a una instantánea fechada (Arch Linux Archive o espejo propio) que solo avanza cuando la ISO de esa fecha pasa las pruebas, junto con `blakzen-hyprbars` recompilado para su Hyprland.
+- **Arch en la fecha probada (10 dic 2026).** Los sistemas instalados no siguen a Arch al día, sino una copia diaria de `archive.archlinux.org` que solo avanza cuando Blakzen la ha probado. Así una Hyprland o una Qt nueva no rompen las barras de título ni el escritorio antes de recompilar.
+  - **Cómo llega.** `blakzen-keyring` instala `/etc/pacman.d/blakzen-arch`, y `bzn-repositorio activar` (el instalador, o el propio keyring al actualizarse en un sistema ya instalado) cambia a ella los `Include` de core, extra y multilib. El índice sale de `dl.blakzen.com/arch/…`, que el `Caddyfile` de `Blakzen/repo` redirige a la copia de la fecha aprobada. Los paquetes salen primero del espejo normal (`CacheServer`, pacman 7) y solo los que ya no estén allí, de la copia fechada: la carga para el archivo de Arch es mínima. Las firmas de Arch se siguen comprobando igual.
+  - **Construir.** `distribucion.conf` guarda la fecha (`BLAKZEN_ARCH_FECHA`); `build.sh` y `tools/build-repo.sh` usan esa misma copia, así que la ISO y los paquetes compilados casan con lo que reciben los usuarios. Para probar otra fecha sin aprobarla: `BLAKZEN_ARCH_FECHA=2026/12/17 ./build.sh`.
+  - **Aprobar una fecha.** `tools/aprobar-arch.sh AAAA/MM/DD` instala los paquetes de Blakzen sobre esa fecha en un contenedor, comprueba que no les falta ninguna biblioteca (quickshell contra Qt) y que `blakzen-hyprbars` es para su Hyprland, y solo entonces cambia la fecha en los dos repos. Si hay paquetes nuevos en `publicar/repo` (hyprbars recompilado), van en el mismo commit que la fecha, para que lleguen a la vez. Probado: rechaza una fecha con otra Qt.
+  - **Para volver a Arch al día** en un equipo: en `/etc/pacman.conf`, `Include = /etc/pacman.d/mirrorlist` en core y extra.
+  - **Avisos de seguridad** de Arch llegan con el mismo retraso: ante uno urgente, se aprueba una fecha nueva en el momento.
 
 ## Riesgos
 
 - **Alcance.** Un escritorio es un proyecto de años. El mock y las fases existen para tener algo usable pronto y no perderse.
 - **Apps de terceros.** Electron, Flatpak y apps antiguas nunca encajarán del todo. Se mitiga con temas y eligiendo bien las apps por defecto.
-- **Rolling release.** Arch puede romper cosas; hará falta un repositorio propio con un pequeño retraso y pruebas antes de publicar.
+- **Rolling release.** Arch puede romper cosas. Mitigado con Arch en la fecha probada (`tools/aprobar-arch.sh`); queda decidir cada cuánto se aprueba.
 - **Nvidia y hardware raro.** Probar pronto en hardware real, no solo en QEMU.
 - **Dependencia de Hyprland.** Mantener el shell independiente del compositor para poder cambiarlo.
 

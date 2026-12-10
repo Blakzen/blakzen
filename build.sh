@@ -12,15 +12,20 @@ if [[ -f "$root/repo/blakzen.db.tar.gz" ]]; then "$root/tools/build-repo.sh" "${
 else "$root/tools/build-repo.sh"; fi
 
 docker build -q -t blakzen-builder "$root/build" >/dev/null
+# la ISO, con Arch de la fecha aprobada (distribucion.conf), la misma que verán los sistemas instalados
+. "$root/tools/distribucion.sh"
+mirrors=$(arch_mirrorlist)
+echo "Arch del $BLAKZEN_ARCH_FECHA"
 mkdir -p "$root/out" "$root/.cache/pacman"
 
 # --privileged: mkarchiso monta /proc, /sys y /dev dentro del sistema que construye.
 docker run --rm --privileged \
   -v "$root:/blakzen" \
+  -v "$mirrors:/etc/pacman.d/mirrorlist:ro" \
   -v "$root/.cache/pacman:/var/cache/pacman/pkg" \
   blakzen-builder bash -c "
     set -e
-    pacman -Sy --noconfirm >/dev/null
+    pacman -Syuu --noconfirm >/dev/null
     rm -f /blakzen/out/*.iso
     # el perfil se copia sin lo que ya trae blakzen-desktop (pacman no instala encima de archivos que existen)
     cp -a /blakzen/iso /tmp/perfil

@@ -4,4 +4,11 @@ post_install() {
         usr/bin/pacman-key --populate blakzen
     fi
 }
-post_upgrade() { post_install; }
+post_upgrade() {
+    post_install
+    # en un sistema ya instalado con [blakzen] (no en la ISO): pasa los repositorios de Arch a la fecha
+    # probada, si aún no lo estaban (los instalados antes de que existiera blakzen-arch)
+    if [ "$(usr/bin/bzn-repositorio estado)" = activo ]; then
+        usr/bin/bzn-repositorio activar || true
+    fi
+}

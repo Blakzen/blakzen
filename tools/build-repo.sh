@@ -18,7 +18,12 @@ fi
 # blakzen-desktop lleva la fecha y hora como versión: cada construcción es una actualización
 ver=$(date +%Y.%m.%d.%H%M)
 
+# contenedor con Arch de la fecha aprobada: -Syuu deja la imagen exactamente en esa fecha, así lo
+# compilado (blakzen-hyprbars contra Hyprland, quickshell contra Qt) casa con lo que tendrán los usuarios
+mirrors=$(arch_mirrorlist)
+echo "Arch del $BLAKZEN_ARCH_FECHA"
 docker run --rm \
+  -v "$mirrors:/etc/pacman.d/mirrorlist:ro" \
   -e BLAKZEN_VER="$ver" -e BLAKZEN_SERVIDOR="$BLAKZEN_SERVIDOR" \
   -v "$root/packages:/packages:ro" \
   -v "$root/iso/airootfs:/airootfs:ro" \
@@ -26,7 +31,7 @@ docker run --rm \
   -v "$root/.cache/pacman:/var/cache/pacman/pkg" \
   archlinux:latest bash -c '
     set -e
-    pacman -Syu --noconfirm --needed base-devel git >/dev/null
+    pacman -Syuu --noconfirm --needed base-devel git >/dev/null
     useradd -m b && echo "b ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/b
     for p in '"${pkgs[*]}"'; do
         echo "==> $p"
