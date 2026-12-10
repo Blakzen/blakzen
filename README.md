@@ -5,10 +5,12 @@ visual: el arranque, el inicio de sesión, la barra, las apps y los ajustes.
 
 ![Inicio de sesión de Blakzen](capturas/blakzen-inicio-sesion.png)
 
-> **Estado: en desarrollo, todavía sin versión pública.** Se instala y funciona en equipos reales,
-> pero el repositorio de paquetes con las actualizaciones aún no está en marcha. Hasta entonces, un
-> Blakzen instalado no recibe actualizaciones del escritorio. La hoja de ruta está en
-> [PLANTEAMIENTO.md](PLANTEAMIENTO.md).
+> **Estado: en desarrollo. Primera versión publicada el 10 de diciembre de 2026 (2026.12.10).** Se
+> instala y funciona en equipos reales, y un Blakzen instalado recibe las actualizaciones del
+> escritorio desde el repositorio firmado de `dl.blakzen.com`. Es joven, así que mejor pruébalo
+> antes desde el USB. La ISO, su firma y cómo comprobarla están en
+> [Releases](https://github.com/Blakzen/blakzen/releases) y en [blakzen.com](https://blakzen.com).
+> La hoja de ruta está en [PLANTEAMIENTO.md](PLANTEAMIENTO.md).
 
 ## Qué es
 
