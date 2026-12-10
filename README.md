@@ -59,7 +59,7 @@ recargar el shell desde `shell/` sin reconstruir nada. La ayuda está al princip
 | Paquetes propios | `packages/` (`blakzen-desktop`, `blakzen-keyring`, `blakzen-hyprbars`, `quickshell`) |
 | Generadores de fondos, iconos, logo y temas | `tools/` |
 | Firma y publicación del repositorio | `distribucion.conf`, `tools/crear-clave.sh`, `tools/publicar.sh` |
-| Web | `web/` |
+| Web ([blakzen.com](https://blakzen.com)) | repositorio aparte |
 | Decisiones, fases y lo pendiente | `PLANTEAMIENTO.md` |
 
 ## Licencias
