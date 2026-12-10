@@ -1,7 +1,7 @@
 -- Orbe OS · sesión Hyprland
 local accent   = "rgba(7cf5c8cc)"
 local terminal = "foot"
-local browser  = "firefox"
+local browser  = "orbe-navegador abrir"   -- el navegador por defecto (Ajustes → Apps por defecto)
 local files    = "nautilus"
 local shell    = "qs -c orbe"
 

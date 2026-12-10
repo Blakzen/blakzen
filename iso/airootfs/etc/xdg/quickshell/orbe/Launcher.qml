@@ -83,6 +83,8 @@ Scope {
         { key: "notificaciones", name: "Notificaciones", words: "notificaciones avisos no molestar" },
         { key: "energia", name: "Energía", words: "energía batería suspender hibernar ahorro rendimiento" },
         { key: "apariencia", name: "Apariencia", words: "apariencia fondo fondos tema oscuro claro color acento" },
+        { key: "actualizaciones", name: "Actualizaciones", words: "actualizaciones actualizar update windows update parches versión firmware bios" },
+        { key: "dispositivos", name: "Dispositivos", words: "dispositivos controladores drivers nvidia gráfica tarjeta broadcom wifi firmware hardware huella impresora hp" },
         { key: "panel", name: "Panel rápido", words: "panel rápido casillas barras brillo volumen micrófono ordenar personalizar quitar añadir" },
         { key: "ventanas", name: "Ventanas", words: "ventanas mosaico" },
         { key: "teclado", name: "Teclado y ratón", words: "teclado ratón touchpad distribución idioma del teclado atajos" },

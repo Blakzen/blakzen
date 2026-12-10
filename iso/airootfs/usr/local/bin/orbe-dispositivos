@@ -1,0 +1,133 @@
+#!/bin/bash
+# orbe-dispositivos · lo que hay detrás de Ajustes → Dispositivos.
+#
+#   orbe-dispositivos lista
+#       DISP|tipo|nombre|controlador|estado        tipo: video, red, wifi, sonido, bluetooth, camara,
+#                                                   huella, impresora, almacenamiento, entrada, otro
+#                                                   estado: ok (con controlador) | falta (sin él)
+#       EXTRA|clave|nombre|paquetes|motivo|instalado (0/1)
+#           controladores que no vienen de serie y este equipo puede querer (NVIDIA, wifi Broadcom…)
+#       FIRMWARE|nombre|versión|actualizable (0/1)  dispositivos que fwupd sabe actualizar
+#
+#   orbe-dispositivos instalar CLAVE      (como administrador) instala los paquetes de un EXTRA
+#
+# En Linux casi todo funciona con lo que trae el kernel: esto es para las excepciones.
+set -uo pipefail
+export LC_ALL=C.UTF-8
+
+# extras posibles: clave → paquetes (solo estos se pueden instalar con «instalar»)
+declare -A PKGS=(
+    [nvidia]="nvidia-open nvidia-utils"
+    [broadcom]="broadcom-wl"
+    [hplip]="hplip"
+    [huella]="fprintd"
+    [escaner]="sane simple-scan"
+)
+
+pci_name() {   # nombre legible de un dispositivo PCI
+    if command -v lspci >/dev/null; then lspci -s "$1" -mm 2>/dev/null | awk -F'"' '{ print $4 " " $6 }' | sed 's/ Corporation//; s/ Technology//; s/ Inc\.//'
+    else echo "Dispositivo $1"; fi
+}
+installed() { local p; for p in $1; do pacman -Q "$p" >/dev/null 2>&1 || return 1; done; }
+extra() {      # clave nombre motivo
+    installed "${PKGS[$1]}" && i=1 || i=0
+    echo "EXTRA|$1|$2|${PKGS[$1]}|$3|$i"
+}
+
+lista() {
+    local nvidia=0 nvdrv="" broadcom=0 hp=0 finger=0
+    for d in /sys/bus/pci/devices/*; do
+        [ -e "$d/class" ] || continue
+        cls=$(cat "$d/class"); ven=$(cat "$d/vendor"); dev=$(cat "$d/device")
+        addr=$(basename "$d")
+        drv=""; [ -L "$d/driver" ] && drv=$(basename "$(readlink "$d/driver")")
+        case "$cls" in
+            0x0300*|0x0302*|0x0380*) t=video ;;
+            0x0200*) t=red ;;
+            0x0280*) t=wifi ;;
+            0x0401*|0x0403*) t=sonido ;;
+            0x0d11*) t=bluetooth ;;
+            0x0106*|0x0108*) t=almacenamiento ;;
+            *) continue ;;
+        esac
+        # nvidia-open solo admite Turing (GTX 16, RTX 20) y posteriores: id 0x1e00 en adelante. A las
+        # anteriores no se les ofrece (sin controlador que las admita, la pantalla se quedaría negra)
+        [ "$t" = video ] && [ "$ven" = 0x10de ] && [ $((dev)) -ge $((0x1e00)) ] && { nvidia=1; nvdrv=$drv; }
+        [ "$t" = wifi ] && [ "$ven" = 0x14e4 ] && [ -z "$drv" ] && broadcom=1
+        [ "$ven" = 0x14e4 ] && [ "$drv" = wl ] && broadcom=1
+        echo "DISP|$t|$(pci_name "$addr")|$drv|$([ -n "$drv" ] && echo ok || echo falta)"
+    done
+    for d in /sys/bus/usb/devices/*; do
+        [ -e "$d/idVendor" ] || continue
+        ven=$(cat "$d/idVendor"); prod=$(cat "$d/product" 2>/dev/null || echo "")
+        cls=$(cat "$d/bDeviceClass" 2>/dev/null)
+        [ "$cls" = 09 ] && continue                     # concentradores
+        ifs=$(cat "$d"/*/bInterfaceClass 2>/dev/null | sort -u | tr '\n' ' ')
+        drv=$(for i in "$d"/*:*; do [ -L "$i/driver" ] && basename "$(readlink "$i/driver")"; done | sort -u | grep -v '^usbfs$\|^usb$' | head -1)
+        t=otro
+        case " $ifs" in
+            *" 0e "*) t=camara ;;
+            *" 07 "*) t=impresora ;;
+            *" e0 "*) t=bluetooth ;;
+            *" 03 "*) t=entrada ;;
+            *" 01 "*) t=sonido ;;
+            *" 08 "*) t=almacenamiento ;;
+        esac
+        # lectores de huella: Synaptics, Goodix, Validity, Elan, AuthenTec, FocalTech
+        case "$ven" in 06cb|27c6|138a|04f3|08ff|2808) [ "$t" = otro ] && { t=huella; finger=1; } ;; esac
+        [ "$ven" = 03f0 ] && { [ "$t" = impresora ] || [ "$t" = otro ]; } && hp=1
+        [ "$t" = otro ] && [ -z "$prod" ] && continue
+        prod=$(echo "$prod" | sed 's/^ *//; s/ *$//')
+        if [ -z "$prod" ]; then
+            case "$t" in
+                bluetooth) prod="Adaptador Bluetooth" ;; camara) prod="Cámara" ;; huella) prod="Lector de huellas" ;;
+                impresora) prod="Impresora" ;; entrada) prod="Teclado o ratón" ;; sonido) prod="Tarjeta de sonido USB" ;;
+                almacenamiento) prod="Disco USB" ;; *) prod="Dispositivo USB" ;;
+            esac
+        fi
+        echo "DISP|$t|$prod|${drv:-}|$([ -n "$drv" ] && echo ok || echo falta)"
+    done
+    lpstat -v 2>/dev/null | grep -qi "hp\b\|hewlett" && hp=1
+
+    if [ $nvidia = 1 ]; then
+        case "$nvdrv" in
+            nvidia) extra nvidia "Controlador de NVIDIA" "Tu gráfica NVIDIA ya usa el controlador de NVIDIA." ;;
+            nouveau) extra nvidia "Controlador de NVIDIA" "Tu gráfica es NVIDIA. Ya funciona con el controlador libre (nouveau); el de NVIDIA da más rendimiento en juegos y vídeo. Hay que reiniciar después." ;;
+            *) extra nvidia "Controlador de NVIDIA" "Tu gráfica es NVIDIA y no tiene controlador en uso: instala el de NVIDIA y reinicia." ;;
+        esac
+    fi
+    [ $broadcom = 1 ] && extra broadcom "Wifi Broadcom" "Tu wifi es Broadcom y necesita este controlador para funcionar."
+    [ $hp = 1 ] && extra hplip "Impresoras y escáneres HP" "Para las funciones extra de las HP (escáner, niveles de tinta). Para imprimir no hace falta."
+    [ $finger = 1 ] && extra huella "Lector de huellas" "Para entrar con la huella (si el lector es compatible)."
+
+    if command -v fwupdmgr >/dev/null; then
+        fwupdmgr get-devices --json 2>/dev/null | python3 -c '
+import json, re, sys
+try: d = json.load(sys.stdin)
+except Exception: sys.exit()
+for dev in d.get("Devices", []):
+    flags = dev.get("Flags", [])
+    name = dev.get("Name", "")
+    # los certificados y listas del arranque seguro también son «actualizables», pero no son dispositivos
+    if re.search(r"\b(CA|KEK|dbx|db|SBAT|Certificate|Authority)\b|^BIOS\d|^UEFI Device Firmware$", name):
+        continue
+    if "updatable" in flags or "updatable-hidden" in flags:
+        print("FIRMWARE|%s|%s|1" % (dev.get("Name", ""), dev.get("Version", "")))
+' 2>/dev/null
+    fi
+}
+
+case "${1:-}" in
+    lista) lista ;;
+    instalar)
+        [ "$(id -u)" = 0 ] || { echo "LINEA Hace falta ser administrador"; exit 126; }
+        key=${2:-}; pk=${PKGS[$key]:-}
+        [ -n "$pk" ] || { echo "LINEA Controlador desconocido"; exit 1; }
+        echo "LINEA Instalando $pk…"
+        # shellcheck disable=SC2086
+        pacman -Sy --needed --noconfirm --noprogressbar $pk 2>&1 | while IFS= read -r l; do [ -n "$l" ] && echo "LINEA $l"; done
+        rc=${PIPESTATUS[0]}
+        [ "$rc" = 0 ] && [ "$key" = huella ] && systemctl enable --now fprintd 2>/dev/null
+        exit "$rc" ;;
+    *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac

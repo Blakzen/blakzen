@@ -2,7 +2,10 @@
 """Genera los fondos de Orbe (variante oscura y clara de cada uno) en
 iso/airootfs/usr/share/backgrounds/orbe/<nombre>-<dark|light>.jpg y su miniatura .thumb.jpg.
 
+Fondos abstractos de capas suaves, seda y luz, sin bordes duros ni ruido a la vista.
+
 Necesita numpy y pillow; sin ellos en el sistema:  tools/gen_wallpapers.sh
+Con ORBE_PREVIEW=1 los hace pequeños (960×600) en .cache/fondos-preview para ir probando.
 """
 import os
 import sys
@@ -11,229 +14,250 @@ import numpy as np
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, "iso/airootfs/usr/share/backgrounds/orbe")
-W, H = 2880, 1800
-rng = np.random.default_rng(7)
-
-
-# ── utilidades ────────────────────────────────────────────
-def hexc(h):
-    h = h.lstrip("#")
-    return np.array([int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)], np.float32)
-
+PREVIEW = os.environ.get("ORBE_PREVIEW") == "1"
+OUT = os.path.join(ROOT, ".cache/fondos-preview" if PREVIEW else "iso/airootfs/usr/share/backgrounds/orbe")
+W, H = (960, 600) if PREVIEW else (3840, 2400)
+A = W / H
+PX = 1.0 / H                               # un píxel, en unidades de altura
 
 Y, X = np.mgrid[0:H, 0:W].astype(np.float32)
-U, V = X / W, Y / H                      # 0…1
-A = W / H
+U, V = X / W, Y / H                        # 0…1
+P, Q = U * A, V                            # en unidades de altura (P va de 0 a A)
 
 
-def vgrad(top, bottom, curve=1.0):
-    t = (V ** curve)[..., None]
-    return hexc(top) * (1 - t) + hexc(bottom) * t
+# ── color ─────────────────────────────────────────────────
+def lin(h):
+    """#rrggbb → RGB lineal (las mezclas en lineal no se ensucian)."""
+    h = h.lstrip("#")
+    c = np.array([int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)], np.float32)
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4).astype(np.float32)
 
 
-def glow(img, cx, cy, rx, ry, color, a, power=2.0):
-    d = ((U - cx) / rx) ** 2 + ((V - cy) / ry) ** 2
-    k = (np.clip(1 - d, 0, 1) ** power * a)[..., None]
-    return img * (1 - k) + hexc(color) * k
+def to_srgb(c):
+    c = np.clip(c, 0, 1)
+    return np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055)
 
 
-def add(img, color, k):
-    return img + hexc(color) * k[..., None]
+def ramp(t, stops):
+    """Degradado por paradas [(pos, '#hex'), …] evaluado en t (array)."""
+    t = np.clip(t, 0, 1)
+    pos = np.array([s[0] for s in stops], np.float32)
+    cols = np.stack([lin(s[1]) for s in stops])
+    out = np.empty(t.shape + (3,), np.float32)
+    for ch in range(3):
+        out[..., ch] = np.interp(t, pos, cols[:, ch])
+    return out
 
 
-def blend(img, color, k):
-    k = np.clip(k, 0, 1)[..., None]
-    return img * (1 - k) + hexc(color) * k
+def mix(a, b, k):
+    k = np.asarray(k, np.float32)
+    if k.ndim == 2:
+        k = k[..., None]
+    return a * (1 - k) + b * k
 
 
-def noise(scale, seed, octaves=5, persistence=0.5):
-    """Ruido fractal suave (suma de rejillas aleatorias ampliadas con bicúbica)."""
+def smooth(e0, e1, x):
+    t = np.clip((x - e0) / (e1 - e0), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def curve(x, seed, amp, freqs=(0.6, 1.1, 1.9), decay=0.55):
+    """Curva suave: suma de senos con fases fijas."""
     r = np.random.default_rng(seed)
-    total = np.zeros((H, W), np.float32)
-    amp, norm = 1.0, 0.0
-    for o in range(octaves):
-        gw = max(2, int(scale * A * 2 ** o)) + 3
-        gh = max(2, int(scale * 2 ** o)) + 3
-        g = r.random((gh, gw)).astype(np.float32)
-        im = Image.fromarray(g, mode="F").resize((W + W // (gw - 3), H + H // (gh - 3)), Image.BICUBIC)
-        total += np.clip(np.asarray(im)[:H, :W], 0, 1) * amp
-        norm += amp
-        amp *= persistence
-    return total / norm
+    y = np.zeros_like(x)
+    a = amp
+    for f in freqs:
+        y += a * np.sin(x * f * 2 * np.pi + r.random() * 6.28)
+        a *= decay
+    return y
 
 
-def stars(img, n, color, maxa, seed):
-    r = np.random.default_rng(seed)
-    xs = r.integers(0, W, n)
-    ys = r.integers(0, int(H * 0.8), n)
-    a = r.random(n) ** 3 * maxa
-    big = r.random(n) > 0.93
-    c = hexc(color)
-    for x, y, al, b in zip(xs, ys, a, big):
-        rad = 2 if b else 1
-        y0, y1, x0, x1 = max(0, y - rad), min(H, y + rad + 1), max(0, x - rad), min(W, x + rad + 1)
-        yy, xx = np.mgrid[y0:y1, x0:x1]
-        k = np.clip(1 - np.hypot(yy - y, xx - x) / (rad + 0.6), 0, 1) * (al * (1.6 if b else 1))
-        img[y0:y1, x0:x1] = img[y0:y1, x0:x1] * (1 - k[..., None]) + c * k[..., None]
-    return img
+def rot(angle):
+    """Coordenadas giradas alrededor del centro (grados)."""
+    t = np.radians(angle)
+    px, qy = P - A / 2, Q - 0.5
+    return px * np.cos(t) - qy * np.sin(t), px * np.sin(t) + qy * np.cos(t)
 
 
 def save(img, name, mode):
-    img = np.clip(img + (rng.random(img.shape, dtype=np.float32) - 0.5) / 255 * 1.5, 0, 1)  # sin bandas
-    im = Image.fromarray((img * 255 + 0.5).astype(np.uint8), "RGB")
+    rng = np.random.default_rng(abs(hash((name, mode))) % 2**32)
+    s = to_srgb(img)
+    s = s + (rng.random(s.shape, dtype=np.float32) - 0.5) / 255 * 2.0      # sin bandas
+    im = Image.fromarray((np.clip(s, 0, 1) * 255 + 0.5).astype(np.uint8), "RGB")
     os.makedirs(OUT, exist_ok=True)
     path = os.path.join(OUT, f"{name}-{mode}.jpg")
-    im.save(path, quality=90, optimize=True, progressive=True)
-    im.resize((384, 240), Image.LANCZOS).save(os.path.join(OUT, f"{name}-{mode}.thumb.jpg"), quality=88)
+    im.save(path, quality=92 if not PREVIEW else 90, optimize=True, progressive=True, subsampling=0)
+    if not PREVIEW:
+        im.resize((480, 300), Image.LANCZOS).save(os.path.join(OUT, f"{name}-{mode}.thumb.jpg"), quality=88)
     print(path, os.path.getsize(path) // 1024, "KB")
 
 
+# ── capas: láminas superpuestas con su sombra ─────────────
+def sheets(base, layers, angle, shadow=0.06, shadow_a=0.45, rim=0.5, rim_col=None):
+    """layers: [(offset, seed, amp, (claro, profundo))] de atrás adelante. Cada lámina ocupa
+    lo que queda por debajo de su curva (en las coordenadas giradas)."""
+    img = base
+    p, q = rot(angle)
+    for off, seed, amp, (c_edge, c_deep) in layers:
+        b = off + curve(p, seed, amp)
+        db = np.gradient(b, axis=1) / (np.gradient(p, axis=1) + 1e-9)
+        d = (q - b) / np.sqrt(1 + db ** 2)            # >0 dentro de la lámina
+        inside = smooth(-PX, PX, d)
+        # sombra que la lámina proyecta sobre lo que tiene detrás (por encima de su borde)
+        sh = np.exp(-np.maximum(-d, 0) / shadow) * (d < 0) * shadow_a
+        img = img * (1 - sh[..., None])
+        # cuerpo: claro en el borde, más hondo hacia dentro; un poco de luz a lo largo
+        depth = smooth(0, 0.42, d)
+        along = 0.5 + 0.5 * np.sin(p * 1.3 + seed)
+        body = mix(lin(c_edge), lin(c_deep), np.clip(depth * (0.75 + 0.35 * along), 0, 1))
+        # filo iluminado
+        if rim:
+            glint = np.exp(-np.maximum(d, 0) / 0.006) * rim * inside
+            body = mix(body, lin(rim_col or c_edge) * 1.25, np.clip(glint, 0, 1))
+        img = mix(img, body, inside)
+    return img
+
+
 # ── fondos ────────────────────────────────────────────────
-def orbita(mode):
-    """Un planeta enorme al fondo, con la atmósfera encendida en el borde."""
+def pliegues(mode):
+    """Láminas de color que caen en diagonal, unas sobre otras."""
     dark = mode == "dark"
-    img = vgrad("#05060a", "#0a0f16") if dark else vgrad("#dfe6f0", "#f4f1ec")
-    img = glow(img, 0.15, 0.05, 0.6, 0.55, "#3b4cc0" if dark else "#a9b8ff", 0.35 if dark else 0.35)
-    img = glow(img, 0.85, 0.25, 0.5, 0.45, "#5b2a86" if dark else "#f2c6de", 0.22 if dark else 0.3)
     if dark:
-        img = stars(img, 900, "#dfe8ff", 0.9, 3)
-    cx, cy, R = 0.5 * A, 2.25, 1.62               # en unidades de altura
-    px, py = U * A, V
-    d = np.hypot(px - cx, py - cy) - R             # <0 dentro del planeta
-    rim = np.exp(-np.abs(d) / 0.012)
-    halo = np.exp(-np.maximum(d, 0) / 0.09) * (d > 0)
-    halo2 = np.exp(-np.maximum(d, 0) / 0.35) * (d > 0)
-    img = add(img, "#2fe0b0", halo2 * 0.10) if dark else blend(img, "#c9efe3", halo2 * 0.5)
-    img = add(img, "#7cf5c8", halo * 0.30) if dark else blend(img, "#7fd8bd", halo * 0.45)
-    inside = (d < 0).astype(np.float32)
-    shade = np.clip(-d / 0.5, 0, 1)
-    body = vgrad("#0b1a1c", "#05080b") if dark else vgrad("#9fbdb8", "#d5e0e2")
-    body = glow(body, 0.5, 0.62, 0.55, 0.25, "#1d4b48" if dark else "#9fd6c6", 0.5)
-    img = img * (1 - inside[..., None]) + body * inside[..., None]
-    surf = noise(3, 11, 4)
-    img = add(img, "#7cf5c8" if dark else "#2c8f74", inside * (surf - 0.5) * 0.05 * (1 - shade))
-    img = add(img, "#c8fff0", rim * 0.85) if dark else blend(img, "#1f9a76", rim * 0.8)
-    return img
-
-
-def aurora(mode):
-    """Cortinas de luz que caen sobre un cielo de noche (o de amanecer, en claro)."""
-    dark = mode == "dark"
-    img = vgrad("#04060c", "#0b0d18", 1.2) if dark else vgrad("#eef1f8", "#e2e8f3")
-    if dark:
-        img = stars(img, 700, "#e6ecff", 0.7, 5)
-    n = noise(1.4, 21, 3)
-    for i, (col, off, amp, wid, a) in enumerate([
-        ("#3df5b8" if dark else "#3cc9a0", 0.34, 0.10, 0.10, 0.85),
-        ("#5a7cff" if dark else "#8da2ff", 0.46, 0.08, 0.13, 0.6),
-        ("#b057ff" if dark else "#e39adf", 0.27, 0.07, 0.07, 0.45),
-    ]):
-        wave = off + amp * np.sin(U * 6.0 + i * 1.7 + n * 2.6) + 0.05 * np.sin(U * 17 + i)
-        dy = V - wave
-        # cortina: borde inferior nítido, se desvanece hacia arriba
-        curtain = np.where(dy < 0, np.exp(dy / wid), np.exp(-dy / 0.012))
-        rays = 0.7 + 0.3 * np.clip(noise(9, 60 + i, 2), 0, 1) ** 0.5 * (0.6 + 0.4 * np.sin(U * 70 + n * 25 + i * 3))
-        k = curtain * rays * a * (0.35 + 0.65 * n)
-        img = add(img, col, k * (0.55 if dark else 0.0)) if dark else blend(img, col, k * 0.5)
-    hz = np.exp(-(1 - V) / 0.18)
-    img = add(img, "#103a44", hz * 0.5) if dark else blend(img, "#ffffff", hz * 0.6)
-    return img
-
-
-def dunas(mode):
-    """Capas de dunas suaves, como un paisaje al atardecer (o al mediodía)."""
-    dark = mode == "dark"
-    img = vgrad("#0a0b14", "#2a1730", 1.3) if dark else vgrad("#f6efe6", "#f3d9c9")
-    img = glow(img, 0.7, 0.42, 0.35, 0.3, "#ff8a5c" if dark else "#ffd6a0", 0.38 if dark else 0.55)
-    layers = 6
-    for i in range(layers):
-        t = i / (layers - 1)
-        base = 0.48 + t * 0.42
-        n = noise(0.9 + t, 31 + i, 3)
-        ridge = base + 0.07 * np.sin(U * (3 + i) * np.pi + i * 1.3) * (1 - t * 0.4) + (n - 0.5) * 0.08
-        inside = V > ridge
-        if dark:
-            top, bot = hexc("#3a2140") * (1 - t) + hexc("#0d0b16") * t, hexc("#1b1226") * (1 - t) + hexc("#07070c") * t
-        else:
-            top, bot = hexc("#f0c7b4") * (1 - t) + hexc("#c9a7b8") * t, hexc("#e9b9a9") * (1 - t) + hexc("#9a8296") * t
-        k = np.clip((V - ridge) / 0.25, 0, 1)[..., None]
-        col = top * (1 - k) + bot * k
-        edge = np.exp(-np.abs(V - ridge) / 0.004) * 0.25
-        img = np.where(inside[..., None], col, img)
-        img = add(img, "#ffb48a" if dark else "#ffffff", edge * (1 - t) * inside)
-    return img
-
-
-def nebulosa(mode):
-    """Nubes de gas de color, muy suaves."""
-    dark = mode == "dark"
-    img = vgrad("#05050a", "#080a12") if dark else vgrad("#f4f5f9", "#eceff6")
-    n1 = noise(2.2, 41, 6, 0.55)
-    n2 = noise(1.6, 42, 6, 0.55)
-    mask = np.clip((n1 - 0.42) * 3.2, 0, 1) ** 1.6
-    mask2 = np.clip((n2 - 0.45) * 3.0, 0, 1) ** 1.8
-    fall = np.exp(-(((U - 0.55) / 0.55) ** 2 + ((V - 0.45) / 0.6) ** 2))
-    if dark:
-        img = add(img, "#7a3cff", mask * fall * 0.55)
-        img = add(img, "#1fd0c0", mask2 * fall * 0.45)
-        img = add(img, "#ff6aa8", mask * mask2 * fall * 0.6)
-        img = stars(img, 1100, "#ffffff", 0.85, 9)
+        base = ramp(V, [(0, "#05061a"), (1, "#10082a")])
+        cols = [("#2a2f9c", "#0b0c3a"), ("#5b2bc4", "#1a0c55"), ("#b13bd0", "#3c0f6e"),
+                ("#ff5d8f", "#7a1650"), ("#ff9a5a", "#b23a3a"), ("#ffc36b", "#e0673e")]
     else:
-        img = blend(img, "#c8b6ff", mask * fall * 0.7)
-        img = blend(img, "#a6ece2", mask2 * fall * 0.65)
-        img = blend(img, "#ffc4dc", mask * mask2 * fall * 0.8)
+        base = ramp(V, [(0, "#eef0ff"), (1, "#fbeef6")])
+        cols = [("#c9d4ff", "#9fb0f5"), ("#d9c6ff", "#a98ef0"), ("#f3c3f0", "#d48fdc"),
+                ("#ffc4d2", "#f28aa8"), ("#ffd2b3", "#f6a07a"), ("#ffe6b8", "#ffc07a")]
+    layers = [(-0.62 + i * 0.2, 100 + i, 0.11 - i * 0.008, c) for i, c in enumerate(cols)]
+    img = sheets(base, layers, -24, shadow=0.05, shadow_a=0.55 if dark else 0.22,
+                 rim=0.35 if dark else 0.55, rim_col=None if dark else "#ffffff")
     return img
 
 
-def ondas(mode):
-    """Cintas de cristal que fluyen de lado a lado."""
+def seda(mode):
+    """Una tela de seda con pliegues largos y brillo."""
     dark = mode == "dark"
-    img = vgrad("#06070c", "#0c0e16") if dark else vgrad("#f3f4f8", "#e8ebf2")
-    img = glow(img, 0.2, 0.9, 0.7, 0.6, "#123f3a" if dark else "#cfeee4", 0.8)
-    cols = ["#7cf5c8", "#6f8cff", "#b98cff", "#4fd1e8", "#7cf5c8"] if dark else \
-           ["#2fb08a", "#5b74e6", "#9d6ee6", "#2aa6c4", "#2fb08a"]
-    for i, col in enumerate(cols):
-        ph = i * 0.9
-        center = 0.30 + i * 0.11 + 0.10 * np.sin(U * 2.4 * np.pi + ph) + 0.04 * np.sin(U * 5.1 * np.pi + ph * 2)
-        width = 0.035 + 0.025 * (0.5 + 0.5 * np.sin(U * 3.0 * np.pi + ph))
-        dy = (V - center) / width
-        body = np.exp(-dy ** 2)
-        edge = np.exp(-((np.abs(dy) - 1.0) / 0.10) ** 2) * 0.6
-        shine = np.clip(0.5 + 0.5 * np.sin(U * 4 * np.pi + ph * 3), 0, 1)
-        a = (0.18 if dark else 0.22) * body + (0.35 if dark else 0.30) * edge * shine
-        img = add(img, col, a) if dark else blend(img, col, a * 1.4)
-    return img
-
-
-def anillos(mode):
-    """Órbitas finas y unas pocas lunas: el logotipo de Orbe hecho paisaje."""
-    dark = mode == "dark"
-    img = vgrad("#05070b", "#090c12") if dark else vgrad("#f5f6f9", "#eceef3")
-    cx, cy = 0.72 * A, 0.62
-    px, py = U * A, V
-    r = np.hypot((px - cx), (py - cy) * 1.0)
-    img = glow(img, 0.72, 0.62, 0.35, 0.5, "#1c5d52" if dark else "#bfe9dc", 0.7)
-    acc = "#7cf5c8" if dark else "#1f9a76"
-    for i, R in enumerate([0.12, 0.2, 0.31, 0.45, 0.62, 0.84, 1.1]):
-        k = np.exp(-((r - R) / 0.0018) ** 2) * (0.55 - i * 0.05)
-        img = add(img, acc, k) if dark else blend(img, acc, k)
-        ang = 1.1 + i * 2.1
-        mx, my = cx + R * np.cos(ang), cy + R * np.sin(ang)
-        mr = 0.008 + 0.004 * (i % 3)
-        dm = np.hypot(px - mx, py - my)
-        img = blend(img, "#e9fff6" if dark else "#163a32", np.clip((mr - dm) / 0.0015, 0, 1))
-        img = add(img, acc, np.exp(-np.maximum(dm - mr, 0) / 0.02) * 0.15) if dark else img
-    core = np.clip((0.05 - r) / 0.002, 0, 1)
-    img = blend(img, acc, core)
-    img = add(img, acc, np.exp(-np.maximum(r - 0.05, 0) / 0.05) * 0.3) if dark else \
-        blend(img, acc, np.exp(-np.maximum(r - 0.05, 0) / 0.05) * 0.2)
+    p, q = rot(-28)
+    # los pliegues se abren y se juntan a lo largo de la tela
+    w = 0.18 * np.sin(q * 1.6 + 0.4) + 0.07 * np.sin(q * 3.7 + p * 0.8)
+    s = p + w
+    h = 0.60 * np.sin(s * 4.2) + 0.28 * np.sin(s * 8.9 + 1.1) + 0.10 * np.sin(s * 17.0 + 2.3)
+    gx = np.gradient(h, axis=1) / PX
+    gy = np.gradient(h, axis=0) / PX
+    n = np.stack([-gx * 0.11, -gy * 0.11, np.ones_like(h)], -1)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    L = np.array([-0.5, -0.6, 0.62], np.float32)
+    L /= np.linalg.norm(L)
+    diff = np.clip((n * L).sum(-1), 0, 1)
+    Hh = L + np.array([0, 0, 1], np.float32)
+    Hh /= np.linalg.norm(Hh)
+    spec = np.clip((n * Hh).sum(-1), 0, 1) ** 16
+    t = np.clip(0.5 + 0.32 * (U * 2 - 1) - 0.18 * (V * 2 - 1) + 0.08 * h, 0, 1)
     if dark:
-        img = stars(img, 500, "#dfe8ff", 0.6, 13)
+        col = ramp(t, [(0, "#020716"), (0.3, "#06204a"), (0.6, "#0f4f86"), (0.85, "#2a8fb8"), (1, "#7fd6e0")])
+        img = col * (0.2 + 1.15 * diff[..., None] ** 2.2) + lin("#8fdcff") * (spec * 0.35)[..., None]
+    else:
+        col = ramp(t, [(0, "#e6d6f2"), (0.35, "#f1d4e2"), (0.7, "#f8dfcc"), (1, "#fff1dc")])
+        img = col * (0.6 + 0.4 * diff[..., None] ** 1.5) + lin("#fff4ec") * (spec * 0.18)[..., None]
     return img
 
 
-ALL = {"orbita": orbita, "aurora": aurora, "dunas": dunas, "nebulosa": nebulosa, "ondas": ondas, "anillos": anillos}
+def brisa(mode):
+    """Manchas de color grandes y desenfocadas que se funden entre sí."""
+    dark = mode == "dark"
+    wp = P + 0.08 * np.sin(Q * 4.1 + 1.0) + 0.05 * np.sin(Q * 7.3 + P * 2.0)
+    wq = Q + 0.08 * np.sin(P * 3.3 + 2.0) + 0.05 * np.sin(P * 6.1 + Q * 1.7)
+    blobs = ([(0.15, 0.2, 0.55, "#1b1f6b"), (1.25, 0.15, 0.5, "#6b1d8f"), (0.6, 0.9, 0.5, "#0f5d8c"),
+              (1.45, 0.85, 0.45, "#d0306f"), (0.9, 0.5, 0.35, "#3a2cb8"), (0.25, 0.85, 0.35, "#0b1030")]
+             if dark else
+             [(0.15, 0.2, 0.55, "#9fbcff"), (1.25, 0.15, 0.5, "#ffb8dc"), (0.6, 0.9, 0.5, "#a8ead8"),
+              (1.45, 0.85, 0.45, "#ffc79a"), (0.9, 0.5, 0.35, "#cdb8ff"), (0.25, 0.85, 0.35, "#eef0ff")])
+    acc = np.zeros((H, W, 3), np.float32)
+    wsum = np.zeros((H, W), np.float32)
+    for cx, cy, r, c in blobs:
+        w = np.exp(-((wp - cx * A / 1.6) ** 2 + (wq - cy) ** 2) / (r * r)) + 1e-4
+        acc += w[..., None] * lin(c)
+        wsum += w
+    img = acc / wsum[..., None]
+    return img
+
+
+def colinas(mode):
+    """Colinas suaves que se pierden en la bruma bajo un cielo limpio."""
+    dark = mode == "dark"
+    if dark:
+        img = ramp(V, [(0, "#070a1f"), (0.45, "#1b1c4a"), (0.62, "#4a2a63"), (0.75, "#a0476a")])
+        sun = np.exp(-((P - 1.05) ** 2 / 0.06 + (Q - 0.6) ** 2 / 0.02))
+        img = img + lin("#ff8f6b") * (sun * 0.35)[..., None]
+        far, near, haze = lin("#4b3c7e"), lin("#04061a"), lin("#9a4f86")
+    else:
+        img = ramp(V, [(0, "#9cc6f2"), (0.5, "#cfe3f6"), (0.7, "#fbe8de")])
+        sun = np.exp(-((P - 1.05) ** 2 / 0.08 + (Q - 0.55) ** 2 / 0.03))
+        img = img + lin("#fff1d6") * (sun * 0.5)[..., None]
+        far, near, haze = lin("#b9c3e6"), lin("#3e6f74"), lin("#f6e6e2")
+    n = 7
+    for i in range(n):
+        t = i / (n - 1)
+        ridge = 0.56 + t * 0.36 + curve(P, 300 + i, 0.05 - t * 0.012, (0.35, 0.8, 1.7))
+        d = Q - ridge
+        inside = smooth(-PX, PX, d)
+        col = mix(far, near, t ** 0.8)
+        col = mix(col, haze, (1 - t) * 0.35)
+        shade = smooth(0, 0.25, d)
+        body = col[None, None, :] * (1.08 - 0.3 * shade[..., None])
+        mist = np.exp(-np.maximum(d, 0) / 0.05) * (0.25 * (1 - t) + 0.08)
+        body = mix(body, haze * (1.1 if dark else 1.02), mist)
+        img = mix(img, body, inside)
+    return img
+
+
+def cristal(mode):
+    """Aros de cristal concéntricos que doblan la luz de colores."""
+    dark = mode == "dark"
+    cx, cy = A * 0.78, 1.05
+    r = np.hypot(P - cx, Q - cy)
+    ang = np.arctan2(Q - cy, P - cx)
+    if dark:
+        img = ramp(V, [(0, "#04050d"), (1, "#0a0b18")])
+        hue = [(0, "#1a2a8a"), (0.3, "#5a2bd0"), (0.55, "#c13fb0"), (0.8, "#ff7a6b"), (1, "#ffc78a")]
+    else:
+        img = ramp(V, [(0, "#f4f6fb"), (1, "#eef0f7")])
+        hue = [(0, "#a9c1ff"), (0.3, "#c9b2ff"), (0.55, "#f5b5e2"), (0.8, "#ffc2b0"), (1, "#ffe2b5")]
+    radii = [0.32, 0.5, 0.7, 0.92, 1.16, 1.42]
+    for i, R in enumerate(radii[::-1]):
+        wdt = 0.09 + 0.02 * i
+        inside = smooth(R + PX, R - PX, r)
+        tt = np.clip((ang + np.pi) / (np.pi) - 0.25 + i * 0.06 + (R - r) * 0.8, 0, 1)
+        col = ramp(tt, hue)
+        k = np.clip((R - r) / wdt, 0, 1)
+        col = col * (0.55 + 0.6 * k[..., None] ** 0.7) if dark else mix(col, lin("#ffffff"), (1 - k) * 0.35)
+        edge = np.exp(-np.abs(r - R) / 0.004) * (0.5 if dark else 0.7)
+        sh = np.exp(-np.maximum(r - R, 0) / 0.035) * (r > R) * (0.5 if dark else 0.18)
+        img = img * (1 - sh[..., None])
+        img = mix(img, col, inside)
+        img = mix(img, lin("#ffffff"), edge * inside)
+    return img
+
+
+def marea(mode):
+    """Bandas de color que ondean despacio, como el agua con la última luz."""
+    dark = mode == "dark"
+    if dark:
+        base = ramp(V, [(0, "#03101a"), (1, "#061826")])
+        cols = [("#0e4d6a", "#062438"), ("#127a85", "#08384a"), ("#1fa79a", "#0b5560"),
+                ("#56d1b0", "#137168"), ("#b8f0c8", "#3aa48a")]
+    else:
+        base = ramp(V, [(0, "#eaf6f7"), (1, "#f4faf8")])
+        cols = [("#bfe6ee", "#8fcfdc"), ("#a5e0dc", "#6fc4c2"), ("#9ad9c3", "#5fbfa4"),
+                ("#c4ecc9", "#88d1a2"), ("#eaf7d8", "#b9e3a8")]
+    layers = [(-0.5 + i * 0.22, 500 + i, 0.07, c) for i, c in enumerate(cols)]
+    return sheets(base, layers, 8, shadow=0.04, shadow_a=0.5 if dark else 0.15,
+                  rim=0.4 if dark else 0.6, rim_col=None if dark else "#ffffff")
+
+
+ALL = {"pliegues": pliegues, "seda": seda, "brisa": brisa, "colinas": colinas, "cristal": cristal, "marea": marea}
 
 if __name__ == "__main__":
     names = sys.argv[1:] or list(ALL)

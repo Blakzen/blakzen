@@ -217,6 +217,8 @@ FloatingWindow {
                     + (/resolve|network|Could not connect|Temporary failure/i.test(e) ? ": no hay conexión con Flathub."
                        : /disk space|No space|min-free-space/i.test(e) ? ": no queda espacio en el disco." : ".");
             } else if (c && c.op === "install") {
+                // navegadores basados en Chromium: con la barra de Orbe (orbe-navegador; no hace nada con el resto)
+                Quickshell.execDetached(["orbe-navegador", "preparar", c.id]);
                 Quickshell.execDetached(["notify-send", "-a", "Tienda", "-i", "orbe-store", c.name + " está instalada", "Ya la tienes en el lanzador de apps."]);
             }
             store.current = null;

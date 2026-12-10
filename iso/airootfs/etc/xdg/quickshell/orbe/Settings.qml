@@ -17,7 +17,7 @@ FloatingWindow {
     // por debajo de esto la barra lateral no deja sitio al contenido
     minimumSize: Qt.size(720, 480)
     color: Theme.window
-    onVisibleChanged: if (!visible) Ui.settingsOpen = false; else Qt.callLater(focusRail)
+    onVisibleChanged: if (!visible) Ui.settingsOpen = false; else { Qt.callLater(focusRail); Updates.readHistory(); }
     // al abrir, el teclado empieza en la sección actual de la barra lateral
     function focusRail() {
         const it = railList.itemAt(sections.findIndex(x => x.key === section));
@@ -41,9 +41,16 @@ FloatingWindow {
         { key: "fecha", name: "Idioma y hora", icon: "clock" },
         { key: "apps", name: "Apps por defecto", icon: "apps" },
         { key: "copias", name: "Copias", icon: "backup" },
+        { key: "actualizaciones", name: "Actualizaciones", icon: "restart" },
+        { key: "dispositivos", name: "Dispositivos", icon: "chip" },
         { key: "acerca", name: "Sistema", icon: "info" }
     ]
     readonly property string section: Ui.settingsSection
+    // si el foco estaba en la barra lateral, sigue a la sección elegida (también al cambiarla desde fuera)
+    onSectionChanged: {
+        for (let i = 0; i < railList.count; i++)
+            if (railList.itemAt(i)?.activeFocus) { Qt.callLater(focusRail); break; }
+    }
 
     // ── teclado y lector de pantalla ──
     // fila de ajuste que contiene un control: su título y explicación dan nombre al control
@@ -83,25 +90,43 @@ FloatingWindow {
             if (after) after();
         }
     }
-    // Apariencia: fondos de Orbe y fotos propias (las de la carpeta Imágenes)
-    readonly property var wallpapers: [
-        { key: "orbita", name: "Órbita" }, { key: "aurora", name: "Aurora" }, { key: "dunas", name: "Dunas" },
-        { key: "nebulosa", name: "Nebulosa" }, { key: "ondas", name: "Ondas" }, { key: "anillos", name: "Anillos" },
-        { key: "lienzo", name: "Lienzo" }
-    ]
+    // Apariencia: los fondos del catálogo (Fondos.qml) y fotos propias: las que se añaden con el selector
+    // (copiadas a ~/.local/share/orbe/fondos) y las últimas de la carpeta Imágenes
+    property var ownPhotos: []
     property var photos: []
-    property string picturesDir: ""
     Process {
+        id: photoScan
         running: win.shows("apariencia")
-        command: ["sh", "-c", "d=$(xdg-user-dir PICTURES 2>/dev/null); [ -n \"$d\" ] && [ \"$d\" != \"$HOME\" ] || d=\"$HOME/Imágenes\"; echo \"$d\"; "
-            + "find \"$d\" -maxdepth 3 -type f \\( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \\) -size +20k -printf '%T@\\t%p\\n' 2>/dev/null | sort -rn | head -24 | cut -f2-"]
+        command: ["sh", "-c", "find \"$1\" -maxdepth 1 -type f \\( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \\) -printf 'u\\t%T@\\t%p\\n' 2>/dev/null | sort -t\"$(printf '\\t')\" -k2 -rn; "
+            + "d=$(xdg-user-dir PICTURES 2>/dev/null); [ -n \"$d\" ] && [ \"$d\" != \"$HOME\" ] || d=\"$HOME/Imágenes\"; "
+            + "find \"$d\" -maxdepth 3 -type f \\( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \\) -size +20k -printf 'p\\t%T@\\t%p\\n' 2>/dev/null | sort -t\"$(printf '\\t')\" -k2 -rn | head -24",
+            "sh", Fondos.userDir]
         stdout: StdioCollector {
             onStreamFinished: {
-                const l = text.split("\n").filter(x => x.length);
-                win.picturesDir = l.shift() || "";
-                win.photos = l;
+                const l = text.split("\n").filter(x => x.split("\t").length >= 3);
+                win.ownPhotos = l.filter(x => x.startsWith("u\t")).map(x => x.split("\t").slice(2).join("\t"));
+                win.photos = l.filter(x => x.startsWith("p\t")).map(x => x.split("\t").slice(2).join("\t"));
             }
         }
+    }
+    // «Añadir foto…»: el selector de archivos del sistema; la copia pasa a ser el fondo
+    Process {
+        id: pickWall
+        command: ["orbe-elegir-fondo"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const p = text.trim();
+                if (p.startsWith("/")) {
+                    Prefs.data.wallpaper = p;
+                    photoScan.running = true;
+                }
+            }
+        }
+    }
+    function removeOwnPhoto(path) {
+        Quickshell.execDetached(["rm", "-f", "--", path]);
+        win.ownPhotos = win.ownPhotos.filter(p => p !== path);
+        if (Prefs.data.wallpaper === path) Prefs.data.wallpaper = Fondos.fallback;
     }
 
     // Red: formulario de red oculta y archivos de VPN que se pueden importar
@@ -142,46 +167,84 @@ FloatingWindow {
         layer.effect: MultiEffect { colorization: 1; colorizationColor: ic.tint }
     }
 
-    // miniatura de un fondo (de Orbe, el lienzo o una foto propia); al pulsarla pasa a ser el fondo
+    // miniatura de un fondo (de Orbe, una foto, el lienzo o una foto propia); al pulsarla pasa a ser el fondo.
+    // Las fotos añadidas desde aquí llevan una × para quitarlas.
     component WallThumb: Column {
+        id: wt
         required property var modelData
-        readonly property bool on: (Prefs.data.wallpaper || "orbita") === modelData.key
+        readonly property bool on: Fondos.resolve(Prefs.data.wallpaper) === modelData.key
+        readonly property bool removable: modelData.removable === true
         spacing: 6
         Rectangle {
+            id: wtFrame
             width: 156; height: 98; radius: 12
             color: Theme.bg
             clip: true
-            border { width: on ? 2 : 1; color: on ? Theme.accent : Theme.alpha(Theme.text, 0.12) }
+            border { width: wt.on ? 2 : 1; color: wt.on ? Theme.accent : Theme.alpha(Theme.text, 0.12) }
+            activeFocusOnTab: true
+            Accessible.role: Accessible.RadioButton
+            Accessible.name: wt.modelData.name
+            Accessible.checkable: true
+            Accessible.checked: wt.on
+            Accessible.onPressAction: Prefs.data.wallpaper = wt.modelData.key
+            Keys.onSpacePressed: Prefs.data.wallpaper = wt.modelData.key
+            Keys.onReturnPressed: Prefs.data.wallpaper = wt.modelData.key
+            FocusRing {}
             Image {
                 anchors { fill: parent; margins: parent.border.width }
-                visible: parent.parent.modelData.thumb !== ""
-                source: parent.parent.modelData.thumb
+                visible: wt.modelData.thumb !== ""
+                source: wt.modelData.thumb
                 sourceSize { width: 312; height: 196 }
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
             }
             // el lienzo: su dibujo en pequeño, con el acento actual
             Rectangle {
-                visible: parent.parent.modelData.thumb === ""
+                visible: wt.modelData.thumb === ""
                 anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 58 }
                 width: 260; height: 260; radius: 130
                 color: "transparent"
                 border { width: 1.5; color: Theme.alpha(Theme.accent, 0.6) }
             }
             MouseArea {
+                id: wtArea
                 anchors.fill: parent
+                hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: Prefs.data.wallpaper = parent.parent.modelData.key
+                onClicked: Prefs.data.wallpaper = wt.modelData.key
+            }
+            Rectangle {
+                visible: wt.removable && (wtArea.containsMouse || wtX.containsMouse)
+                anchors { top: parent.top; right: parent.right; margins: 6 }
+                width: 22; height: 22; radius: 11
+                color: wtX.containsMouse ? Theme.alpha("#000000", 0.75) : Theme.alpha("#000000", 0.5)
+                Text { anchors.centerIn: parent; text: "×"; color: "white"; font { family: Theme.ui; pixelSize: 15; weight: Font.DemiBold } }
+                MouseArea {
+                    id: wtX
+                    anchors { fill: parent; margins: -4 }
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: win.removeOwnPhoto(wt.modelData.key)
+                }
             }
         }
         Text {
             width: 156
             elide: Text.ElideMiddle
             horizontalAlignment: Text.AlignHCenter
-            text: parent.modelData.name
-            color: parent.on ? Theme.accent : Theme.text
-            font { family: Theme.ui; pixelSize: Theme.px(13); weight: parent.on ? Font.DemiBold : Font.Normal }
+            text: wt.modelData.name
+            color: wt.on ? Theme.accent : Theme.text
+            font { family: Theme.ui; pixelSize: Theme.px(13); weight: wt.on ? Font.DemiBold : Font.Normal }
         }
+    }
+
+    // título de cada sección de fondos («Orbe», «Montañas»…)
+    component WallSection: Text {
+        topPadding: 6
+        color: Theme.text
+        Accessible.role: Accessible.Heading
+        Accessible.name: text
+        font { family: Theme.ui; pixelSize: Theme.px(15); weight: Font.DemiBold }
     }
 
     // aro del control que tiene el foco del teclado
@@ -876,49 +939,60 @@ FloatingWindow {
         const c = Object.assign({}, appChoices); c[kind.key] = Object.assign({}, c[kind.key], { current: id }); appChoices = c;
     }
 
-    // ── datos: actualizaciones ───────────────────────────────
-    property string updState: "idle"        // idle | checking | list | none | error | updating | done | failed
-    property var updates: []
-    property string updLine: ""
-    property string updError: ""
+    // ── datos: actualizaciones (Updates.qml) ─────────────────
+    function ago(ms) {
+        if (!ms) return "nunca";
+        const m = Math.round((Date.now() - ms) / 60000);
+        if (m < 1) return "ahora mismo";
+        if (m < 60) return "hace " + m + " min";
+        const h = Math.round(m / 60);
+        if (h < 24) return "hace " + h + (h === 1 ? " hora" : " horas");
+        const d = Math.round(h / 24);
+        return d === 1 ? "ayer" : "hace " + d + " días";
+    }
+    function longDate(ms) { return Qt.locale("es_ES").toString(new Date(ms), "d 'de' MMMM, HH:mm"); }
+    property bool updAll: false        // lista del sistema entera o solo el principio
+
+    // ── datos: dispositivos (orbe-dispositivos) ──────────────
+    property var devices: []           // [{ type, name, driver, ok }]
+    property var drivers: []           // [{ key, name, pkgs, why, installed }]
+    property var fwDevices: []         // [{ name, version }]
+    property bool devLoading: false
+    property string devInstalling: ""
+    property bool devReboot: false
+    readonly property var devTypes: ({
+        video: ["Gráfica", "display"], red: ["Red por cable", "ethernet"], wifi: ["Wifi", "wifi-3"], sonido: ["Sonido", "speaker"],
+        bluetooth: ["Bluetooth", "bluetooth"], camara: ["Cámara", "display"], huella: ["Lector de huellas", "lock"],
+        impresora: ["Impresora", "printer"], almacenamiento: ["Almacenamiento", "backup"], entrada: ["Teclado, ratón…", "keyboard"],
+        otro: ["Otro", "chip"]
+    })
     Process {
-        id: updCheck
-        command: ["checkupdates"]
-        stderr: StdioCollector { id: updErr }
+        id: devRead
+        running: win.shows("dispositivos")
+        command: ["orbe-dispositivos", "lista"]
+        onRunningChanged: if (running) win.devLoading = true
         stdout: StdioCollector {
             onStreamFinished: {
-                win.updates = text.trim().split("\n").filter(l => l).map(l => { const p = l.split(" "); return { name: p[0], from: p[1], to: p[3] }; });
+                const d = [], x = [], f = [];
+                for (const l of text.split("\n")) {
+                    const p = l.split("|");
+                    if (p[0] === "DISP") d.push({ type: p[1], name: p[2], driver: p[3], ok: p[4] === "ok" });
+                    else if (p[0] === "EXTRA") x.push({ key: p[1], name: p[2], pkgs: p[3], why: p[4], installed: p[5] === "1" });
+                    else if (p[0] === "FIRMWARE") f.push({ name: p[1], version: p[2] });
+                }
+                const order = Object.keys(win.devTypes);
+                win.devices = d.sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
+                win.drivers = x; win.fwDevices = f; win.devLoading = false;
             }
         }
-        // checkupdates: 0 hay, 2 no hay, 1 error
-        onExited: code => {
-            win.updState = code === 0 ? "list" : code === 2 ? "none" : "error";
-            if (code === 0 || code === 2) return;
-            // distinguir la red de los fallos propios, para no culpar a la conexión sin motivo
-            const e = updErr.text;
-            win.updError = /resolve|resolver|connect|timed out|tiempo|Could not|No se pudo|failed retrieving|download/i.test(e) && !/fakeroot|lock|bloque/i.test(e)
-                ? "No llega a los servidores de Orbe. Comprueba la conexión a internet."
-                : /lock|bloque/i.test(e) ? "Otra actualización está en marcha. Prueba en un momento."
-                : "Algo falló al comprobar: " + (e.trim().split("\n").pop() || "error desconocido").replace(/^==> ERROR: /, "");
-        }
     }
-    Process {
-        id: updRun
-        command: ["pkexec", "pacman", "-Syu", "--noconfirm"]
-        stdout: SplitParser { onRead: line => { if (line.trim()) win.updLine = line.trim(); } }
-        stderr: SplitParser { onRead: line => { if (line.trim()) win.updLine = line.trim(); } }
-        onExited: code => {
-            win.updState = code === 0 ? "done" : "failed";
-            if (code === 126) win.updLine = "No se autorizó.";
-            snapRead.running = true;      // la actualización ha dejado una copia nueva
-        }
+    function installDriver(key) {
+        devInstalling = key;
+        run(["pkexec", "/usr/local/bin/orbe-dispositivos", "instalar", key], "instalar el controlador", () => {
+            devInstalling = "";
+            if (actionOk) { devReboot = devReboot || key === "nvidia" || key === "broadcom"; devRead.running = true; }
+        });
     }
-    function checkUpdates() { updState = "checking"; updates = []; updCheck.running = true; }
-    function runUpdates() {
-        Ui.authHint = "Para instalar las actualizaciones.";
-        updState = "updating"; updLine = "Preparando…"; updRun.running = true;
-    }
-    readonly property bool kernelUpdated: updates.some(u => /^(linux|linux-firmware|systemd|mesa|nvidia.*|hyprland|quickshell|qt6-.*)$/.test(u.name))
 
     // ── ventana ──────────────────────────────────────────────
     Item {
@@ -1751,6 +1825,300 @@ FloatingWindow {
                     }
                 }
 
+                // ── actualizaciones ──
+                Column {
+                    visible: win.section === "actualizaciones"
+                    width: parent.width; spacing: 12
+                    Title { title: "Actualizaciones"; subtitle: "Sistema, apps y firmware de los dispositivos. Antes de cada actualización del sistema se guarda una copia para poder volver atrás." }
+                    Text {
+                        visible: Ui.live
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "En el sistema en vivo no se actualiza: los cambios se perderían al apagar. Instala Orbe para tenerlo siempre al día."
+                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
+                    }
+                    // estado
+                    Card {
+                        visible: !Ui.live || Updates.state !== "idle"
+                        Item {
+                            width: parent.width
+                            height: Math.max(updHead.implicitHeight, updBtns.visible ? updBtns.implicitHeight : 0, 44) + 36
+                            Rectangle {
+                                id: updBadge
+                                x: 18; y: 18; width: 44; height: 44; radius: 14
+                                color: Theme.alpha(Theme.accent, Updates.count || Updates.pending ? 0.18 : 0.1)
+                                Icon {
+                                    anchors.centerIn: parent; width: 22; height: 22
+                                    source: Qt.resolvedUrl("icons/" + (Updates.state === "none" && !Updates.pending ? "check" : "restart") + ".svg")
+                                    tint: Theme.accent
+                                    RotationAnimation on rotation { running: Updates.state === "checking" || Updates.job !== ""; from: 0; to: 360; duration: 1400; loops: Animation.Infinite
+                                                                    onRunningChanged: if (!running) parent.rotation = 0 }
+                                }
+                            }
+                            Column {
+                                id: updHead
+                                anchors { left: updBadge.right; leftMargin: 16; right: updBtns.left; rightMargin: 16; top: parent.top; topMargin: 18 }
+                                spacing: 4
+                                Text {
+                                    width: parent.width; wrapMode: Text.WordWrap
+                                    text: Updates.job === "system" ? "Instalando actualizaciones…"
+                                        : Updates.job === "reboot" ? "Descargando actualizaciones…"
+                                        : Updates.job === "apps" ? "Actualizando las apps…"
+                                        : Updates.job === "firmware" ? "Instalando el firmware…"
+                                        : Updates.pending ? "Se instalarán al reiniciar"
+                                        : Updates.rebootNeeded ? "Reinicia para terminar"
+                                        : Updates.state === "checking" ? "Buscando actualizaciones…"
+                                        : Updates.state === "ready" ? (Updates.count === 1 ? "Hay 1 actualización" : "Hay " + Updates.count + " actualizaciones")
+                                        : Updates.state === "none" ? "Está todo al día"
+                                        : Updates.state === "net" ? "Sin conexión"
+                                        : Updates.state === "error" ? "No se pudo comprobar"
+                                        : Updates.state === "failed" ? "La actualización no terminó"
+                                        : "Actualizaciones"
+                                    color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(17); weight: Font.DemiBold }
+                                }
+                                Text {
+                                    width: parent.width; wrapMode: Text.WordWrap
+                                    text: Updates.job || Updates.state === "failed" ? Updates.line
+                                        : Updates.pending ? "Ya están descargadas. Al reiniciar se instalan antes de entrar, sin nada abierto."
+                                        : Updates.rebootNeeded ? "Algunas partes del sistema se han actualizado y se usan al reiniciar."
+                                        : Updates.state === "net" ? "Conéctate a internet y vuelve a buscar."
+                                        : Updates.state === "error" ? Updates.error
+                                        : Updates.paused ? "En pausa hasta el " + win.longDate(Prefs.data.updatesPausedUntil) + "."
+                                        : "Última comprobación: " + win.ago(Updates.lastCheck) + "."
+                                    color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
+                                }
+                                Rectangle {
+                                    visible: Updates.job !== ""
+                                    width: parent.width; height: 6; radius: 3; color: Theme.line
+                                    Rectangle {
+                                        height: parent.height; radius: 3; color: Theme.accent
+                                        width: Updates.progress >= 0 ? parent.width * Updates.progress / 100 : parent.width * 0.3
+                                        x: Updates.progress >= 0 ? 0 : busyX
+                                        property real busyX: 0
+                                        SequentialAnimation on busyX {
+                                            running: Updates.job !== "" && Updates.progress < 0; loops: Animation.Infinite
+                                            NumberAnimation { from: 0; to: updHead.width * 0.7; duration: 900; easing.type: Easing.InOutQuad }
+                                            NumberAnimation { from: updHead.width * 0.7; to: 0; duration: 900; easing.type: Easing.InOutQuad }
+                                        }
+                                    }
+                                }
+                            }
+                            Column {
+                                id: updBtns
+                                anchors { right: parent.right; rightMargin: 18; top: parent.top; topMargin: 18 }
+                                spacing: 8
+                                visible: Updates.job === "" && Updates.state !== "checking"
+                                // en el sistema en vivo solo se busca: lo instalado se perdería al apagar
+                                Button {
+                                    visible: Updates.pending || Updates.rebootNeeded
+                                    text: "Reiniciar ahora"; primary: true
+                                    onClicked: Power.reboot()
+                                }
+                                Button {
+                                    visible: !Ui.live && !Updates.pending && Updates.system.length > 0
+                                    text: "Reiniciar y actualizar"; primary: !Updates.rebootNeeded
+                                    onClicked: Updates.prepareReboot()
+                                }
+                                Button {
+                                    visible: !Ui.live && !Updates.pending && Updates.system.length > 0
+                                    text: "Actualizar ahora"
+                                    onClicked: Updates.installNow()
+                                }
+                                Button {
+                                    visible: Updates.pending
+                                    text: "Cancelar"
+                                    onClicked: Updates.cancelPending()
+                                }
+                                Button {
+                                    visible: !Updates.pending && (Updates.system.length === 0 || Ui.live)
+                                    text: "Buscar"; primary: !Updates.rebootNeeded && Updates.count === 0
+                                    onClicked: Updates.check()
+                                }
+                            }
+                        }
+                    }
+
+                    // sistema
+                    Label { text: "Sistema · " + Updates.system.length; visible: Updates.system.length > 0 && !Updates.pending }
+                    Card {
+                        visible: Updates.system.length > 0 && !Updates.pending
+                        Repeater {
+                            model: win.updAll ? Updates.system : Updates.system.slice(0, 6)
+                            Setting {
+                                required property var modelData
+                                required property int index
+                                first: index === 0
+                                title: modelData.name
+                                subtitle: modelData.from + "  →  " + modelData.to + (Updates.critical.test(modelData.name) ? "  ·  se usa al reiniciar" : "")
+                            }
+                        }
+                        Setting {
+                            visible: Updates.system.length > 6
+                            title: win.updAll ? "Mostrar menos" : "Y " + (Updates.system.length - 6) + " más"
+                            Button { text: win.updAll ? "Menos" : "Ver todas"; onClicked: win.updAll = !win.updAll }
+                        }
+                    }
+
+                    // apps
+                    Label { text: "Apps · " + Updates.apps.length; visible: Updates.apps.length > 0 }
+                    Card {
+                        visible: Updates.apps.length > 0
+                        Setting {
+                            first: true
+                            title: Updates.apps.slice(0, 4).map(a => a.name).join(", ") + (Updates.apps.length > 4 ? " y " + (Updates.apps.length - 4) + " más" : "")
+                            subtitle: "Las apps de la Tienda se actualizan sin reiniciar."
+                            Button { text: "Actualizar apps"; visible: Updates.job === "" && !Ui.live; onClicked: Updates.updateApps() }
+                        }
+                    }
+
+                    // firmware
+                    Label { text: "Firmware · " + Updates.firmware.length; visible: Updates.firmware.length > 0 }
+                    Card {
+                        visible: Updates.firmware.length > 0
+                        Repeater {
+                            model: Updates.firmware
+                            Setting {
+                                required property var modelData
+                                required property int index
+                                first: index === 0
+                                title: modelData.name
+                                subtitle: modelData.from + "  →  " + modelData.to
+                            }
+                        }
+                        Setting {
+                            title: "Instalar el firmware"
+                            subtitle: "Viene del fabricante (LVFS). Algunos se aplican al reiniciar: no apagues el equipo mientras tanto y, si es un portátil, déjalo enchufado."
+                            Button { text: "Instalar"; visible: Updates.job === "" && !Ui.live; onClicked: Updates.installFirmware() }
+                        }
+                    }
+
+                    // opciones
+                    Label { text: "Opciones"; visible: !Ui.live }
+                    Card {
+                        visible: !Ui.live
+                        Setting {
+                            first: true
+                            title: "Buscar solas"
+                            subtitle: "Orbe mira si hay algo nuevo al entrar y cada pocas horas, y te avisa. Nunca instala sin preguntar."
+                            Switch { checked: Prefs.data.updatesAuto !== false; onToggled: Prefs.data.updatesAuto = !checked }
+                        }
+                        Setting {
+                            title: Updates.paused ? "En pausa hasta el " + win.longDate(Prefs.data.updatesPausedUntil) : "Pausar una semana"
+                            subtitle: "Sin avisos ni búsquedas automáticas. Puedes seguir buscando a mano."
+                            Button { text: Updates.paused ? "Reanudar" : "Pausar"; onClicked: Updates.pause(Updates.paused ? 0 : 7) }
+                        }
+                    }
+
+                    // historial
+                    Label { text: "Historial"; visible: Updates.history.length > 0 }
+                    Card {
+                        visible: Updates.history.length > 0
+                        Repeater {
+                            model: Updates.history.slice(0, 8)
+                            Setting {
+                                required property var modelData
+                                required property int index
+                                first: index === 0
+                                title: win.longDate(modelData.date) + "  ·  " + modelData.count + (modelData.count === 1 ? " paquete" : " paquetes")
+                                subtitle: modelData.names.length > 140 ? modelData.names.slice(0, 140) + "…" : modelData.names
+                            }
+                        }
+                    }
+                }
+
+                // ── dispositivos ──
+                Column {
+                    visible: win.section === "dispositivos"
+                    width: parent.width; spacing: 12
+                    Title { title: "Dispositivos"; subtitle: "Casi todo funciona con lo que trae Orbe. Si algún componente necesita un controlador aparte, sale aquí." }
+
+                    // controladores adicionales
+                    Label { text: "Controladores adicionales" }
+                    Card {
+                        Setting {
+                            first: true
+                            visible: win.drivers.length === 0
+                            title: win.devLoading ? "Revisando el equipo…" : "No hace falta nada más"
+                            subtitle: win.devLoading ? "" : "Todo lo que tiene este equipo funciona con los controladores de serie."
+                        }
+                        Repeater {
+                            model: win.drivers
+                            Setting {
+                                required property var modelData
+                                required property int index
+                                first: index === 0
+                                title: modelData.name + (modelData.installed ? "  ·  instalado" : "")
+                                subtitle: modelData.why
+                                Button {
+                                    visible: !modelData.installed
+                                    text: win.devInstalling === modelData.key ? "Instalando…" : "Instalar"
+                                    primary: true
+                                    onClicked: if (!win.devInstalling) win.installDriver(modelData.key)
+                                }
+                            }
+                        }
+                        Setting {
+                            visible: win.devReboot
+                            title: "Reinicia para usar el controlador nuevo"
+                            Button { text: "Reiniciar"; primary: true; onClicked: Power.reboot() }
+                        }
+                    }
+
+                    // firmware
+                    Label { text: "Firmware"; visible: win.fwDevices.length > 0 }
+                    Card {
+                        visible: win.fwDevices.length > 0
+                        Repeater {
+                            model: win.fwDevices
+                            Setting {
+                                required property var modelData
+                                required property int index
+                                first: index === 0
+                                title: modelData.name
+                                subtitle: "Versión " + (modelData.version || "desconocida") + ". El fabricante publica sus actualizaciones en LVFS."
+                            }
+                        }
+                        Setting {
+                            title: Updates.firmware.length ? (Updates.firmware.length === 1 ? "Hay 1 actualización de firmware" : "Hay " + Updates.firmware.length + " actualizaciones de firmware") : "Las actualizaciones de firmware salen en Actualizaciones"
+                            Button { text: "Abrir"; onClicked: Ui.settingsSection = "actualizaciones" }
+                        }
+                    }
+
+                    // lo que hay
+                    Label { text: "En este equipo" }
+                    Card {
+                        Repeater {
+                            model: win.devices
+                            Item {
+                                required property var modelData
+                                required property int index
+                                readonly property bool isSettingRow: true
+                                width: parent.width; height: 54
+                                Divider { visible: index > 0 }
+                                Icon {
+                                    id: devIcon
+                                    x: 18; anchors.verticalCenter: parent.verticalCenter; width: 18; height: 18
+                                    source: Qt.resolvedUrl("icons/" + (win.devTypes[modelData.type] || win.devTypes.otro)[1] + ".svg")
+                                    tint: Theme.dim
+                                }
+                                Column {
+                                    anchors { left: devIcon.right; leftMargin: 14; right: devState.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                                    spacing: 2
+                                    Text { width: parent.width; elide: Text.ElideRight; text: modelData.name; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.Medium } }
+                                    Text { width: parent.width; elide: Text.ElideRight; text: (win.devTypes[modelData.type] || win.devTypes.otro)[0] + (modelData.driver ? "  ·  " + modelData.driver : "")
+                                           color: Theme.dim; font { family: Theme.mono; pixelSize: Theme.px(11) } }
+                                }
+                                Text {
+                                    id: devState
+                                    anchors { right: parent.right; rightMargin: 18; verticalCenter: parent.verticalCenter }
+                                    text: modelData.ok ? "Funciona" : "Sin controlador"
+                                    color: modelData.ok ? Theme.accent : "#e5484d"
+                                    font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.DemiBold }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // ── panel rápido ──
                 Column {
                     visible: win.section === "panel"
@@ -1925,21 +2293,80 @@ FloatingWindow {
                         }
                     }
                     Label { text: "Fondo de pantalla" }
-                    Flow {
-                        width: parent.width; spacing: 12
-                        Repeater {
-                            model: win.wallpapers.map(w => ({ key: w.key, name: w.name,
-                                thumb: w.key === "lienzo" ? "" : "file:///usr/share/backgrounds/orbe/" + w.key + "-" + (Theme.light ? "light" : "dark") + ".thumb.jpg" }))
-                                .concat(win.photos.map(p => ({ key: p, name: p.split("/").pop(), thumb: "file://" + p })))
-                            WallThumb {}
+                    Repeater {
+                        model: Fondos.sections
+                        Column {
+                            id: wsec
+                            required property var modelData
+                            width: parent.width; spacing: 10
+                            WallSection { text: wsec.modelData.title }
+                            Flow {
+                                width: parent.width; spacing: 12
+                                Repeater {
+                                    model: wsec.modelData.items.map(w => ({ key: w.key, name: w.name, thumb: Fondos.thumb(w.key, Theme.light) }))
+                                    WallThumb {}
+                                }
+                            }
+                        }
+                    }
+                    Column {
+                        width: parent.width; spacing: 10
+                        WallSection { text: "Tus fotos" }
+                        Flow {
+                            width: parent.width; spacing: 12
+                            // añadir una foto con el selector de archivos
+                            Column {
+                                spacing: 6
+                                Rectangle {
+                                    id: addWall
+                                    width: 156; height: 98; radius: 12
+                                    color: addArea.containsMouse ? Theme.alpha(Theme.text, 0.09) : Theme.alpha(Theme.text, 0.05)
+                                    border { width: 1; color: Theme.alpha(Theme.text, 0.16) }
+                                    activeFocusOnTab: true
+                                    Accessible.role: Accessible.Button
+                                    Accessible.name: "Añadir foto"
+                                    Accessible.onPressAction: pickWall.running = true
+                                    Keys.onSpacePressed: pickWall.running = true
+                                    Keys.onReturnPressed: pickWall.running = true
+                                    FocusRing {}
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: pickWall.running ? "…" : "+"
+                                        color: Theme.dim
+                                        font { family: Theme.ui; pixelSize: 34; weight: Font.Light }
+                                    }
+                                    MouseArea {
+                                        id: addArea
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: if (!pickWall.running) pickWall.running = true
+                                    }
+                                }
+                                Text {
+                                    width: 156
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: "Añadir foto…"
+                                    color: Theme.text
+                                    font { family: Theme.ui; pixelSize: Theme.px(13) }
+                                }
+                            }
+                            Repeater {
+                                model: win.ownPhotos.map(p => ({ key: p, name: p.split("/").pop(), thumb: "file://" + p, removable: true }))
+                                WallThumb {}
+                            }
+                            Repeater {
+                                model: win.photos.map(p => ({ key: p, name: p.split("/").pop(), thumb: "file://" + p }))
+                                WallThumb {}
+                            }
                         }
                     }
                     Text {
                         width: parent.width
                         wrapMode: Text.Wrap
-                        text: win.photos.length
-                            ? "Tus fotos salen de la carpeta Imágenes. Los fondos de Orbe cambian solos con el modo claro u oscuro."
-                            : "Para usar una foto tuya como fondo, guárdala en la carpeta Imágenes y aparecerá aquí."
+                        text: "Los fondos de Orbe cambian solos con el modo claro u oscuro. Las fotos de naturaleza son de Wikimedia Commons, "
+                            + "con licencia libre (autores en /usr/share/backgrounds/orbe/naturaleza/CREDITOS.txt). "
+                            + "Las fotos que añades se guardan aparte, así que puedes borrar o mover la original; también salen aquí las últimas de tu carpeta Imágenes."
                         color: Theme.dim
                         font { family: Theme.ui; pixelSize: Theme.px(13) }
                     }
@@ -2398,35 +2825,15 @@ FloatingWindow {
                         }
                     }
 
-                    // actualizaciones (no en el sistema en vivo: no se guardarían)
+                    // las actualizaciones tienen su sección
                     Label { text: "Actualizaciones"; visible: win.about.live !== "1" }
                     Card {
                         visible: win.about.live !== "1"
                         Setting {
                             first: true
-                            title: win.updState === "checking" ? "Buscando actualizaciones…"
-                                 : win.updState === "list" ? win.updates.length + (win.updates.length === 1 ? " actualización disponible" : " actualizaciones disponibles")
-                                 : win.updState === "none" ? "Está todo al día"
-                                 : win.updState === "error" ? "No se pudo comprobar"
-                                 : win.updState === "updating" ? "Actualizando…"
-                                 : win.updState === "done" ? "Actualizado"
-                                 : win.updState === "failed" ? "La actualización no terminó"
-                                 : "Actualizaciones del sistema"
-                            subtitle: win.updState === "updating" || win.updState === "failed" ? win.updLine
-                                    : win.updState === "error" ? win.updError
-                                    : win.updState === "done" ? (win.kernelUpdated ? "Reinicia el equipo para terminar." : "Ya puedes seguir.")
-                                    : win.updState === "list" ? win.updates.slice(0, 6).map(u => u.name).join(", ") + (win.updates.length > 6 ? "…" : "")
-                                    : "Orbe se actualiza entero de una vez: sistema, apps y controladores."
-                            Button {
-                                visible: win.updState !== "checking" && win.updState !== "updating"
-                                text: win.updState === "list" ? "Actualizar" : win.updState === "done" && win.kernelUpdated ? "Reiniciar" : "Buscar"
-                                primary: win.updState === "list" || win.updState === "done" && win.kernelUpdated
-                                onClicked: {
-                                    if (win.updState === "list") win.runUpdates();
-                                    else if (win.updState === "done" && win.kernelUpdated) Power.reboot();
-                                    else win.checkUpdates();
-                                }
-                            }
+                            title: Updates.count ? (Updates.count === 1 ? "1 actualización disponible" : Updates.count + " actualizaciones disponibles") : "Sistema, apps y firmware"
+                            subtitle: "Orbe busca solo una vez al día."
+                            Button { text: "Abrir"; onClicked: Ui.settingsSection = "actualizaciones" }
                         }
                     }
 

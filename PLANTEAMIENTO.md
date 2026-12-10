@@ -309,3 +309,26 @@ Ajustes › Accesibilidad (también desde el lanzador). `A11y.qml` lo lleva al r
 - Probado en QEMU: los cuatro tamaños, alto contraste en modo oscuro (Orbe y Archivos), menos animaciones, lupa con los atajos, Orca arrancando y mandando voz a PipeWire (no se oyó: la VM no tiene salida de sonido). Lo que dice Orca se comprobó con su registro (`orca --debug-file`, «SPEECH OUTPUT»): Ajustes con teclado, lanzador, avisos y volumen.
 - De paso: el parche de hyprbars tumbaba Hyprland al cerrarse una app de golpe con otra ventana en mosaico (leía un `xdg_toplevel` ya destruido). Arreglado en `orbe-hyprbars` 0.57.2-5.
 - Falta: llegar con el teclado al panel rápido y a la barra; el resto de ventanas de Orbe (Tienda, Monitor, instalador) con teclado y lector; teclado en pantalla; alto contraste en modo claro sin revisar a ojo; la lupa sigue al puntero pero no al foco del teclado.
+
+### Tras la prueba en el portátil: asistente, actualizaciones y dispositivos (10 dic 2026)
+
+- **Códecs**: `gst-libav`, `gst-plugins-bad` y `gst-plugins-ugly` (H.264, H.265, AAC, MP3… en el reproductor, que es GStreamer) y vídeo acelerado de Intel (`intel-media-driver`, `libva-intel-driver`; AMD ya lo trae Mesa). Van en la ISO y como dependencias de `orbe-desktop`, así llegan también a lo ya instalado. Al publicar, ojo con las patentes en algunos países: Fedora o Ubuntu los ofrecen como casilla aparte.
+- **Asistente del primer inicio** (`FirstRun.qml`, por pasos): aspecto, conexión (solo si no hay), navegador, actualizaciones y controladores (`SystemStep.qml`), lo básico y listo.
+  - Navegador: Firefox (de serie), Chrome, Chromium, Brave, Edge o Vivaldi, de Flathub en la cuenta (sin clave) con `orbe-navegador instalar`. Queda por defecto (`xdg-settings` y los tipos web), en la barra en el sitio de Firefox y en Super + B (`orbe-navegador abrir`, que abre el navegador por defecto).
+- **Navegadores de Chromium y la barra de Orbe**: traen su propia barra con pestañas y botones que no se pueden retocar como los de Firefox. `orbe-navegador preparar` les activa «Usar la barra de título y los bordes del sistema» (`browser.custom_chrome_frame = false` en su `Preferences`; en Vivaldi, `use_native_decoration`) antes del primer arranque, y así Hyprland les pone la barra de Orbe. Solo si el usuario no lo ha tocado; se puede quitar en el navegador. Lo hacen el asistente y la Tienda al instalar uno.
+- **Actualizaciones** (Ajustes › Actualizaciones; `Updates.qml` y `orbe-actualizaciones`):
+  - Todo junto: sistema (pacman, con `checkupdates`, sin permisos), apps (Flatpak) y firmware (fwupd/LVFS).
+  - Busca solo a los 3 minutos de entrar y cada 6 horas (si hay conexión y no está en pausa) y avisa una vez por cada lote nuevo. Nunca instala sin preguntar. Pausa de una semana.
+  - «Reiniciar y actualizar», como Windows Update: descarga ya (`pacman -Syuw`) y deja el enlace `/system-update`. Al reiniciar, systemd arranca en `system-update.target` y `orbe-actualizacion.service` instala (`pacman -Su`, sin red ni sesión), con el progreso en Plymouth, y reinicia. La marca se quita antes de empezar: si algo falla, el siguiente arranque es normal. «Actualizar ahora» sigue disponible.
+  - Antes de instalar, el hook de pacman guarda una copia del sistema (`orbe-instantanea`), como ya hacía.
+  - Historial desde `/var/log/pacman.log`. En el sistema en vivo solo se busca (no hay servidores de Arch configurados).
+  - `qs ipc call updates check | count`.
+- **Dispositivos** (Ajustes › Dispositivos; `orbe-dispositivos`): lo que hay (PCI y USB desde `/sys`, con su controlador en uso), controladores adicionales y firmware.
+  - Adicionales, de una lista cerrada: NVIDIA (`nvidia-open`, solo de la serie GTX 16 / RTX 20 en adelante, id ≥ 0x1e00: a las anteriores las dejaría sin imagen), wifi Broadcom (`broadcom-wl`), HP (`hplip`) y lector de huellas (`fprintd`). Se instalan con `pkexec orbe-dispositivos instalar CLAVE`.
+  - Firmware: lo que fwupd sabe actualizar, sin los certificados del arranque seguro.
+- Probado en QEMU, sobre un sistema instalado:
+  - El asistente completo, con Chrome instalado desde él. Queda por defecto, en la barra y con `custom_chrome_frame` a `false`.
+  - «Reiniciar y actualizar» con un paquete rebajado a mano: lo descarga, pide la contraseña y deja la marca. Al reiniciar, guarda la copia del sistema, instala y vuelve a arrancar (con `SuccessAction=reboot`).
+  - Dispositivos.
+- El Chrome de Flathub enseña sus términos al abrirse por primera vez; eso lo acepta cada uno.
+- Falta probar en hardware real: NVIDIA, Broadcom y el firmware de fwupd (depende de que el fabricante lo publique en LVFS). Tampoco se ha visto el progreso en Plymouth: en la VM no hay pantalla de arranque gráfica.

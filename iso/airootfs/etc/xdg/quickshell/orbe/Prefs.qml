@@ -56,9 +56,9 @@ Singleton {
             property bool notifSound: true
             property var pinned: ["foot", "org.gnome.Nautilus", "firefox", "orbe-store"]
             property string powerAction: "ask"
-            // fondo: nombre de uno de Orbe (variante clara u oscura según el modo), «lienzo» (el dibujo
-            // que sigue al color de acento) o la ruta de una imagen propia
-            property string wallpaper: "orbita"
+            // fondo: clave del catálogo (Fondos.qml), «lienzo» (el dibujo que sigue al color de acento)
+            // o la ruta de una imagen propia
+            property string wallpaper: "pliegues"
             // luz nocturna: siempre o de noche (minutos desde las 0:00) y su calidez en kelvin
             property bool nightLight: false
             property bool nightAuto: true
@@ -79,6 +79,10 @@ Singleton {
             // panel rápido: qué casillas y barras se ven, en orden (Ajustes → Panel rápido)
             property var quickTiles: ["wifi", "bt", "dnd", "mute", "light", "night", "tiling", "awake", "record", "monitor"]
             property var quickRows: ["volume", "brightness", "accent"]
+            // actualizaciones: buscar solas, en pausa hasta (ms) y lo último que se avisó
+            property bool updatesAuto: true
+            property real updatesPausedUntil: 0
+            property string updatesNotified: ""
         }
     }
 

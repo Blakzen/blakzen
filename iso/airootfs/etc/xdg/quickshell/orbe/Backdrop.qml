@@ -8,11 +8,8 @@ Rectangle {
     id: root
     color: Theme.bg
 
-    readonly property string dir: "/usr/share/backgrounds/orbe/"
-    readonly property string choice: Prefs.data.wallpaper || "orbita"
-    readonly property string source: choice === "lienzo" ? ""
-        : choice.startsWith("/") ? "file://" + choice
-        : "file://" + dir + choice + "-" + (Theme.light ? "light" : "dark") + ".jpg"
+    // la imagen la decide el catálogo (Fondos.qml): con variante clara u oscura, foto o imagen propia
+    readonly property string source: Fondos.image(Prefs.data.wallpaper, Theme.light)
 
     // el dibujo solo se pinta si hace falta
     readonly property bool canvasNeeded: source === "" || shown.status === Image.Error

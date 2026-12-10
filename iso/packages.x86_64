@@ -64,3 +64,15 @@ avahi
 ipp-usb
 nss-mdns
 xdg-user-dirs
+# códecs (H.264/H.265, AAC, MP3…) para el reproductor y la aceleración de vídeo de Intel
+gst-libav
+gst-plugins-bad
+gst-plugins-ugly
+intel-media-driver
+libva-intel-driver
+libva-utils
+# firmware de dispositivos (LVFS)
+fwupd
+# para reconocer el hardware (Ajustes → Dispositivos)
+pciutils
+usbutils

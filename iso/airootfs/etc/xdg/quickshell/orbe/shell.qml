@@ -11,6 +11,9 @@ ShellRoot {
     readonly property bool backups: Backup.configured
     // y la accesibilidad se aplica desde el arranque (lector de pantalla incluido)
     readonly property bool reader: A11y.reader
+    // las actualizaciones buscan solas: el singleton tiene que existir desde el principio
+    readonly property int updatesCount: Updates.count
+    Component.onCompleted: Updates.readHistory()
     Connections { target: A11y; function onNotice(icon, value, label) { osd.show(icon, value, label); } }
     Launcher { id: launcher }
     Monitor {}
@@ -122,6 +125,12 @@ ShellRoot {
         function zoomIn(): void { A11y.zoomIn() }
         function zoomOut(): void { A11y.zoomOut() }
         function reader(): void { A11y.toggleReader() }
+    }
+    // qs ipc call updates check | count
+    IpcHandler {
+        target: "updates"
+        function check(): void { Updates.check() }
+        function count(): int { return Updates.count }
     }
     IpcHandler {
         target: "bar"
