@@ -17,7 +17,7 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
     anchors { bottom: true; right: true }
     margins { bottom: Theme.barHeight + Theme.gap * 2; right: Theme.gap }
-    implicitWidth: 340
+    implicitWidth: Math.round(340 * Theme.textScale)      // crece con el texto (Accesibilidad)
     implicitHeight: column.implicitHeight + 32
     color: "transparent"
 
@@ -38,7 +38,7 @@ PanelWindow {
 
     component Label: Text {
         color: Theme.dim
-        font { family: Theme.mono; pixelSize: 11; weight: Font.Medium; letterSpacing: 1.2; capitalization: Font.AllUppercase }
+        font { family: Theme.mono; pixelSize: Theme.px(11); weight: Font.Medium; letterSpacing: 1.2; capitalization: Font.AllUppercase }
     }
 
     component Tile: Rectangle {
@@ -56,8 +56,8 @@ PanelWindow {
         Column {
             anchors { left: parent.left; leftMargin: 14; right: parent.right; rightMargin: tile.list ? 40 : 10; verticalCenter: parent.verticalCenter }
             spacing: 2
-            Text { width: parent.width; elide: Text.ElideRight; text: tile.title; color: Theme.text; font { family: Theme.ui; pixelSize: 14; weight: Font.DemiBold } }
-            Text { width: parent.width; elide: Text.ElideRight; text: tile.subtitle; color: Theme.dim; font { family: Theme.mono; pixelSize: 11 } }
+            Text { width: parent.width; elide: Text.ElideRight; text: tile.title; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.DemiBold } }
+            Text { width: parent.width; elide: Text.ElideRight; text: tile.subtitle; color: Theme.dim; font { family: Theme.mono; pixelSize: Theme.px(11) } }
         }
         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: tile.toggled() }
         Rectangle {
@@ -71,7 +71,7 @@ PanelWindow {
                 sourceSize { width: 32; height: 32 }
                 width: 16; height: 16
                 rotation: panel.list === tile.list ? 270 : 90
-                Behavior on rotation { NumberAnimation { duration: 150 } }
+                Behavior on rotation { NumberAnimation { duration: Theme.dur(150) } }
                 layer.enabled: true
                 layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.text }
             }
@@ -105,7 +105,7 @@ PanelWindow {
             anchors.horizontalCenter: parent.horizontalCenter
             text: pb.title
             color: Theme.dim
-            font { family: Theme.ui; pixelSize: 11 }
+            font { family: Theme.ui; pixelSize: Theme.px(11) }
         }
     }
 
@@ -126,7 +126,7 @@ PanelWindow {
                     anchors.verticalCenter: parent.verticalCenter
                     text: Qt.locale("es_ES").toString(clock.date, "dddd, d 'de' MMMM")
                     color: Theme.text
-                    font { family: Theme.ui; pixelSize: 15; weight: Font.DemiBold }
+                    font { family: Theme.ui; pixelSize: Theme.px(15); weight: Font.DemiBold }
                 }
                 // abre Ajustes
                 Rectangle {
@@ -226,7 +226,7 @@ PanelWindow {
                         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                         text: "Borrar todo"
                         color: clearArea.containsMouse ? Theme.text : Theme.dim
-                        font { family: Theme.ui; pixelSize: 12; weight: Font.Medium }
+                        font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.Medium }
                         MouseArea { id: clearArea; anchors { fill: parent; margins: -6 } hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Notifs.clear() }
                     }
                 }
@@ -235,7 +235,7 @@ PanelWindow {
                     width: parent.width
                     text: Notifs.dnd ? "No molestar está activado" : "Nada nuevo"
                     color: Theme.dim
-                    font { family: Theme.ui; pixelSize: 13 }
+                    font { family: Theme.ui; pixelSize: Theme.px(13) }
                 }
                 Flickable {
                     visible: Notifs.list.length > 0
@@ -269,7 +269,7 @@ PanelWindow {
                                         anchors { left: parent.left; leftMargin: 4; verticalCenter: parent.verticalCenter }
                                         text: grp.open ? "Mostrar menos" : "+" + (grp.modelData.items.length - 1) + " más de " + grp.modelData.app
                                         color: moreArea.containsMouse ? Theme.text : Theme.dim
-                                        font { family: Theme.ui; pixelSize: 12; weight: Font.Medium }
+                                        font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.Medium }
                                         MouseArea {
                                             id: moreArea
                                             anchors { fill: parent; margins: -6 } hoverEnabled: true; cursorShape: Qt.PointingHandCursor
@@ -281,7 +281,7 @@ PanelWindow {
                                         anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
                                         text: "Borrar las " + grp.modelData.items.length
                                         color: grpClear.containsMouse ? Theme.text : Theme.dim
-                                        font { family: Theme.ui; pixelSize: 12; weight: Font.Medium }
+                                        font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.Medium }
                                         MouseArea { id: grpClear; anchors { fill: parent; margins: -6 } hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Notifs.clearGroup(grp.modelData) }
                                     }
                                 }
@@ -295,11 +295,11 @@ PanelWindow {
             Row {
                 width: parent.width
                 spacing: 14
-                Label { text: "Volumen"; width: 70; anchors.verticalCenter: parent.verticalCenter }
+                Label { text: "Volumen"; width: Theme.px(70); anchors.verticalCenter: parent.verticalCenter }
                 Item {
                     id: slider
                     readonly property real value: panel.sink?.audio?.volume ?? 0
-                    width: parent.width - 84
+                    width: parent.width - Theme.px(70) - 14
                     height: 22
                     anchors.verticalCenter: parent.verticalCenter
                     Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 5; radius: 3; color: Theme.line }
@@ -328,7 +328,7 @@ PanelWindow {
             Row {
                 width: parent.width
                 spacing: 14
-                Label { text: "Acento"; width: 70; anchors.verticalCenter: parent.verticalCenter }
+                Label { text: "Acento"; width: Theme.px(70); anchors.verticalCenter: parent.verticalCenter }
                 Row {
                     spacing: 12
                     Repeater {

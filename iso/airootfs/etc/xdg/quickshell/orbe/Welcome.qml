@@ -45,7 +45,7 @@ PanelWindow {
             anchors.centerIn: parent
             spacing: 34
             opacity: welcome.visible ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 300 } }
+            Behavior on opacity { NumberAnimation { duration: Theme.dur(300) } }
 
             Image {
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -60,13 +60,13 @@ PanelWindow {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: "Te damos la bienvenida a Orbe"
                     color: Theme.text
-                    font { family: Theme.ui; pixelSize: 30; weight: Font.DemiBold }
+                    font { family: Theme.ui; pixelSize: Theme.px(30); weight: Font.DemiBold }
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: "Estás usando Orbe desde el USB. Puedes probarlo sin tocar nada de tu equipo, o instalarlo."
                     color: Theme.dim
-                    font { family: Theme.ui; pixelSize: 15 }
+                    font { family: Theme.ui; pixelSize: Theme.px(15) }
                 }
             }
             Row {
@@ -83,7 +83,7 @@ PanelWindow {
                         width: 300; height: 200; radius: 20
                         color: cArea.containsMouse ? Theme.alpha(Theme.text, 0.09) : Theme.alpha(Theme.text, 0.05)
                         border { width: modelData.install ? 1.5 : 1; color: modelData.install ? Theme.alpha(Theme.accent, 0.7) : Theme.border }
-                        Behavior on color { ColorAnimation { duration: 120 } }
+                        Behavior on color { ColorAnimation { duration: Theme.dur(120) } }
                         Column {
                             anchors { fill: parent; margins: 24 }
                             spacing: 12
@@ -99,11 +99,11 @@ PanelWindow {
                                     layer.effect: MultiEffect { colorization: 1; colorizationColor: card.modelData.install ? Theme.onAccent : Theme.text }
                                 }
                             }
-                            Text { text: card.modelData.title; color: Theme.text; font { family: Theme.ui; pixelSize: 18; weight: Font.DemiBold } }
+                            Text { text: card.modelData.title; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(18); weight: Font.DemiBold } }
                             Text {
                                 width: parent.width; wrapMode: Text.WordWrap
                                 text: card.modelData.text; color: Theme.dim; lineHeight: 1.15
-                                font { family: Theme.ui; pixelSize: 13 }
+                                font { family: Theme.ui; pixelSize: Theme.px(13) }
                             }
                         }
                         MouseArea { id: cArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: welcome.pick(card.modelData.install) }

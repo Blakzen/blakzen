@@ -70,6 +70,12 @@ Singleton {
             // apps en segundo plano que no se muestran en la barra: clave → nombre (para listarlas
             // en Ajustes también cuando no están abiertas)
             property var trayHidden: ({})
+            // accesibilidad
+            property real textScale: 1              // 1, 1.15, 1.3, 1.5
+            property bool highContrast: false
+            property bool reduceMotion: false
+            property bool screenReader: false
+            property real zoomLevel: 2              // último aumento de la lupa
         }
     }
 
@@ -84,7 +90,8 @@ Singleton {
             "-- Generado por Ajustes de Orbe a partir de ajustes.json: no se edita a mano.",
             "hl.config({ input = { kb_layout = " + q(a.kbLayout) + ", kb_variant = " + q(a.kbVariant)
                 + ", sensitivity = " + Number(a.mouseSpeed).toFixed(2) + ", natural_scroll = " + b(a.mouseNatural)
-                + ", touchpad = { natural_scroll = " + b(a.touchpadNatural) + ", tap_to_click = " + b(a.tapToClick) + " } } })"
+                + ", touchpad = { natural_scroll = " + b(a.touchpadNatural) + ", tap_to_click = " + b(a.tapToClick) + " } } })",
+            "hl.config({ animations = { enabled = " + b(!a.reduceMotion) + " } })"
         ];
         const m = a.monitors || {};
         for (const name in m)

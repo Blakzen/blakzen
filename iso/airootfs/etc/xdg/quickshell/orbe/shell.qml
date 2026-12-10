@@ -9,6 +9,9 @@ ShellRoot {
     readonly property bool nightLight: NightLight.active
     // y las copias se hacen solas con el disco conectado
     readonly property bool backups: Backup.configured
+    // y la accesibilidad se aplica desde el arranque (lector de pantalla incluido)
+    readonly property bool reader: A11y.reader
+    Connections { target: A11y; function onNotice(icon, value, label) { osd.show(icon, value, label); } }
     Launcher { id: launcher }
     Monitor {}
     Installer {}
@@ -111,6 +114,14 @@ ShellRoot {
         target: "notifs"
         function toggleDnd(): void { Notifs.setDnd(!Notifs.dnd) }
         function clear(): void { Notifs.clear() }
+    }
+    // Super + Alt + 8 / + / − / S
+    IpcHandler {
+        target: "a11y"
+        function zoomToggle(): void { A11y.toggleZoom() }
+        function zoomIn(): void { A11y.zoomIn() }
+        function zoomOut(): void { A11y.zoomOut() }
+        function reader(): void { A11y.toggleReader() }
     }
     IpcHandler {
         target: "bar"

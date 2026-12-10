@@ -76,6 +76,7 @@ Scope {
         { key: "red", name: "Red", words: "red wifi wi-fi internet cable ethernet vpn conexión" },
         { key: "bluetooth", name: "Bluetooth", words: "bluetooth auriculares altavoz ratón teclado mando" },
         { key: "impresoras", name: "Impresoras", words: "impresora impresoras imprimir impresión" },
+        { key: "accesibilidad", name: "Accesibilidad", words: "accesibilidad texto letra grande tamaño contraste animaciones movimiento lupa zoom ampliar aumentar lector pantalla voz orca ciego visión" },
         { key: "copias", name: "Copias", words: "copias copia seguridad backup restaurar recuperar disco externo time machine" },
         { key: "pantalla", name: "Pantalla", words: "pantalla monitor resolución brillo escala tamaño luz nocturna" },
         { key: "sonido", name: "Sonido", words: "sonido volumen altavoces micrófono audio" },
@@ -238,7 +239,7 @@ Scope {
                         verticalAlignment: TextInput.AlignVCenter
                         color: Theme.text
                         selectionColor: Theme.alpha(Theme.accent, 0.4)
-                        font { family: Theme.ui; pixelSize: 20; weight: Font.Medium }
+                        font { family: Theme.ui; pixelSize: Theme.px(20); weight: Font.Medium }
                         clip: true
                         onTextChanged: { win.selected = 0; fileLater.restart(); }
                         Keys.onEscapePressed: Ui.launcherOpen = false
@@ -274,7 +275,7 @@ Scope {
                             width: tabText.implicitWidth + 22; height: 28; radius: 8
                             color: on ? Theme.alpha(Theme.accent, 0.16) : tabArea.containsMouse ? Theme.hover : "transparent"
                             Text { id: tabText; anchors.centerIn: parent; text: modelData.name; color: parent.on ? Theme.accent : Theme.dim
-                                font { family: Theme.ui; pixelSize: 13; weight: Font.Medium } }
+                                font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.Medium } }
                             MouseArea { id: tabArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                 onClicked: { root.mode = modelData.key; input.forceActiveFocus(); } }
                         }
@@ -311,7 +312,7 @@ Scope {
                                 elide: Text.ElideRight
                                 text: row.modelData.name
                                 color: Theme.text
-                                font { family: Theme.ui; pixelSize: 15; weight: Font.Medium }
+                                font { family: Theme.ui; pixelSize: Theme.px(15); weight: Font.Medium }
                             }
                             Text {
                                 id: rowDetail
@@ -321,7 +322,7 @@ Scope {
                                 horizontalAlignment: Text.AlignRight
                                 text: row.modelData.detail
                                 color: Theme.dim
-                                font { family: Theme.ui; pixelSize: 13 }
+                                font { family: Theme.ui; pixelSize: Theme.px(13) }
                             }
                             MouseArea {
                                 anchors.fill: parent
@@ -346,7 +347,7 @@ Scope {
                             required property int index
                             width: (column.width - 20) / win.cols; height: 52; radius: 10
                             color: index === win.selected ? Theme.alpha(Theme.accent, 0.18) : "transparent"
-                            Text { anchors.centerIn: parent; text: parent.modelData[0]; font { family: "Noto Color Emoji"; pixelSize: 28 } }
+                            Text { anchors.centerIn: parent; text: parent.modelData[0]; font { family: "Noto Color Emoji"; pixelSize: Theme.px(28) } }
                             MouseArea {
                                 anchors.fill: parent
                                 hoverEnabled: true
@@ -365,7 +366,7 @@ Scope {
                     verticalAlignment: Text.AlignVCenter
                     text: root.mode === "clip" && root.clips.length === 0 ? "Aún no has copiado nada" : "Sin resultados"
                     color: Theme.dim
-                    font { family: Theme.ui; pixelSize: 15 }
+                    font { family: Theme.ui; pixelSize: Theme.px(15) }
                 }
 
                 // pie: qué hace Intro y, en el portapapeles, borrar
@@ -378,14 +379,14 @@ Scope {
                             ? (win.emojiResults[win.selected] ? win.emojiResults[win.selected][1] + "  ·  " : "") + "Intro lo copia; pégalo con Ctrl + V"
                             : "Intro lo copia; pégalo con Ctrl + V"
                         color: Theme.dim
-                        font { family: Theme.ui; pixelSize: 12 }
+                        font { family: Theme.ui; pixelSize: Theme.px(12) }
                     }
                     Text {
                         visible: root.mode === "clip" && root.clips.length > 0
                         anchors { right: parent.right; rightMargin: 22; verticalCenter: parent.verticalCenter }
                         text: "Borrar historial"
                         color: wipeArea.containsMouse ? Theme.text : Theme.dim
-                        font { family: Theme.ui; pixelSize: 12; underline: wipeArea.containsMouse }
+                        font { family: Theme.ui; pixelSize: Theme.px(12); underline: wipeArea.containsMouse }
                         MouseArea { id: wipeArea; anchors { fill: parent; margins: -6 } hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onClicked: { Quickshell.execDetached(["cliphist", "wipe"]); root.clips = []; input.forceActiveFocus(); } }
                     }

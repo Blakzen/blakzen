@@ -94,7 +94,7 @@ PanelWindow {
         anchor.item: source
         anchor.rect.x: source ? source.width - width : 0
         anchor.rect.y: -height - 10
-        implicitWidth: 280
+        implicitWidth: Math.round(280 * Theme.textScale)
         implicitHeight: trayCol.implicitHeight + 12
         color: "transparent"
         function show(item) { trayPop.source = item; trayPop.item = null; trayPop.path = []; trayPop.visible = true; }
@@ -133,7 +133,7 @@ PanelWindow {
                         visible: !trayPop.item
                         anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
                         text: "En segundo plano"
-                        color: Theme.dim; font { family: Theme.ui; pixelSize: 12; weight: Font.DemiBold }
+                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.DemiBold }
                     }
                     Rectangle {
                         visible: !!trayPop.item
@@ -153,7 +153,7 @@ PanelWindow {
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: trayPop.item ? (trayPop.path.length ? trayPop.path[trayPop.path.length - 1].text.replace(/_/g, "") : bar.trayName(trayPop.item)) : ""
-                                color: Theme.dim; font { family: Theme.ui; pixelSize: 12; weight: Font.DemiBold }
+                                color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.DemiBold }
                             }
                         }
                         MouseArea { id: backArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: trayPop.back() }
@@ -197,14 +197,14 @@ PanelWindow {
                             Text {
                                 width: parent.width; elide: Text.ElideRight
                                 text: bar.trayName(trayRow.modelData)
-                                color: Theme.text; font { family: Theme.ui; pixelSize: 13; weight: Font.Medium }
+                                color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.Medium }
                             }
                             Text {
                                 width: parent.width; elide: Text.ElideRight
                                 visible: text !== ""
                                 text: bar.trayNote(trayRow.modelData)
                                 color: trayRow.attention ? Theme.accent : Theme.dim
-                                font { family: Theme.ui; pixelSize: 12 }
+                                font { family: Theme.ui; pixelSize: Theme.px(12) }
                             }
                         }
                         // «›»: el menú de la app
@@ -260,7 +260,7 @@ PanelWindow {
                                 text: entry.modelData.text.replace(/_(?=.)/g, "")
                                 elide: Text.ElideRight
                                 color: entry.modelData.enabled ? Theme.text : Theme.alpha(Theme.dim, 0.6)
-                                font { family: Theme.ui; pixelSize: 13 }
+                                font { family: Theme.ui; pixelSize: Theme.px(13) }
                             }
                             Image {
                                 id: sub
@@ -307,7 +307,7 @@ PanelWindow {
         anchor.item: source
         anchor.rect.x: source ? source.width / 2 - width / 2 : 0
         anchor.rect.y: -height - 10
-        implicitWidth: 220
+        implicitWidth: Math.round(220 * Theme.textScale)
         implicitHeight: menuCol.implicitHeight + 12
         color: "transparent"
         function show(app, item) { menu.app = app; menu.source = item; menu.visible = true; }
@@ -325,7 +325,7 @@ PanelWindow {
                 Text {
                     width: parent.width; leftPadding: 10; topPadding: 6; bottomPadding: 6
                     text: Dock.name(menu.app); elide: Text.ElideRight
-                    color: Theme.dim; font { family: Theme.ui; pixelSize: 12; weight: Font.DemiBold }
+                    color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.DemiBold }
                 }
                 Repeater {
                     model: [
@@ -340,7 +340,7 @@ PanelWindow {
                         Text {
                             anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
                             text: modelData.text; color: Theme.text
-                            font { family: Theme.ui; pixelSize: 13 }
+                            font { family: Theme.ui; pixelSize: Theme.px(13) }
                         }
                         MouseArea {
                             id: itemArea
@@ -370,7 +370,7 @@ PanelWindow {
             anchors.fill: parent; radius: 8
             color: Theme.surfaceSolid
             border { width: 1; color: Theme.border }
-            Text { id: tipText; anchors.centerIn: parent; text: tip.text; color: Theme.text; font { family: Theme.ui; pixelSize: 12; weight: Font.Medium } }
+            Text { id: tipText; anchors.centerIn: parent; text: tip.text; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.Medium } }
         }
     }
 
@@ -383,7 +383,7 @@ PanelWindow {
         height: 38
         radius: 11
         color: area.containsMouse || active ? Theme.hover : "transparent"
-        Behavior on color { ColorAnimation { duration: 150 } }
+        Behavior on color { ColorAnimation { duration: Theme.dur(150) } }
         Item { id: holder; anchors.fill: parent }
         MouseArea {
             id: area
@@ -436,8 +436,8 @@ PanelWindow {
         border { width: 1; color: Theme.line }
         visible: bar.revealed
         opacity: bar.revealed ? 1 : 0
-        transform: Translate { y: bar.revealed ? 0 : 14; Behavior on y { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } } }
-        Behavior on opacity { NumberAnimation { duration: 180 } }
+        transform: Translate { y: bar.revealed ? 0 : 14; Behavior on y { NumberAnimation { duration: Theme.dur(180); easing.type: Easing.OutCubic } } }
+        Behavior on opacity { NumberAnimation { duration: Theme.dur(180) } }
 
         // izquierda: lanzador y espacios de trabajo
         Row {
@@ -465,7 +465,7 @@ PanelWindow {
                         anchors.verticalCenter: parent.verticalCenter
                         text: "orbe"
                         color: Theme.text
-                        font { family: Theme.ui; pixelSize: 16; weight: Font.DemiBold }
+                        font { family: Theme.ui; pixelSize: Theme.px(16); weight: Font.DemiBold }
                     }
                 }
             }
@@ -482,7 +482,7 @@ PanelWindow {
                         height: 8
                         radius: 4
                         color: active ? Theme.accent : Theme.alpha(Theme.dim, 0.45)
-                        Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+                        Behavior on width { NumberAnimation { duration: Theme.dur(200); easing.type: Easing.OutCubic } }
                         MouseArea {
                             anchors { fill: parent; margins: -6 }
                             cursorShape: Qt.PointingHandCursor
@@ -519,7 +519,7 @@ PanelWindow {
                         anchors.verticalCenter: parent.verticalCenter
                         text: "Instalar Orbe"
                         color: Theme.onAccent
-                        font { family: Theme.ui; pixelSize: 13; weight: Font.DemiBold }
+                        font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.DemiBold }
                     }
                 }
                 MouseArea { id: instArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Ui.installerOpen = true }
@@ -562,7 +562,7 @@ PanelWindow {
                             Rectangle {
                                 width: appButton.focused ? 10 : 5; height: 5; radius: 2.5
                                 color: appButton.focused ? Theme.accent : Theme.alpha(Theme.text, 0.55)
-                                Behavior on width { NumberAnimation { duration: 150 } }
+                                Behavior on width { NumberAnimation { duration: Theme.dur(150) } }
                             }
                         }
                     }
@@ -587,16 +587,16 @@ PanelWindow {
                     width: 10; height: 10; radius: 5
                     color: "#ff5f5f"
                     SequentialAnimation on opacity {
-                        running: Recorder.recording; loops: Animation.Infinite
-                        NumberAnimation { to: 0.35; duration: 700; easing.type: Easing.InOutSine }
-                        NumberAnimation { to: 1; duration: 700; easing.type: Easing.InOutSine }
+                        running: Recorder.recording && !Theme.reduceMotion; loops: Animation.Infinite
+                        NumberAnimation { to: 0.35; duration: Theme.dur(700); easing.type: Easing.InOutSine }
+                        NumberAnimation { to: 1; duration: Theme.dur(700); easing.type: Easing.InOutSine }
                     }
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: Recorder.elapsed
                     color: Theme.text
-                    font { family: Theme.mono; pixelSize: 13; weight: Font.Medium }
+                    font { family: Theme.mono; pixelSize: Theme.px(13); weight: Font.Medium }
                 }
                 Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
@@ -640,7 +640,7 @@ PanelWindow {
                     visible: bar.trayItems.length > 3
                     text: "+" + (bar.trayItems.length - 3)
                     color: Theme.dim
-                    font { family: Theme.ui; pixelSize: 12; weight: Font.DemiBold }
+                    font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.DemiBold }
                 }
             }
             // alguna pide atención: punto de color (su icono ya está el primero)
@@ -652,8 +652,8 @@ PanelWindow {
                 border { width: 1.5; color: Theme.surfaceSolid }
                 SequentialAnimation on scale {
                     running: bar.trayAttention; loops: 3
-                    NumberAnimation { to: 1.4; duration: 300; easing.type: Easing.OutQuad }
-                    NumberAnimation { to: 1; duration: 300; easing.type: Easing.InQuad }
+                    NumberAnimation { to: 1.4; duration: Theme.dur(300); easing.type: Easing.OutQuad }
+                    NumberAnimation { to: 1; duration: Theme.dur(300); easing.type: Easing.InQuad }
                 }
             }
         }
@@ -735,7 +735,7 @@ PanelWindow {
                         anchors.verticalCenter: parent.verticalCenter
                         text: Power.percent + "%"
                         color: Theme.text
-                        font { family: Theme.mono; pixelSize: 12 }
+                        font { family: Theme.mono; pixelSize: Theme.px(12) }
                     }
                 }
                 Image {
@@ -751,7 +751,7 @@ PanelWindow {
                     anchors.verticalCenter: parent.verticalCenter
                     text: Qt.formatDateTime(clock.date, "HH:mm")
                     color: Theme.text
-                    font { family: Theme.mono; pixelSize: 15; weight: Font.DemiBold }
+                    font { family: Theme.mono; pixelSize: Theme.px(15); weight: Font.DemiBold }
                 }
             }
         }

@@ -55,7 +55,7 @@ Item {
                 visible: buttons.hot
                 text: dot.glyph
                 color: dot.ink
-                font { family: Theme.ui; pixelSize: 12; weight: Font.Bold }
+                font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.Bold }
             }
             MouseArea {
                 id: area

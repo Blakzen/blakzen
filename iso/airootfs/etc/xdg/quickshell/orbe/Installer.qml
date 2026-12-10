@@ -155,13 +155,13 @@ FloatingWindow {
             anchors { left: parent.left; leftMargin: 12; right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
             text: pick.text; elide: Text.ElideRight
             color: pick.selected ? Theme.accent : Theme.text
-            font { family: Theme.ui; pixelSize: 14 }
+            font { family: Theme.ui; pixelSize: Theme.px(14) }
         }
         MouseArea { id: pArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pick.picked() }
     }
     component Caption: Text {
         color: Theme.dim
-        font { family: Theme.mono; pixelSize: 11; weight: Font.Medium; letterSpacing: 1.2; capitalization: Font.AllUppercase }
+        font { family: Theme.mono; pixelSize: Theme.px(11); weight: Font.Medium; letterSpacing: 1.2; capitalization: Font.AllUppercase }
     }
 
     component Button: Rectangle {
@@ -178,7 +178,7 @@ FloatingWindow {
         Text {
             id: label; anchors.centerIn: parent; text: btn.text
             color: btn.primary ? (btn.danger ? "white" : Theme.onAccent) : Theme.text
-            font { family: Theme.ui; pixelSize: 14; weight: Font.DemiBold }
+            font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.DemiBold }
         }
         MouseArea { id: area; anchors.fill: parent; hoverEnabled: true; enabled: btn.enabled; cursorShape: Qt.PointingHandCursor; onClicked: btn.clicked() }
     }
@@ -192,7 +192,7 @@ FloatingWindow {
         signal edited()
         spacing: 7
         width: 380
-        Text { text: fld.label; color: Theme.dim; font { family: Theme.ui; pixelSize: 13; weight: Font.Medium } }
+        Text { text: fld.label; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.Medium } }
         Rectangle {
             width: parent.width; height: 42; radius: 11
             color: Theme.hover
@@ -204,7 +204,7 @@ FloatingWindow {
                 echoMode: fld.secret ? TextInput.Password : TextInput.Normal
                 passwordCharacter: "•"
                 color: Theme.text; selectionColor: Theme.alpha(Theme.accent, 0.4)
-                font { family: Theme.ui; pixelSize: 15 }
+                font { family: Theme.ui; pixelSize: Theme.px(15) }
                 clip: true
                 onTextEdited: fld.edited()
                 Text { visible: !parent.text; anchors.verticalCenter: parent.verticalCenter; text: fld.placeholder; color: Theme.alpha(Theme.dim, 0.7); font: parent.font }
@@ -217,8 +217,8 @@ FloatingWindow {
         property string subtitle
         spacing: 8
         width: parent ? parent.width : 400
-        Text { text: parent.title; color: Theme.text; font { family: Theme.ui; pixelSize: 26; weight: Font.Bold } }
-        Text { text: parent.subtitle; visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; color: Theme.dim; lineHeight: 1.25; font { family: Theme.ui; pixelSize: 14 } }
+        Text { text: parent.title; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(26); weight: Font.Bold } }
+        Text { text: parent.subtitle; visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; color: Theme.dim; lineHeight: 1.25; font { family: Theme.ui; pixelSize: Theme.px(14) } }
     }
 
     // ── ventana ──────────────────────────────────────────────
@@ -248,7 +248,7 @@ FloatingWindow {
                     layer.enabled: true
                     layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.accent }
                 }
-                Text { anchors.verticalCenter: parent.verticalCenter; text: "Instalar Orbe"; color: Theme.text; font { family: Theme.ui; pixelSize: 17; weight: Font.Bold } }
+                Text { anchors.verticalCenter: parent.verticalCenter; text: "Instalar Orbe"; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(17); weight: Font.Bold } }
             }
 
             Column {
@@ -274,14 +274,14 @@ FloatingWindow {
                                     anchors.centerIn: parent
                                     text: index < win.step || (index === 5 && win.done) ? "✓" : String(index + 1)
                                     color: index < win.step || (index === 5 && win.done) ? Theme.onAccent : index === win.step ? Theme.accent : Theme.dim
-                                    font { family: Theme.ui; pixelSize: 11; weight: Font.Bold }
+                                    font { family: Theme.ui; pixelSize: Theme.px(11); weight: Font.Bold }
                                 }
                             }
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: modelData
                                 color: index === win.step ? Theme.text : Theme.dim
-                                font { family: Theme.ui; pixelSize: 14; weight: index === win.step ? Font.DemiBold : Font.Normal }
+                                font { family: Theme.ui; pixelSize: Theme.px(14); weight: index === win.step ? Font.DemiBold : Font.Normal }
                             }
                         }
                     }
@@ -321,8 +321,8 @@ FloatingWindow {
                             Rectangle { width: 8; height: 8; radius: 4; color: Theme.accent; anchors.top: parent.top; anchors.topMargin: 7 }
                             Column {
                                 spacing: 3
-                                Text { text: modelData[0]; color: Theme.text; font { family: Theme.ui; pixelSize: 15; weight: Font.DemiBold } }
-                                Text { text: modelData[1]; color: Theme.dim; width: 520; wrapMode: Text.WordWrap; font { family: Theme.ui; pixelSize: 14 } }
+                                Text { text: modelData[0]; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(15); weight: Font.DemiBold } }
+                                Text { text: modelData[1]; color: Theme.dim; width: 520; wrapMode: Text.WordWrap; font { family: Theme.ui; pixelSize: Theme.px(14) } }
                             }
                         }
                     }
@@ -338,7 +338,7 @@ FloatingWindow {
                 Text {
                     visible: win.disks.length === 0
                     text: diskList.running ? "Buscando discos…" : "No hay ningún disco donde instalar (hacen falta al menos 12 GB)."
-                    color: Theme.dim; font { family: Theme.ui; pixelSize: 14 }
+                    color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(14) }
                 }
                 Column {
                     width: parent.width
@@ -359,13 +359,13 @@ FloatingWindow {
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: 40; height: 40; radius: 10
                                     color: Theme.alpha(Theme.text, 0.07)
-                                    Text { anchors.centerIn: parent; text: modelData.removable || modelData.tran === "usb" ? "USB" : modelData.tran === "nvme" ? "NVMe" : "HD"; color: Theme.dim; font { family: Theme.mono; pixelSize: 11; weight: Font.Bold } }
+                                    Text { anchors.centerIn: parent; text: modelData.removable || modelData.tran === "usb" ? "USB" : modelData.tran === "nvme" ? "NVMe" : "HD"; color: Theme.dim; font { family: Theme.mono; pixelSize: Theme.px(11); weight: Font.Bold } }
                                 }
                                 Column {
                                     anchors.verticalCenter: parent.verticalCenter
                                     spacing: 3
-                                    Text { text: modelData.model; color: Theme.text; font { family: Theme.ui; pixelSize: 15; weight: Font.DemiBold } }
-                                    Text { text: win.gb(modelData.size) + " · " + modelData.path; color: Theme.dim; font { family: Theme.ui; pixelSize: 13 } }
+                                    Text { text: modelData.model; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(15); weight: Font.DemiBold } }
+                                    Text { text: win.gb(modelData.size) + " · " + modelData.path; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) } }
                                 }
                             }
                             MouseArea { id: dArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.diskIndex = index }
@@ -388,16 +388,16 @@ FloatingWindow {
                             width: 22; height: 22; radius: 6
                             color: win.encrypt ? Theme.accent : "transparent"
                             border { width: 1.5; color: win.encrypt ? Theme.accent : Theme.dim }
-                            Text { anchors.centerIn: parent; visible: win.encrypt; text: "✓"; color: Theme.onAccent; font { pixelSize: 13; weight: Font.Bold } }
+                            Text { anchors.centerIn: parent; visible: win.encrypt; text: "✓"; color: Theme.onAccent; font { pixelSize: Theme.px(13); weight: Font.Bold } }
                         }
                         Column {
                             width: parent.width - encBox.width - 16
                             spacing: 3
-                            Text { text: "Cifrar el disco"; color: Theme.text; font { family: Theme.ui; pixelSize: 15; weight: Font.DemiBold } }
+                            Text { text: "Cifrar el disco"; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(15); weight: Font.DemiBold } }
                             Text {
                                 width: parent.width; wrapMode: Text.WordWrap
                                 text: "Nadie podrá leer tus archivos si pierdes el equipo o te lo roban. Al encender pedirá tu contraseña; si la olvidas, no hay forma de recuperar los datos."
-                                color: Theme.dim; font { family: Theme.ui; pixelSize: 13 }
+                                color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
                             }
                         }
                     }
@@ -425,7 +425,7 @@ FloatingWindow {
                 Text {
                     height: 18
                     text: (win.fullName || win.password) ? win.accountError : ""
-                    color: "#ff8a8a"; font { family: Theme.ui; pixelSize: 13 }
+                    color: "#ff8a8a"; font { family: Theme.ui; pixelSize: Theme.px(13) }
                 }
             }
 
@@ -450,7 +450,7 @@ FloatingWindow {
                                 id: tzSearch
                                 anchors { fill: parent; leftMargin: 14; rightMargin: 14 }
                                 verticalAlignment: TextInput.AlignVCenter
-                                color: Theme.text; font { family: Theme.ui; pixelSize: 14 }
+                                color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14) }
                                 clip: true
                                 Text { visible: !parent.text; anchors.verticalCenter: parent.verticalCenter; text: "Buscar ciudad… (" + win.zone.replace("_", " ") + ")"; color: Theme.alpha(Theme.dim, 0.7); font: parent.font; elide: Text.ElideRight; width: parent.width }
                             }
@@ -509,7 +509,7 @@ FloatingWindow {
                             TextInput {
                                 anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
                                 verticalAlignment: TextInput.AlignVCenter
-                                color: Theme.text; font { family: Theme.ui; pixelSize: 14 }
+                                color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14) }
                                 clip: true
                                 Text { visible: !parent.text; anchors.verticalCenter: parent.verticalCenter; text: "Prueba aquí el teclado: ñ ç @ €"; color: Theme.alpha(Theme.dim, 0.7); font: parent.font }
                             }
@@ -543,7 +543,7 @@ FloatingWindow {
                             required property int index
                             text: modelData
                             color: index % 2 ? Theme.text : Theme.dim
-                            font { family: Theme.ui; pixelSize: 15; weight: index % 2 ? Font.Medium : Font.Normal }
+                            font { family: Theme.ui; pixelSize: Theme.px(15); weight: index % 2 ? Font.Medium : Font.Normal }
                         }
                     }
                 }
@@ -561,7 +561,7 @@ FloatingWindow {
                             width: 22; height: 22; radius: 6
                             color: win.confirmed ? "#e5484d" : "transparent"
                             border { width: 1.5; color: "#e5484d" }
-                            Text { anchors.centerIn: parent; visible: win.confirmed; text: "✓"; color: "white"; font { pixelSize: 13; weight: Font.Bold } }
+                            Text { anchors.centerIn: parent; visible: win.confirmed; text: "✓"; color: "white"; font { pixelSize: Theme.px(13); weight: Font.Bold } }
                             MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: win.confirmed = !win.confirmed }
                         }
                         Text {
@@ -569,7 +569,7 @@ FloatingWindow {
                             anchors.verticalCenter: parent.verticalCenter
                             wrapMode: Text.WordWrap
                             text: "Entiendo que se borrará todo lo que hay en " + (win.disk ? win.disk.model + " (" + win.disk.path + ")" : "el disco") + " y no se podrá recuperar."
-                            color: Theme.text; font { family: Theme.ui; pixelSize: 14 }
+                            color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14) }
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.confirmed = !win.confirmed }
                         }
                     }
@@ -597,13 +597,13 @@ FloatingWindow {
                         Rectangle {
                             width: parent.width * win.percent / 100; height: parent.height; radius: 4
                             color: Theme.accent
-                            Behavior on width { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
+                            Behavior on width { NumberAnimation { duration: Theme.dur(400); easing.type: Easing.OutCubic } }
                         }
                     }
                     Row {
                         width: parent.width
-                        Text { text: win.done ? "Terminado" : win.status; color: Theme.dim; width: parent.width - pct.width; font { family: Theme.ui; pixelSize: 13 } }
-                        Text { id: pct; text: win.percent + " %"; color: Theme.dim; font { family: Theme.mono; pixelSize: 13 } }
+                        Text { text: win.done ? "Terminado" : win.status; color: Theme.dim; width: parent.width - pct.width; font { family: Theme.ui; pixelSize: Theme.px(13) } }
+                        Text { id: pct; text: win.percent + " %"; color: Theme.dim; font { family: Theme.mono; pixelSize: Theme.px(13) } }
                     }
                 }
                 // registro técnico, útil si algo falla
@@ -619,7 +619,7 @@ FloatingWindow {
                         delegate: Text {
                             required property string modelData
                             width: ListView.view.width; wrapMode: Text.WrapAnywhere
-                            text: modelData; color: Theme.dim; font { family: Theme.mono; pixelSize: 11 }
+                            text: modelData; color: Theme.dim; font { family: Theme.mono; pixelSize: Theme.px(11) }
                         }
                     }
                 }

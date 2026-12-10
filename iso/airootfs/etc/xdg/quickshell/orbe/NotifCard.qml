@@ -61,14 +61,14 @@ Rectangle {
                 text: card.n ? (card.n.appName || "Notificación") : ""
                 elide: Text.ElideRight
                 color: Theme.dim
-                font { family: Theme.ui; pixelSize: 12; weight: Font.Medium }
+                font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.Medium }
             }
             Text {
                 id: when
                 anchors { right: close.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
                 text: card.n ? Notifs.ago(card.n, card.now) : ""
                 color: Theme.dim
-                font { family: Theme.mono; pixelSize: 11 }
+                font { family: Theme.mono; pixelSize: Theme.px(11) }
             }
             Rectangle {
                 id: close
@@ -120,7 +120,7 @@ Rectangle {
                     elide: Text.ElideRight
                     textFormat: Text.PlainText
                     color: Theme.text
-                    font { family: Theme.ui; pixelSize: 14; weight: Font.DemiBold }
+                    font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.DemiBold }
                 }
                 Text {
                     width: parent.width
@@ -133,7 +133,7 @@ Rectangle {
                     color: Theme.dim
                     linkColor: Theme.accent
                     lineHeight: 1.15
-                    font { family: Theme.ui; pixelSize: 13 }
+                    font { family: Theme.ui; pixelSize: Theme.px(13) }
                 }
             }
         }
@@ -155,7 +155,7 @@ Rectangle {
                         text: modelData.text
                         elide: Text.ElideRight
                         color: Theme.text
-                        font { family: Theme.ui; pixelSize: 12; weight: Font.DemiBold }
+                        font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.DemiBold }
                     }
                     MouseArea { id: aArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: modelData.invoke() }
                 }

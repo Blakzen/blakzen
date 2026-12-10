@@ -22,7 +22,7 @@ Column {
         width: Math.max(96, sbText.implicitWidth + 28)
         height: 34; radius: 9
         color: sbArea.containsMouse ? Theme.alpha(Theme.text, 0.14) : Theme.hover
-        Text { id: sbText; anchors.centerIn: parent; text: sb.title; color: Theme.text; font { family: Theme.ui; pixelSize: 13; weight: Font.Medium } }
+        Text { id: sbText; anchors.centerIn: parent; text: sb.title; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.Medium } }
         MouseArea { id: sbArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: sb.clicked() }
     }
 
@@ -66,7 +66,7 @@ Column {
                     text: Bt.label(row.d)
                     elide: Text.ElideRight
                     color: row.d.connected ? Theme.accent : Theme.text
-                    font { family: Theme.ui; pixelSize: 14; weight: row.d.connected ? Font.DemiBold : Font.Normal }
+                    font { family: Theme.ui; pixelSize: Theme.px(14); weight: row.d.connected ? Font.DemiBold : Font.Normal }
                 }
                 Text {
                     id: tail
@@ -78,7 +78,7 @@ Column {
                         : row.d.connected ? (row.d.batteryAvailable ? Math.round(row.d.battery * 100) + " %" : "conectado")
                         : row.d.paired ? "emparejado" : ""
                     color: list.failed === row.d.address && !row.busy ? "#ff8a8a" : Theme.dim
-                    font { family: Theme.mono; pixelSize: 11 }
+                    font { family: Theme.mono; pixelSize: Theme.px(11) }
                 }
                 MouseArea {
                     id: rowArea

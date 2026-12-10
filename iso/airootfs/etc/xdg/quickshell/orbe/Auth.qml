@@ -67,10 +67,10 @@ Scope {
             border { width: 1; color: Theme.border }
             SequentialAnimation on anchors.horizontalCenterOffset {
                 id: shake; running: false
-                NumberAnimation { to: -10; duration: 50 }
-                NumberAnimation { to: 10; duration: 70 }
-                NumberAnimation { to: -6; duration: 60 }
-                NumberAnimation { to: 0; duration: 50 }
+                NumberAnimation { to: -10; duration: Theme.dur(50) }
+                NumberAnimation { to: 10; duration: Theme.dur(70) }
+                NumberAnimation { to: -6; duration: Theme.dur(60) }
+                NumberAnimation { to: 0; duration: Theme.dur(50) }
             }
 
             Column {
@@ -96,7 +96,7 @@ Scope {
                         anchors.verticalCenter: parent.verticalCenter
                         text: "Hace falta tu contraseña"
                         color: Theme.text
-                        font { family: Theme.ui; pixelSize: 18; weight: Font.Bold }
+                        font { family: Theme.ui; pixelSize: Theme.px(18); weight: Font.Bold }
                     }
                 }
 
@@ -106,7 +106,7 @@ Scope {
                     wrapMode: Text.WordWrap
                     color: Theme.dim
                     lineHeight: 1.2
-                    font { family: Theme.ui; pixelSize: 14 }
+                    font { family: Theme.ui; pixelSize: Theme.px(14) }
                 }
 
                 Rectangle {
@@ -120,7 +120,7 @@ Scope {
                         echoMode: root.flow && root.flow.responseVisible ? TextInput.Normal : TextInput.Password
                         passwordCharacter: "•"
                         color: Theme.text
-                        font { family: Theme.ui; pixelSize: 15 }
+                        font { family: Theme.ui; pixelSize: Theme.px(15) }
                         clip: true
                         enabled: root.flow !== null && root.flow.isResponseRequired
                         onTextEdited: root.wrong = false
@@ -143,7 +143,7 @@ Scope {
                     text: root.wrong ? "Contraseña incorrecta. Vuelve a probar."
                         : root.flow && root.flow.supplementaryMessage ? root.flow.supplementaryMessage : ""
                     color: root.wrong || (root.flow && root.flow.supplementaryIsError) ? "#ff8a8a" : Theme.dim
-                    font { family: Theme.ui; pixelSize: 13 }
+                    font { family: Theme.ui; pixelSize: Theme.px(13) }
                 }
 
                 Row {
@@ -160,7 +160,7 @@ Scope {
                             Text {
                                 id: bText; anchors.centerIn: parent; text: modelData.text
                                 color: modelData.primary ? Theme.onAccent : Theme.text
-                                font { family: Theme.ui; pixelSize: 14; weight: Font.DemiBold }
+                                font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.DemiBold }
                             }
                             MouseArea {
                                 id: bArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor

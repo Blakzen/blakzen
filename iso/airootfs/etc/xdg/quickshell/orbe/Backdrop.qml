@@ -77,7 +77,7 @@ Rectangle {
         opacity: 0
         onSourceChanged: opacity = 0
         onStatusChanged: if (status === Image.Ready) fade.restart()
-        NumberAnimation on opacity { id: fade; running: false; to: 1; duration: 450; easing.type: Easing.OutCubic
+        NumberAnimation on opacity { id: fade; running: false; to: 1; duration: Theme.dur(450); easing.type: Easing.OutCubic
             onFinished: previous.source = shown.source }
     }
 }

@@ -34,7 +34,7 @@ PanelWindow {
         anchors.fill: parent
         color: Theme.alpha(Theme.bg, 0.72)
         opacity: menu.visible ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 160 } }
+        Behavior on opacity { NumberAnimation { duration: Theme.dur(160) } }
         MouseArea { anchors.fill: parent; onClicked: Ui.powerMenuOpen = false }
     }
 
@@ -58,7 +58,7 @@ PanelWindow {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "¿Qué quieres hacer?"
                 color: Theme.text
-                font { family: Theme.ui; pixelSize: 24; weight: Font.DemiBold }
+                font { family: Theme.ui; pixelSize: Theme.px(24); weight: Font.DemiBold }
             }
             Row {
                 spacing: 18
@@ -75,7 +75,7 @@ PanelWindow {
                             width: 84; height: 84; radius: 42
                             color: act.on ? Theme.alpha(Theme.accent, 0.18) : actArea.containsMouse ? Theme.alpha(Theme.text, 0.12) : Theme.alpha(Theme.text, 0.06)
                             border { width: act.on ? 1.5 : 1; color: act.on ? Theme.alpha(Theme.accent, 0.7) : Theme.border }
-                            Behavior on color { ColorAnimation { duration: 120 } }
+                            Behavior on color { ColorAnimation { duration: Theme.dur(120) } }
                             Image {
                                 anchors.centerIn: parent
                                 source: Qt.resolvedUrl("icons/" + act.modelData.icon + ".svg")
@@ -95,7 +95,7 @@ PanelWindow {
                             anchors.horizontalCenter: parent.horizontalCenter
                             text: act.modelData.title
                             color: act.on ? Theme.text : Theme.dim
-                            font { family: Theme.ui; pixelSize: 14; weight: act.on ? Font.DemiBold : Font.Normal }
+                            font { family: Theme.ui; pixelSize: Theme.px(14); weight: act.on ? Font.DemiBold : Font.Normal }
                         }
                     }
                 }

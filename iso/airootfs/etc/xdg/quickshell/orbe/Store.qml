@@ -240,7 +240,7 @@ FloatingWindow {
              : btnArea.containsMouse ? Theme.alpha(Theme.text, 0.14) : Theme.alpha(Theme.text, 0.07)
         Text { id: btnText; anchors.centerIn: parent; text: btn.text
             color: btn.primary ? Theme.onAccent : btn.danger ? "#ff8a8a" : Theme.text
-            font { family: Theme.ui; pixelSize: 13; weight: Font.DemiBold } }
+            font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.DemiBold } }
         MouseArea { id: btnArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: btn.clicked() }
     }
 
@@ -265,7 +265,7 @@ FloatingWindow {
                 height: parent.height; radius: 10
                 width: store.current === act.job && store.progress >= 0 ? parent.width * store.progress / 100 : 0
                 color: Theme.alpha(Theme.accent, 0.28)
-                Behavior on width { NumberAnimation { duration: 200 } }
+                Behavior on width { NumberAnimation { duration: Theme.dur(200) } }
             }
             Text {
                 anchors.centerIn: parent
@@ -273,7 +273,7 @@ FloatingWindow {
                     : act.job.op === "install" ? (store.progress >= 0 ? store.progress + " %" : "Instalando…")
                     : act.job.op === "remove" ? "Quitando…" : "Actualizando…"
                 color: Theme.text
-                font { family: Theme.ui; pixelSize: 13; weight: Font.Medium }
+                font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.Medium }
             }
         }
     }
@@ -313,16 +313,16 @@ FloatingWindow {
             Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.StyledText
                 text: card.modelData.name.replace(/&/g, "&amp;").replace(/</g, "&lt;")
                     + (store.isInstalled(card.modelData.id) ? "  <font color='" + Theme.accent + "'>✓</font>" : "")
-                color: Theme.text; font { family: Theme.ui; pixelSize: 15; weight: Font.DemiBold } }
+                color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(15); weight: Font.DemiBold } }
             Text { width: parent.width; text: card.modelData.summary; elide: Text.ElideRight; maximumLineCount: 2; wrapMode: Text.WordWrap
-                color: Theme.dim; font { family: Theme.ui; pixelSize: 13 } }
+                color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) } }
         }
     }
 
     component Heading: Text {
         color: Theme.text
         topPadding: 8
-        font { family: Theme.ui; pixelSize: 20; weight: Font.Bold }
+        font { family: Theme.ui; pixelSize: Theme.px(20); weight: Font.Bold }
     }
 
     // ── ventana ─────────────────────────────────────────────
@@ -354,7 +354,7 @@ FloatingWindow {
                 Row {
                     spacing: 10; leftPadding: 8
                     Image { anchors.verticalCenter: parent.verticalCenter; source: Quickshell.iconPath("orbe-store"); width: 26; height: 26; sourceSize { width: 52; height: 52 } }
-                    Text { text: "Tienda"; color: Theme.text; anchors.verticalCenter: parent.verticalCenter; font { family: Theme.ui; pixelSize: 18; weight: Font.Bold } }
+                    Text { text: "Tienda"; color: Theme.text; anchors.verticalCenter: parent.verticalCenter; font { family: Theme.ui; pixelSize: Theme.px(18); weight: Font.Bold } }
                 }
                 Item { width: 1; height: 16 }
                 Repeater {
@@ -369,8 +369,8 @@ FloatingWindow {
                             text: modelData.name
                                 + (modelData.key === "actualizaciones" && store.updates.length ? "  ·  " + store.updates.length : "")
                             color: modelData.header ? Theme.dim : parent.on ? Theme.accent : Theme.text
-                            font: modelData.header ? Qt.font({ family: Theme.mono, pixelSize: 11, letterSpacing: 1.3, capitalization: Font.AllUppercase })
-                                                   : Qt.font({ family: Theme.ui, pixelSize: 14, weight: parent.on ? Font.DemiBold : Font.Normal })
+                            font: modelData.header ? Qt.font({ family: Theme.mono, pixelSize: Theme.px(11), letterSpacing: 1.3, capitalization: Font.AllUppercase })
+                                                   : Qt.font({ family: Theme.ui, pixelSize: Theme.px(14), weight: parent.on ? Font.DemiBold : Font.Normal })
                         }
                         MouseArea { id: itemArea; anchors.fill: parent; enabled: !modelData.header; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: store.go(modelData.key) }
                     }
@@ -396,7 +396,7 @@ FloatingWindow {
             TextInput {
                 id: searchField
                 anchors { left: lens.right; leftMargin: 10; right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
-                color: Theme.text; font { family: Theme.ui; pixelSize: 15 }
+                color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(15) }
                 clip: true
                 onTextEdited: searchLater.restart()
                 onAccepted: { searchLater.stop(); store.search(text); }
@@ -412,8 +412,8 @@ FloatingWindow {
             anchors { top: searchBox.bottom; topMargin: 12; left: searchBox.left; right: searchBox.right }
             height: visible ? 40 : 0; radius: 10
             color: Theme.alpha("#ff6b6b", 0.12)
-            Text { anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter } text: store.jobError; color: "#ff8a8a"; font { family: Theme.ui; pixelSize: 13 } }
-            Text { anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } text: "×"; color: Theme.dim; font.pixelSize: 18
+            Text { anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter } text: store.jobError; color: "#ff8a8a"; font { family: Theme.ui; pixelSize: Theme.px(13) } }
+            Text { anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } text: "×"; color: Theme.dim; font.pixelSize: Theme.px(18)
                 MouseArea { anchors { fill: parent; margins: -8 } cursorShape: Qt.PointingHandCursor; onClicked: store.jobError = "" } }
         }
 
@@ -435,7 +435,7 @@ FloatingWindow {
                     width: parent.width; spacing: 18
                     Text {
                         text: "‹  Volver"; color: Theme.accent
-                        font { family: Theme.ui; pixelSize: 14; weight: Font.Medium }
+                        font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.Medium }
                         MouseArea { anchors { fill: parent; margins: -6 } cursorShape: Qt.PointingHandCursor; onClicked: store.detail = null }
                     }
                     Row {
@@ -444,12 +444,12 @@ FloatingWindow {
                         Column {
                             spacing: 6; width: parent.width - 96 - 20 - actions.width - 20
                             anchors.verticalCenter: parent.verticalCenter
-                            Text { width: parent.width; text: store.detail ? store.detail.name : ""; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight; color: Theme.text; font { family: Theme.ui; pixelSize: 24; weight: Font.Bold } }
-                            Text { width: parent.width; text: store.detail ? store.detail.summary : ""; wrapMode: Text.WordWrap; color: Theme.dim; font { family: Theme.ui; pixelSize: 15 } }
+                            Text { width: parent.width; text: store.detail ? store.detail.name : ""; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(24); weight: Font.Bold } }
+                            Text { width: parent.width; text: store.detail ? store.detail.summary : ""; wrapMode: Text.WordWrap; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(15) } }
                             Text {
                                 visible: text !== ""
                                 text: store.detail ? (store.detail.dev ? store.detail.dev : "") + (store.detail.verified ? "  ·  ✓ Verificada" : "") : ""
-                                color: Theme.dim; font { family: Theme.ui; pixelSize: 13 }
+                                color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
                             }
                         }
                         Row {
@@ -479,7 +479,7 @@ FloatingWindow {
                             fillMode: Image.PreserveAspectFit
                             asynchronous: true
                         }
-                        Text { anchors.centerIn: parent; visible: shot.status === Image.Loading; text: "Cargando captura…"; color: Theme.dim; font { family: Theme.ui; pixelSize: 13 } }
+                        Text { anchors.centerIn: parent; visible: shot.status === Image.Loading; text: "Cargando captura…"; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) } }
                     }
                     Text {
                         width: parent.width
@@ -489,11 +489,11 @@ FloatingWindow {
                         wrapMode: Text.WordWrap
                         lineHeight: 1.3
                         color: Theme.text
-                        font { family: Theme.ui; pixelSize: 14 }
+                        font { family: Theme.ui; pixelSize: Theme.px(14) }
                     }
                     Text {
                         visible: !store.info
-                        text: "Cargando la ficha…"; color: Theme.dim; font { family: Theme.ui; pixelSize: 13 }
+                        text: "Cargando la ficha…"; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
                     }
                     Text {
                         visible: !!store.info
@@ -502,7 +502,7 @@ FloatingWindow {
                                             store.detail && store.detail.installs ? store.detail.installs.toLocaleString(Qt.locale("es_ES"), "f", 0) + " descargas el último mes" : "",
                                             store.isInstalled(store.detail ? store.detail.id : "") ? "Versión instalada: " + (store.installed[store.detail.id].version || "?") : ""]
                                             .filter(s => s).join("   ·   ") : ""
-                        color: Theme.dim; font { family: Theme.ui; pixelSize: 13 }
+                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
                     }
                 }
 
@@ -523,13 +523,13 @@ FloatingWindow {
                         visible: store.netError && store.query + store.section !== "instaladas" && store.section !== "actualizaciones"
                         width: parent.width; wrapMode: Text.WordWrap
                         text: "No se pudo conectar con Flathub. Comprueba la conexión a internet y vuelve a intentarlo."
-                        color: Theme.dim; font { family: Theme.ui; pixelSize: 14 }
+                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(14) }
                     }
                     Btn { visible: store.netError && store.section !== "instaladas"; text: "Reintentar"
                         onClicked: store.query !== "" ? store.search(store.query) : store.loadSection(store.section) }
                     Text {
                         visible: store.loading
-                        text: "Cargando…"; color: Theme.dim; font { family: Theme.ui; pixelSize: 14 }
+                        text: "Cargando…"; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(14) }
                     }
 
                     // Descubrir, categorías y búsqueda
@@ -544,7 +544,7 @@ FloatingWindow {
                     }
                     Text {
                         visible: grid.visible && !store.loading && !store.netError && store.query !== "" && store.list.length === 0
-                        text: "No hay apps que coincidan."; color: Theme.dim; font { family: Theme.ui; pixelSize: 14 }
+                        text: "No hay apps que coincidan."; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(14) }
                     }
                     Heading { visible: store.query === "" && store.section === "inicio" && store.trending.length > 0; text: "En tendencia" }
                     Flow {
@@ -564,7 +564,7 @@ FloatingWindow {
                         visible: store.query === "" && (store.section === "instaladas" && Object.keys(store.installed).length === 0
                                  || store.section === "actualizaciones" && !store.checkingUpdates && store.updates.length === 0)
                         text: store.section === "instaladas" ? "Aún no has instalado apps de la tienda." : "Todas tus apps están al día."
-                        color: Theme.dim; font { family: Theme.ui; pixelSize: 14 }
+                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(14) }
                     }
                     Repeater {
                         model: store.query !== "" ? [] : store.section === "instaladas" ? Object.keys(store.installed).sort((a, b) => store.installed[a].name.localeCompare(store.installed[b].name))
@@ -578,9 +578,9 @@ FloatingWindow {
                             AppIcon { id: rowIcon; x: 14; anchors.verticalCenter: parent.verticalCenter; width: 40; height: 40; source: ""; appId: row.modelData }
                             Column {
                                 anchors { left: rowIcon.right; leftMargin: 14; verticalCenter: parent.verticalCenter }
-                                Text { text: row.app.name; color: Theme.text; font { family: Theme.ui; pixelSize: 15; weight: Font.DemiBold } }
+                                Text { text: row.app.name; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(15); weight: Font.DemiBold } }
                                 Text { text: ((store.installed[row.modelData] || {}).version || "") + ((store.installed[row.modelData] || {}).system ? "  ·  para todo el equipo" : "")
-                                    visible: text !== ""; color: Theme.dim; font { family: Theme.ui; pixelSize: 12 } }
+                                    visible: text !== ""; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) } }
                             }
                             Row {
                                 anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }

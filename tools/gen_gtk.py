@@ -38,6 +38,19 @@ LIGHT = {
     "popover-bg": "#ffffff", "popover-fg": "#14161d",
     "shade": "rgba(0, 0, 0, 0.07)", "scrollbar-outline": "rgba(255, 255, 255, 0.5)",
 }
+# Alto contraste (Ajustes › Accesibilidad, que activa prefers-contrast: more): fondos lisos negros o
+# blancos, texto puro y bordes mucho más marcados
+def contrast(bg, fg, line):
+    return {
+        "window-bg": bg, "window-fg": fg, "view-bg": bg, "view-fg": fg,
+        "headerbar-bg": bg, "headerbar-fg": fg, "headerbar-backdrop": bg, "headerbar-border": line,
+        "sidebar-bg": bg, "sidebar-fg": fg, "sidebar-backdrop": bg,
+        "secondary-sidebar-bg": bg, "secondary-sidebar-fg": fg,
+        "card-bg": bg, "card-fg": fg, "dialog-bg": bg, "dialog-fg": fg, "popover-bg": bg, "popover-fg": fg,
+    }
+DARK_HC = contrast("#000000", "#ffffff", "rgba(255, 255, 255, 0.75)")
+LIGHT_HC = contrast("#ffffff", "#000000", "rgba(0, 0, 0, 0.75)")
+
 ACCENT_DEFAULT = ("#7cf5c8", "#0b9a72")
 
 def variables(p, indent="    "):
@@ -81,6 +94,20 @@ GTK4 = f"""/* Orbe · estilo para GTK 4. Generado por tools/gen_gtk.py: no edita
 @media (prefers-color-scheme: light) {{
   :root {{
 {variables(LIGHT)}
+  }}
+}}
+
+@media (prefers-color-scheme: dark) and (prefers-contrast: more) {{
+  :root {{
+{variables(DARK_HC)}
+    --border-opacity: 75%; --dim-opacity: 92%;
+  }}
+}}
+
+@media (prefers-color-scheme: light) and (prefers-contrast: more) {{
+  :root {{
+{variables(LIGHT_HC)}
+    --border-opacity: 75%; --dim-opacity: 92%;
   }}
 }}
 {WIDGETS4}"""

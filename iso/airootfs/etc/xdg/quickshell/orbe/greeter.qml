@@ -100,7 +100,7 @@ ShellRoot {
     // fundido a fondo liso antes de pasar al escritorio (que entra con su propio fundido)
     SequentialAnimation {
         id: leave
-        NumberAnimation { target: ui; property: "opacity"; to: 0; duration: 260; easing.type: Easing.InCubic }
+        NumberAnimation { target: ui; property: "opacity"; to: 0; duration: Theme.dur(260); easing.type: Easing.InCubic }
         ScriptAction { script: Greetd.launch(["orbe-session"]) }
     }
 
@@ -124,7 +124,7 @@ ShellRoot {
             anchors.fill: parent
             opacity: 0
             Component.onCompleted: opacity = 1
-            Behavior on opacity { NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: Theme.dur(420); easing.type: Easing.OutCubic } }
 
             // ── reloj ───────────────────────────────────────
             SystemClock { id: clock; precision: SystemClock.Minutes }
@@ -136,13 +136,13 @@ ShellRoot {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: Qt.formatTime(clock.date, "HH:mm")
                     color: Theme.text
-                    font { family: Theme.ui; pixelSize: 104; weight: Font.Light; letterSpacing: -2 }
+                    font { family: Theme.ui; pixelSize: Theme.px(104); weight: Font.Light; letterSpacing: -2 }
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: { const s = Qt.locale("es_ES").toString(clock.date, "dddd, d 'de' MMMM"); return s.charAt(0).toUpperCase() + s.slice(1) }
                     color: Theme.dim
-                    font { family: Theme.ui; pixelSize: 18 }
+                    font { family: Theme.ui; pixelSize: Theme.px(18) }
                 }
             }
 
@@ -165,14 +165,14 @@ ShellRoot {
                         anchors.centerIn: parent
                         text: root.user ? root.user.name.charAt(0).toUpperCase() : ""
                         color: Theme.accent
-                        font { family: Theme.ui; pixelSize: 36; weight: Font.Medium }
+                        font { family: Theme.ui; pixelSize: Theme.px(36); weight: Font.Medium }
                     }
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: root.user ? root.user.name : "Sin usuarios"
                     color: Theme.text
-                    font { family: Theme.ui; pixelSize: 20; weight: Font.Medium }
+                    font { family: Theme.ui; pixelSize: Theme.px(20); weight: Font.Medium }
                 }
 
                 // campo de contraseña
@@ -184,10 +184,10 @@ ShellRoot {
                     SequentialAnimation {
                         id: shake
                         loops: 1
-                        NumberAnimation { target: shakeX; property: "x"; to: -10; duration: 45 }
-                        NumberAnimation { target: shakeX; property: "x"; to: 10; duration: 70 }
-                        NumberAnimation { target: shakeX; property: "x"; to: -6; duration: 60 }
-                        NumberAnimation { target: shakeX; property: "x"; to: 0; duration: 50 }
+                        NumberAnimation { target: shakeX; property: "x"; to: -10; duration: Theme.dur(45) }
+                        NumberAnimation { target: shakeX; property: "x"; to: 10; duration: Theme.dur(70) }
+                        NumberAnimation { target: shakeX; property: "x"; to: -6; duration: Theme.dur(60) }
+                        NumberAnimation { target: shakeX; property: "x"; to: 0; duration: Theme.dur(50) }
                     }
 
                     Rectangle {
@@ -197,7 +197,7 @@ ShellRoot {
                         border.width: 1
                         border.color: field.activeFocus ? Theme.alpha(Theme.accent, root.isError ? 0 : 0.8)
                                                         : Theme.border
-                        Behavior on border.color { ColorAnimation { duration: 120 } }
+                        Behavior on border.color { ColorAnimation { duration: Theme.dur(120) } }
                         Rectangle {
                             anchors.fill: parent; radius: parent.radius; color: "transparent"
                             border.width: 1; border.color: "#ff8a8a"; visible: root.isError
@@ -213,7 +213,7 @@ ShellRoot {
                         passwordCharacter: "•"
                         color: Theme.text
                         selectionColor: Theme.alpha(Theme.accent, 0.4)
-                        font { family: Theme.ui; pixelSize: 16; letterSpacing: 2 }
+                        font { family: Theme.ui; pixelSize: Theme.px(16); letterSpacing: 2 }
                         clip: true
                         onAccepted: { const t = text; clear(); root.submit(t) }
                         onTextChanged: if (text.length) root.isError = false
@@ -229,7 +229,7 @@ ShellRoot {
                             visible: !field.text.length
                             text: root.phase === "auth" && root.responded ? "Comprobando…" : root.phase === "launching" ? "Entrando…" : root.prompt
                             color: Theme.dim
-                            font { family: Theme.ui; pixelSize: 15 }
+                            font { family: Theme.ui; pixelSize: Theme.px(15) }
                         }
                     }
 
@@ -244,7 +244,7 @@ ShellRoot {
                             anchors.centerIn: parent
                             text: "→"
                             color: Theme.onAccent
-                            font { family: Theme.ui; pixelSize: 18; weight: Font.DemiBold }
+                            font { family: Theme.ui; pixelSize: Theme.px(18); weight: Font.DemiBold }
                         }
                         MouseArea {
                             id: goArea
@@ -261,7 +261,7 @@ ShellRoot {
                     height: 18
                     text: root.message
                     color: root.isError ? "#ff8a8a" : Theme.dim
-                    font { family: Theme.ui; pixelSize: 13 }
+                    font { family: Theme.ui; pixelSize: Theme.px(13) }
                 }
 
                 // otros usuarios (solo si hay más de uno)
@@ -281,7 +281,7 @@ ShellRoot {
                                 anchors.centerIn: parent
                                 text: modelData.name
                                 color: index === root.current ? Theme.accent : Theme.dim
-                                font { family: Theme.ui; pixelSize: 13 }
+                                font { family: Theme.ui; pixelSize: Theme.px(13) }
                             }
                             MouseArea {
                                 anchors.fill: parent
@@ -309,7 +309,7 @@ ShellRoot {
                     anchors.verticalCenter: parent.verticalCenter
                     text: "orbe"
                     color: Theme.text
-                    font { family: Theme.ui; pixelSize: 16; weight: Font.DemiBold }
+                    font { family: Theme.ui; pixelSize: Theme.px(16); weight: Font.DemiBold }
                 }
             }
 
@@ -329,7 +329,7 @@ ShellRoot {
                             anchors.centerIn: parent
                             text: modelData[0]
                             color: Theme.text
-                            font { family: Theme.ui; pixelSize: 13 }
+                            font { family: Theme.ui; pixelSize: Theme.px(13) }
                         }
                         MouseArea {
                             id: area

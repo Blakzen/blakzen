@@ -33,7 +33,7 @@ PanelWindow {
         id: content
         anchors.fill: parent
         opacity: Ui.snapActive ? 1 : 0
-        Behavior on opacity { NumberAnimation { id: fade; duration: 140; easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { id: fade; duration: Theme.dur(140); easing.type: Easing.OutCubic } }
 
         // vista previa de dónde quedará la ventana
         Rectangle {
@@ -49,19 +49,19 @@ PanelWindow {
             border.width: 2
             opacity: shown ? 1 : 0
             scale: shown ? 1 : 0.97
-            Behavior on x { enabled: preview.opacity > 0.5; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-            Behavior on y { enabled: preview.opacity > 0.5; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-            Behavior on width { enabled: preview.opacity > 0.5; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-            Behavior on height { enabled: preview.opacity > 0.5; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-            Behavior on opacity { NumberAnimation { duration: 120 } }
-            Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+            Behavior on x { enabled: preview.opacity > 0.5; NumberAnimation { duration: Theme.dur(160); easing.type: Easing.OutCubic } }
+            Behavior on y { enabled: preview.opacity > 0.5; NumberAnimation { duration: Theme.dur(160); easing.type: Easing.OutCubic } }
+            Behavior on width { enabled: preview.opacity > 0.5; NumberAnimation { duration: Theme.dur(160); easing.type: Easing.OutCubic } }
+            Behavior on height { enabled: preview.opacity > 0.5; NumberAnimation { duration: Theme.dur(160); easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: Theme.dur(120) } }
+            Behavior on scale { NumberAnimation { duration: Theme.dur(160); easing.type: Easing.OutCubic } }
 
             Text {
                 anchors.centerIn: parent
                 visible: Ui.snapZone === "grid"
                 text: "Volver al mosaico"
                 color: Theme.text
-                font { family: Theme.ui; pixelSize: 15; weight: Font.Medium }
+                font { family: Theme.ui; pixelSize: Theme.px(15); weight: Font.Medium }
             }
         }
 
@@ -80,7 +80,7 @@ PanelWindow {
             border.color: Theme.border
             border.width: 1
             opacity: Ui.snapAlt ? 0.25 : (overlay.inBar ? 1 : 0.8)
-            Behavior on opacity { NumberAnimation { duration: 120 } }
+            Behavior on opacity { NumberAnimation { duration: Theme.dur(120) } }
 
             Row {
                 id: row
@@ -105,7 +105,7 @@ PanelWindow {
                                 color: hot ? Theme.accent : Theme.alpha(Theme.text, Theme.light ? 0.08 : 0.07)
                                 border.color: hot ? Theme.accent : Theme.alpha(Theme.text, 0.18)
                                 border.width: 1
-                                Behavior on color { ColorAnimation { duration: 100 } }
+                                Behavior on color { ColorAnimation { duration: Theme.dur(100) } }
 
                                 // la celda de «mosaico» lleva un dibujo de cuadrícula
                                 Grid {
@@ -141,7 +141,7 @@ PanelWindow {
                 anchors.centerIn: parent
                 text: Ui.snapAlt ? "Libre · suelta donde quieras" : "Mantén Alt para soltarla libre"
                 color: Theme.dim
-                font { family: Theme.ui; pixelSize: 12 }
+                font { family: Theme.ui; pixelSize: Theme.px(12) }
             }
         }
     }

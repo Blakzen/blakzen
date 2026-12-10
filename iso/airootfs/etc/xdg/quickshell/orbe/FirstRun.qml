@@ -57,7 +57,7 @@ PanelWindow {
         signal clicked()
         width: Math.max(120, t.implicitWidth + 36); height: 40; radius: 12
         color: primary ? Theme.accent : a.containsMouse ? Theme.alpha(Theme.text, 0.14) : Theme.alpha(Theme.text, 0.07)
-        Text { id: t; anchors.centerIn: parent; text: b.text; color: b.primary ? Theme.onAccent : Theme.text; font { family: Theme.ui; pixelSize: 14; weight: Font.DemiBold } }
+        Text { id: t; anchors.centerIn: parent; text: b.text; color: b.primary ? Theme.onAccent : Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.DemiBold } }
         MouseArea { id: a; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: b.clicked() }
     }
     component Heading: Column {
@@ -65,8 +65,8 @@ PanelWindow {
         property string subtitle
         spacing: 8
         anchors.horizontalCenter: parent ? parent.horizontalCenter : undefined
-        Text { anchors.horizontalCenter: parent.horizontalCenter; text: parent.title; color: Theme.text; font { family: Theme.ui; pixelSize: 28; weight: Font.DemiBold } }
-        Text { anchors.horizontalCenter: parent.horizontalCenter; text: parent.subtitle; color: Theme.dim; font { family: Theme.ui; pixelSize: 15 } }
+        Text { anchors.horizontalCenter: parent.horizontalCenter; text: parent.title; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(28); weight: Font.DemiBold } }
+        Text { anchors.horizontalCenter: parent.horizontalCenter; text: parent.subtitle; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(15) } }
     }
 
     Rectangle { anchors.fill: parent; color: Theme.alpha(Theme.bg, 0.86) }
@@ -104,7 +104,7 @@ PanelWindow {
                             width: 130; height: 40; radius: 12
                             color: on ? Theme.alpha(Theme.accent, 0.16) : Theme.alpha(Theme.text, 0.06)
                             border { width: 1; color: on ? Theme.alpha(Theme.accent, 0.6) : "transparent" }
-                            Text { anchors.centerIn: parent; text: parent.modelData.name; color: parent.on ? Theme.accent : Theme.text; font { family: Theme.ui; pixelSize: 14; weight: Font.Medium } }
+                            Text { anchors.centerIn: parent; text: parent.modelData.name; color: parent.on ? Theme.accent : Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.Medium } }
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Theme.mode = parent.modelData.key }
                         }
                     }
@@ -175,12 +175,12 @@ PanelWindow {
                                     x: 20; anchors.verticalCenter: parent.verticalCenter
                                     width: kt.implicitWidth + 18; height: 28; radius: 8
                                     color: Theme.alpha(Theme.text, 0.08)
-                                    Text { id: kt; anchors.centerIn: parent; text: parent.parent.modelData[0]; color: Theme.text; font { family: Theme.mono; pixelSize: 12; weight: Font.Medium } }
+                                    Text { id: kt; anchors.centerIn: parent; text: parent.parent.modelData[0]; color: Theme.text; font { family: Theme.mono; pixelSize: Theme.px(12); weight: Font.Medium } }
                                 }
                                 Text {
                                     anchors { left: parent.left; leftMargin: 250; right: parent.right; rightMargin: 20; verticalCenter: parent.verticalCenter }
                                     elide: Text.ElideRight
-                                    text: parent.modelData[1]; color: Theme.dim; font { family: Theme.ui; pixelSize: 14 }
+                                    text: parent.modelData[1]; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(14) }
                                 }
                             }
                         }
@@ -212,7 +212,7 @@ PanelWindow {
                 Text {
                     anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                     text: "Saltar"; color: skipArea.containsMouse ? Theme.text : Theme.dim
-                    font { family: Theme.ui; pixelSize: 14 }
+                    font { family: Theme.ui; pixelSize: Theme.px(14) }
                     MouseArea { id: skipArea; anchors { fill: parent; margins: -8 } hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: first.done() }
                 }
                 Row {
@@ -224,7 +224,7 @@ PanelWindow {
                             required property int index
                             width: index === first.page ? 22 : 8; height: 8; radius: 4
                             color: index === first.page ? Theme.accent : Theme.alpha(Theme.text, 0.2)
-                            Behavior on width { NumberAnimation { duration: 160 } }
+                            Behavior on width { NumberAnimation { duration: Theme.dur(160) } }
                         }
                     }
                 }

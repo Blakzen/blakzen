@@ -27,7 +27,7 @@ Column {
         height: 34
         radius: 9
         color: sbArea.containsMouse ? Theme.alpha(Theme.text, 0.14) : Theme.hover
-        Text { id: sbText; anchors.centerIn: parent; text: sb.title; color: Theme.text; font { family: Theme.ui; pixelSize: 13; weight: Font.Medium } }
+        Text { id: sbText; anchors.centerIn: parent; text: sb.title; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.Medium } }
         MouseArea { id: sbArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: sb.clicked() }
     }
 
@@ -69,7 +69,7 @@ Column {
                 text: row.n.name
                 elide: Text.ElideRight
                 color: row.n.connected ? Theme.accent : Theme.text
-                font { family: Theme.ui; pixelSize: 14; weight: row.n.connected ? Font.DemiBold : Font.Normal }
+                font { family: Theme.ui; pixelSize: Theme.px(14); weight: row.n.connected ? Font.DemiBold : Font.Normal }
             }
             Row {
                 id: tail
@@ -79,7 +79,7 @@ Column {
                     anchors.verticalCenter: parent.verticalCenter
                     text: row.busy ? "conectando…" : row.n.connected ? "conectada" : list.failed === row.n.name ? "falló" : row.n.known ? "guardada" : ""
                     color: list.failed === row.n.name && !row.busy ? "#ff8a8a" : Theme.dim
-                    font { family: Theme.mono; pixelSize: 11 }
+                    font { family: Theme.mono; pixelSize: Theme.px(11) }
                 }
                 Image {
                     anchors.verticalCenter: parent.verticalCenter
@@ -122,7 +122,7 @@ Column {
                     anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
                     verticalAlignment: TextInput.AlignVCenter
                     echoMode: TextInput.Password
-                    color: Theme.text; font { family: Theme.ui; pixelSize: 14 }
+                    color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14) }
                     onAccepted: join.go()
                     Keys.onEscapePressed: list.expanded = ""
                     Text {
@@ -146,7 +146,7 @@ Column {
                 Text {
                     anchors.centerIn: parent; text: "Conectar"
                     color: pass.text.length >= 8 ? Theme.onAccent : Theme.dim
-                    font { family: Theme.ui; pixelSize: 13; weight: Font.DemiBold }
+                    font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.DemiBold }
                 }
                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: join.go() }
             }

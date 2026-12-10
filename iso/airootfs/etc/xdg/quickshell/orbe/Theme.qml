@@ -20,19 +20,29 @@ Singleton {
     readonly property color accent: accents[Math.max(0, Math.min(accents.length - 1, accentIndex))]
     readonly property color onAccent: light ? "#ffffff" : "#06120d"
 
+    // accesibilidad (Ajustes › Accesibilidad); en la pantalla de inicio, los valores de fábrica
+    readonly property real textScale: greeter ? 1 : (Prefs.data.textScale || 1)
+    readonly property bool contrast: greeter ? false : Prefs.data.highContrast
+    readonly property bool reduceMotion: greeter ? false : Prefs.data.reduceMotion
+    function px(n) { return Math.round(n * textScale) }       // tamaños de letra
+    function dur(ms) { return reduceMotion ? 0 : ms }          // duración de las animaciones
+
     readonly property color bg: light ? "#eef0f4" : "#07080b"
-    readonly property color surface: light ? Qt.rgba(1, 1, 1, 0.70) : Qt.rgba(0.063, 0.071, 0.094, 0.66)
-    readonly property color surfaceSolid: light ? Qt.rgba(0.976, 0.979, 0.987, 0.92) : Qt.rgba(0.035, 0.04, 0.055, 0.86)
-    readonly property color window: light ? "#f7f8fa" : "#0b0c11"
+    // con alto contraste: fondos casi opacos, bordes y texto secundario mucho más marcados
+    readonly property color surface: contrast ? (light ? Qt.rgba(1, 1, 1, 0.97) : Qt.rgba(0.02, 0.02, 0.03, 0.97))
+                                              : (light ? Qt.rgba(1, 1, 1, 0.70) : Qt.rgba(0.063, 0.071, 0.094, 0.66))
+    readonly property color surfaceSolid: contrast ? (light ? Qt.rgba(1, 1, 1, 0.99) : Qt.rgba(0, 0, 0, 0.98))
+                                                   : (light ? Qt.rgba(0.976, 0.979, 0.987, 0.92) : Qt.rgba(0.035, 0.04, 0.055, 0.86))
+    readonly property color window: contrast ? (light ? "#ffffff" : "#000000") : (light ? "#f7f8fa" : "#0b0c11")
     // barra lateral de las ventanas de Orbe: panel redondeado dentro de la ventana (WinChrome)
     readonly property color sidebar: light ? Qt.rgba(0.08, 0.09, 0.12, 0.045) : Qt.rgba(1, 1, 1, 0.04)
-    readonly property color sidebarEdge: light ? Qt.rgba(0, 0, 0, 0.05) : Qt.rgba(1, 1, 1, 0.05)
-    readonly property color hover: light ? Qt.rgba(0, 0, 0, 0.055) : Qt.rgba(1, 1, 1, 0.07)
-    readonly property color line: light ? Qt.rgba(0, 0, 0, 0.10) : Qt.rgba(1, 1, 1, 0.12)
-    readonly property color border: light ? Qt.rgba(0, 0, 0, 0.12) : Qt.rgba(1, 1, 1, 0.16)
+    readonly property color sidebarEdge: light ? Qt.rgba(0, 0, 0, contrast ? 0.45 : 0.05) : Qt.rgba(1, 1, 1, contrast ? 0.5 : 0.05)
+    readonly property color hover: light ? Qt.rgba(0, 0, 0, contrast ? 0.14 : 0.055) : Qt.rgba(1, 1, 1, contrast ? 0.18 : 0.07)
+    readonly property color line: light ? Qt.rgba(0, 0, 0, contrast ? 0.45 : 0.10) : Qt.rgba(1, 1, 1, contrast ? 0.5 : 0.12)
+    readonly property color border: light ? Qt.rgba(0, 0, 0, contrast ? 0.7 : 0.12) : Qt.rgba(1, 1, 1, contrast ? 0.75 : 0.16)
     readonly property color veil: light ? Qt.rgba(0.05, 0.06, 0.09, 0.16) : Qt.rgba(0, 0, 0, 0.3)
-    readonly property color text: light ? "#14161d" : "#e9ebf1"
-    readonly property color dim: light ? "#5c6271" : "#9ba1b1"
+    readonly property color text: contrast ? (light ? "#000000" : "#ffffff") : (light ? "#14161d" : "#e9ebf1")
+    readonly property color dim: contrast ? (light ? "#23262e" : "#dde0e8") : (light ? "#5c6271" : "#9ba1b1")
     // segundo color de las gráficas (subida de red, escritura de disco)
     readonly property color second: light ? "#8a90a0" : "#6f7689"
 

@@ -77,7 +77,7 @@ FloatingWindow {
     // ── piezas ───────────────────────────────────────────────
     component Label: Text {
         color: Theme.dim
-        font { family: Theme.mono; pixelSize: 11; weight: Font.Medium; letterSpacing: 1.3; capitalization: Font.AllUppercase }
+        font { family: Theme.mono; pixelSize: Theme.px(11); weight: Font.Medium; letterSpacing: 1.3; capitalization: Font.AllUppercase }
     }
 
     // Gráfica: una o varias series, con relleno degradado en la primera.
@@ -170,7 +170,7 @@ FloatingWindow {
         Text {
             text: parent.value; color: Theme.text
             elide: Text.ElideRight; width: parent.width
-            font { family: Theme.ui; pixelSize: 16; weight: Font.DemiBold; features: { "tnum": 1 } }
+            font { family: Theme.ui; pixelSize: Theme.px(16); weight: Font.DemiBold; features: { "tnum": 1 } }
         }
     }
 
@@ -198,8 +198,8 @@ FloatingWindow {
             anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
             spacing: 3
             Label { text: res.label; color: res.selected ? Theme.accent : Theme.dim }
-            Text { text: res.value; color: Theme.text; font { family: Theme.ui; pixelSize: 18; weight: Font.DemiBold; features: { "tnum": 1 } } }
-            Text { text: res.sub; color: Theme.dim; font { family: Theme.mono; pixelSize: 11 } }
+            Text { text: res.value; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(18); weight: Font.DemiBold; features: { "tnum": 1 } } }
+            Text { text: res.sub; color: Theme.dim; font { family: Theme.mono; pixelSize: Theme.px(11) } }
         }
         Graph {
             anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
@@ -239,7 +239,7 @@ FloatingWindow {
         signal clicked()
         width: label.implicitWidth + 28; height: 32; radius: 10
         color: on ? Theme.alpha(Theme.text, Theme.light ? 0.09 : 0.11) : pillArea.containsMouse ? Theme.hover : "transparent"
-        Text { id: label; anchors.centerIn: parent; text: pill.text; color: pill.on ? Theme.text : Theme.dim; font { family: Theme.ui; pixelSize: 14; weight: Font.DemiBold } }
+        Text { id: label; anchors.centerIn: parent; text: pill.text; color: pill.on ? Theme.text : Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.DemiBold } }
         MouseArea { id: pillArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pill.clicked() }
     }
 
@@ -265,7 +265,7 @@ FloatingWindow {
             Row {
                 anchors { left: parent.left; leftMargin: 22; verticalCenter: parent.verticalCenter }
                 spacing: 18
-                Text { text: "Monitor"; color: Theme.text; anchors.verticalCenter: parent.verticalCenter; font { family: Theme.ui; pixelSize: 18; weight: Font.Bold } }
+                Text { text: "Monitor"; color: Theme.text; anchors.verticalCenter: parent.verticalCenter; font { family: Theme.ui; pixelSize: Theme.px(18); weight: Font.Bold } }
                 Row {
                     spacing: 4
                     anchors.verticalCenter: parent.verticalCenter
@@ -279,7 +279,7 @@ FloatingWindow {
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: win.s ? win.s.host + " · encendido " + win.duration(win.s.uptime) : "midiendo…"
-                    color: Theme.dim; font { family: Theme.mono; pixelSize: 12 }
+                    color: Theme.dim; font { family: Theme.mono; pixelSize: Theme.px(12) }
                 }
             }
         }
@@ -375,7 +375,7 @@ FloatingWindow {
                             win.section === "mem" ? "Memoria del sistema" :
                             win.section === "disk" ? (win.s.disk.devices ? "Discos: " + win.s.disk.devices : "Sin disco: sistema en vivo") :
                             win.section === "net" ? (win.s.net.ifaces || "Sin conexión") : "Batería"
-                        color: Theme.text; font { family: Theme.ui; pixelSize: 14; weight: Font.DemiBold }
+                        color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.DemiBold }
                     }
                     Text {
                         width: parent.width; horizontalAlignment: Text.AlignRight; elide: Text.ElideRight
@@ -383,7 +383,7 @@ FloatingWindow {
                             win.section === "cpu" ? win.s.cores.length + " núcleos · Linux " + win.s.kernel :
                             win.section === "mem" ? win.fmt(win.memUsed * 100 / win.memTotal, 0) + " % en uso" :
                             win.section === "net" ? (win.s.net.ip ? "IP " + win.s.net.ip : "") : ""
-                        color: Theme.dim; font { family: Theme.mono; pixelSize: 12 }
+                        color: Theme.dim; font { family: Theme.mono; pixelSize: Theme.px(12) }
                     }
                 }
 
@@ -406,12 +406,12 @@ FloatingWindow {
                     }
                     Label {
                         anchors { left: parent.left; bottom: parent.bottom; margins: 10 }
-                        text: "60 segundos"; font.pixelSize: 10; opacity: 0.8
+                        text: "60 segundos"; font.pixelSize: Theme.px(10); opacity: 0.8
                     }
                     Label {
                         anchors { right: parent.right; top: parent.top; margins: 10 }
                         visible: win.section === "cpu" || win.section === "mem"
-                        text: "100 %"; font.pixelSize: 10; opacity: 0.8
+                        text: "100 %"; font.pixelSize: Theme.px(10); opacity: 0.8
                     }
                 }
 
@@ -461,7 +461,7 @@ FloatingWindow {
                                     Text {
                                         anchors { left: parent.left; top: parent.top; leftMargin: 8; topMargin: 5 }
                                         text: (parent.index + 1) + " · " + (win.s ? win.fmt(win.s.cores[parent.index] || 0, 0) : "0") + " %"
-                                        color: Theme.dim; font { family: Theme.mono; pixelSize: 10 }
+                                        color: Theme.dim; font { family: Theme.mono; pixelSize: Theme.px(10) }
                                     }
                                 }
                             }
@@ -575,7 +575,7 @@ FloatingWindow {
                     anchors { fill: parent; leftMargin: 14; rightMargin: 14 }
                     verticalAlignment: TextInput.AlignVCenter
                     color: Theme.text; selectionColor: Theme.alpha(Theme.accent, 0.4)
-                    font { family: Theme.ui; pixelSize: 14; weight: Font.Medium }
+                    font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.Medium }
                     onTextChanged: procView.filter = text
                     Text {
                         visible: !parent.text
@@ -626,7 +626,7 @@ FloatingWindow {
                             width: thead.wName; height: parent.height; leftPadding: 12; rightPadding: 12
                             verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight
                             text: row.modelData.name; color: Theme.text
-                            font { family: Theme.ui; pixelSize: 14; weight: Font.Medium }
+                            font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.Medium }
                         }
                         Repeater {
                             model: [String(row.modelData.pid), win.fmt(row.modelData.cpu, 1) + " %", win.memStr(row.modelData.mem)]
@@ -635,7 +635,7 @@ FloatingWindow {
                                 width: 120; height: parent.height; rightPadding: 12
                                 horizontalAlignment: Text.AlignRight; verticalAlignment: Text.AlignVCenter
                                 text: modelData; color: Theme.dim
-                                font { family: Theme.mono; pixelSize: 13; features: { "tnum": 1 } }
+                                font { family: Theme.mono; pixelSize: Theme.px(13); features: { "tnum": 1 } }
                             }
                         }
                     }
@@ -651,7 +651,7 @@ FloatingWindow {
                 Text {
                     anchors { left: parent.left; leftMargin: 4; verticalCenter: parent.verticalCenter }
                     text: win.s ? procView.rows.length + " procesos · " + win.s.threads + " hilos · CPU " + win.fmt(win.s.cpu, 0) + " % · memoria " + win.fmt(win.memUsed * 100 / win.memTotal, 0) + " %" : ""
-                    color: Theme.dim; font { family: Theme.mono; pixelSize: 12 }
+                    color: Theme.dim; font { family: Theme.mono; pixelSize: Theme.px(12) }
                 }
                 Rectangle {
                     id: endBtn
@@ -664,7 +664,7 @@ FloatingWindow {
                         id: endLabel
                         anchors.centerIn: parent
                         text: procView.selected ? "Finalizar " + procView.selected.name : "Finalizar tarea"
-                        color: Theme.onAccent; font { family: Theme.ui; pixelSize: 14; weight: Font.DemiBold }
+                        color: Theme.onAccent; font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.DemiBold }
                     }
                     MouseArea {
                         id: endArea

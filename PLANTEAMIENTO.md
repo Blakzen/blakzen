@@ -289,3 +289,16 @@ La idea: una sola forma de ventana y un solo sitio para configurar. Lo que es pe
   - Ajustes › Notificaciones › «En segundo plano»: un interruptor por app para no mostrarla en la barra. Se guarda por título (las apps de Electron comparten el mismo id) en `trayHidden` de ajustes.json, con el nombre, para que una oculta siga en la lista aunque no esté abierta y se pueda volver a mostrar.
   - Falta: probar con apps reales (Discord, Nextcloud, Steam).
 - Pendiente: grabar con sonido (del sistema o del micrófono), varias pantallas.
+
+### Accesibilidad (10 dic 2026)
+
+Ajustes › Accesibilidad (también desde el lanzador). `A11y.qml` lo lleva al resto del sistema.
+
+- **Tamaño del texto** (100, 115, 130 y 150 %): en Orbe, todos los tamaños de letra pasan por `Theme.px()`; en GTK y Firefox, `text-scaling-factor`. El panel rápido y los menús de la barra se ensanchan con el texto, y las filas de Ajustes con un control ancho lo ponen debajo del texto en vez de aplastarlo.
+- **Alto contraste**: en Orbe, fondos opacos, texto puro y bordes marcados (`Theme.contrast`); en GTK 4, `high-contrast` de gsettings y una paleta propia en `gtk4.css` con `@media (prefers-contrast: more)`, porque la de Orbe pisaba la de libadwaita. GTK 3 se queda como está.
+- **Menos animaciones**: Hyprland sin animaciones (`hypr.lua`), `enable-animations` en GTK y todas las duraciones de Orbe por `Theme.dur()`, que da 0.
+- **Lupa**: el zoom de Hyprland alrededor del puntero (`cursor:zoom_factor`). Super + Alt + 8 la enciende y la apaga, Super + Alt + «+» y «−» acercan y alejan de medio en medio. No se guarda entre sesiones; sí el último aumento.
+- **Lector de pantalla**: Orca con speech-dispatcher y espeak-ng (paquetes nuevos), Super + Alt + S o el interruptor. Lee Archivos, Firefox y las apps GTK; la barra, el lanzador y Ajustes de Orbe todavía no (Quickshell no expone sus controles a AT-SPI sin marcarlos uno a uno con `Accessible`).
+- Probado en QEMU: los cuatro tamaños, alto contraste en modo oscuro (Orbe y Archivos), menos animaciones, lupa con los atajos, Orca arrancando y mandando voz a PipeWire (no se oyó: la VM no tiene salida de sonido).
+- De paso: el parche de hyprbars tumbaba Hyprland al cerrarse una app de golpe con otra ventana en mosaico (leía un `xdg_toplevel` ya destruido). Arreglado en `orbe-hyprbars` 0.57.2-5.
+- Falta: que el lector lea la barra, el lanzador y Ajustes; teclado en pantalla; alto contraste en modo claro sin revisar a ojo; la lupa sigue al puntero pero no al foco del teclado.

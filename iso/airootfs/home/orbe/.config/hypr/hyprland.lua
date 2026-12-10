@@ -92,6 +92,14 @@ hl.bind("SHIFT + Print",       hl.dsp.exec_cmd("orbe-captura pantalla"))
 hl.bind("ALT + Print",         hl.dsp.exec_cmd("orbe-captura ventana"))
 -- grabar la pantalla: un clic, la pantalla entera; arrastrar, un área. Otra vez, para
 hl.bind(mod .. " + SHIFT + R", hl.dsp.exec_cmd("qs -c orbe ipc call record toggle"))
+-- accesibilidad: lupa (alrededor del puntero) y lector de pantalla
+hl.bind(mod .. " + ALT + 8",           hl.dsp.exec_cmd("qs -c orbe ipc call a11y zoomToggle"))
+hl.bind(mod .. " + ALT + plus",        hl.dsp.exec_cmd("qs -c orbe ipc call a11y zoomIn"))
+hl.bind(mod .. " + ALT + equal",       hl.dsp.exec_cmd("qs -c orbe ipc call a11y zoomIn"))
+hl.bind(mod .. " + ALT + KP_Add",      hl.dsp.exec_cmd("qs -c orbe ipc call a11y zoomIn"))
+hl.bind(mod .. " + ALT + minus",       hl.dsp.exec_cmd("qs -c orbe ipc call a11y zoomOut"))
+hl.bind(mod .. " + ALT + KP_Subtract", hl.dsp.exec_cmd("qs -c orbe ipc call a11y zoomOut"))
+hl.bind(mod .. " + ALT + S",           hl.dsp.exec_cmd("qs -c orbe ipc call a11y reader"))
 -- portapapeles (historial) y emojis: modos del lanzador
 hl.bind(mod .. " + SHIFT + V", hl.dsp.exec_cmd(shell .. " ipc call launcher clipboard"))
 hl.bind(mod .. " + period",    hl.dsp.exec_cmd(shell .. " ipc call launcher emoji"))

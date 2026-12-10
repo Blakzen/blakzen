@@ -145,7 +145,7 @@ FloatingWindow {
                 horizontalAlignment: Text.AlignRight
                 text: win.preview !== "" ? win.preview : win.above
                 color: Theme.dim; elide: Text.ElideLeft
-                font { family: Theme.ui; pixelSize: 16 }
+                font { family: Theme.ui; pixelSize: Theme.px(16) }
             }
             Text {
                 id: big
@@ -162,8 +162,8 @@ FloatingWindow {
                     text: "Copiado"
                     color: Theme.accent
                     opacity: copied.running ? 1 : 0
-                    Behavior on opacity { NumberAnimation { duration: 150 } }
-                    font { family: Theme.ui; pixelSize: 12 }
+                    Behavior on opacity { NumberAnimation { duration: Theme.dur(150) } }
+                    font { family: Theme.ui; pixelSize: Theme.px(12) }
                     Timer { id: copied; interval: 1200 }
                 }
             }

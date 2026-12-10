@@ -98,7 +98,7 @@ Scope {
                         width: parent.width; elide: Text.ElideMiddle
                         text: root.name(root.current)
                         color: Theme.text
-                        font { family: Theme.ui; pixelSize: 14; weight: Font.DemiBold }
+                        font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.DemiBold }
                     }
                     Text {
                         width: parent.width; wrapMode: Text.WordWrap
@@ -106,7 +106,7 @@ Scope {
                             : root.total > 0 ? "Descomprimiendo… " + Math.min(root.done, root.total) + " de " + root.total
                             : "Abriendo…"
                         color: root.error !== "" ? "#ff8a8a" : Theme.dim
-                        font { family: Theme.ui; pixelSize: 12 }
+                        font { family: Theme.ui; pixelSize: Theme.px(12) }
                     }
                     Rectangle {
                         visible: root.error === ""
@@ -116,7 +116,7 @@ Scope {
                             height: parent.height; radius: 3
                             width: parent.width * (root.total > 0 ? Math.min(1, root.done / root.total) : 0)
                             color: Theme.accent
-                            Behavior on width { NumberAnimation { duration: 120 } }
+                            Behavior on width { NumberAnimation { duration: Theme.dur(120) } }
                         }
                     }
                 }
@@ -126,7 +126,7 @@ Scope {
                 anchors { right: parent.right; bottom: parent.bottom; margins: 18 }
                 width: btnText.implicitWidth + 30; height: 34; radius: 10
                 color: btnArea.containsMouse ? Theme.alpha(Theme.text, 0.14) : Theme.alpha(Theme.text, 0.07)
-                Text { id: btnText; anchors.centerIn: parent; text: root.error !== "" ? "Cerrar" : "Cancelar"; color: Theme.text; font { family: Theme.ui; pixelSize: 13; weight: Font.DemiBold } }
+                Text { id: btnText; anchors.centerIn: parent; text: root.error !== "" ? "Cerrar" : "Cancelar"; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.DemiBold } }
                 MouseArea { id: btnArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.close() }
             }
 

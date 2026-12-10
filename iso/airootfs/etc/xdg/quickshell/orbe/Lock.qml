@@ -88,7 +88,7 @@ Singleton {
                 anchors.fill: parent
                 opacity: 0
                 Component.onCompleted: opacity = 1
-                Behavior on opacity { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
+                Behavior on opacity { NumberAnimation { duration: Theme.dur(320); easing.type: Easing.OutCubic } }
 
                 SystemClock { id: clock; precision: SystemClock.Minutes }
 
@@ -101,13 +101,13 @@ Singleton {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: Qt.formatTime(clock.date, "HH:mm")
                         color: Theme.text
-                        font { family: Theme.ui; pixelSize: 104; weight: Font.Light; letterSpacing: -2 }
+                        font { family: Theme.ui; pixelSize: Theme.px(104); weight: Font.Light; letterSpacing: -2 }
                     }
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: { const s = Qt.locale("es_ES").toString(clock.date, "dddd, d 'de' MMMM"); return s.charAt(0).toUpperCase() + s.slice(1) }
                         color: Theme.dim
-                        font { family: Theme.ui; pixelSize: 18 }
+                        font { family: Theme.ui; pixelSize: Theme.px(18) }
                     }
                 }
 
@@ -126,14 +126,14 @@ Singleton {
                             anchors.centerIn: parent
                             text: root.userName.charAt(0).toUpperCase()
                             color: Theme.accent
-                            font { family: Theme.ui; pixelSize: 36; weight: Font.Medium }
+                            font { family: Theme.ui; pixelSize: Theme.px(36); weight: Font.Medium }
                         }
                     }
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: root.userName
                         color: Theme.text
-                        font { family: Theme.ui; pixelSize: 20; weight: Font.Medium }
+                        font { family: Theme.ui; pixelSize: Theme.px(20); weight: Font.Medium }
                     }
 
                     Item {
@@ -142,10 +142,10 @@ Singleton {
                         transform: Translate { id: shakeX }
                         SequentialAnimation {
                             id: shake
-                            NumberAnimation { target: shakeX; property: "x"; to: -10; duration: 45 }
-                            NumberAnimation { target: shakeX; property: "x"; to: 10; duration: 70 }
-                            NumberAnimation { target: shakeX; property: "x"; to: -6; duration: 60 }
-                            NumberAnimation { target: shakeX; property: "x"; to: 0; duration: 50 }
+                            NumberAnimation { target: shakeX; property: "x"; to: -10; duration: Theme.dur(45) }
+                            NumberAnimation { target: shakeX; property: "x"; to: 10; duration: Theme.dur(70) }
+                            NumberAnimation { target: shakeX; property: "x"; to: -6; duration: Theme.dur(60) }
+                            NumberAnimation { target: shakeX; property: "x"; to: 0; duration: Theme.dur(50) }
                         }
                         Connections { target: root; function onFailed() { shake.restart() } }
 
@@ -154,7 +154,7 @@ Singleton {
                             radius: 24
                             color: Theme.surfaceSolid
                             border { width: 1; color: root.isError ? "#ff8a8a" : field.activeFocus ? Theme.alpha(Theme.accent, 0.8) : Theme.border }
-                            Behavior on border.color { ColorAnimation { duration: 120 } }
+                            Behavior on border.color { ColorAnimation { duration: Theme.dur(120) } }
                         }
 
                         TextInput {
@@ -166,7 +166,7 @@ Singleton {
                             passwordCharacter: "•"
                             color: Theme.text
                             selectionColor: Theme.alpha(Theme.accent, 0.4)
-                            font { family: Theme.ui; pixelSize: 16; letterSpacing: 2 }
+                            font { family: Theme.ui; pixelSize: Theme.px(16); letterSpacing: 2 }
                             clip: true
                             // el texto vive en root: así es el mismo en todas las pantallas
                             text: root.password
@@ -178,7 +178,7 @@ Singleton {
                                 visible: !field.text.length
                                 text: root.busy ? "Comprobando…" : "Contraseña"
                                 color: Theme.dim
-                                font { family: Theme.ui; pixelSize: 15 }
+                                font { family: Theme.ui; pixelSize: Theme.px(15) }
                             }
                         }
                         // el foco vuelve al campo al terminar de comprobar
@@ -190,7 +190,7 @@ Singleton {
                             width: 36; height: 36; radius: 18
                             color: goArea.containsMouse ? Qt.lighter(Theme.accent, 1.08) : Theme.accent
                             opacity: root.busy ? 0.5 : 1
-                            Text { anchors.centerIn: parent; text: "→"; color: Theme.onAccent; font { family: Theme.ui; pixelSize: 18; weight: Font.DemiBold } }
+                            Text { anchors.centerIn: parent; text: "→"; color: Theme.onAccent; font { family: Theme.ui; pixelSize: Theme.px(18); weight: Font.DemiBold } }
                             MouseArea { id: goArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { root.submit(); field.forceActiveFocus() } }
                         }
                     }
@@ -200,7 +200,7 @@ Singleton {
                         height: 18
                         text: root.busy ? "" : root.message
                         color: root.isError ? "#ff8a8a" : Theme.dim
-                        font { family: Theme.ui; pixelSize: 13 }
+                        font { family: Theme.ui; pixelSize: Theme.px(13) }
                     }
                 }
 
@@ -217,7 +217,7 @@ Singleton {
                         layer.enabled: true
                         layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.dim }
                     }
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: Power.percent + " %"; color: Theme.dim; font { family: Theme.mono; pixelSize: 13 } }
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: Power.percent + " %"; color: Theme.dim; font { family: Theme.mono; pixelSize: Theme.px(13) } }
                 }
                 Row {
                     anchors { right: parent.right; bottom: parent.bottom; margins: 24 }

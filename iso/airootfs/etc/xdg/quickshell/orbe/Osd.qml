@@ -85,8 +85,8 @@ PanelWindow {
         border { width: 1; color: Theme.border }
         opacity: osd.shown ? 1 : 0
         scale: osd.shown ? 1 : 0.94
-        Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: Theme.dur(160); easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: Theme.dur(200); easing.type: Easing.OutCubic } }
 
         Image {
             id: ic
@@ -105,7 +105,7 @@ PanelWindow {
             Rectangle {
                 width: parent.width * Math.min(1, osd.value); height: parent.height; radius: 3
                 color: Theme.accent
-                Behavior on width { NumberAnimation { duration: 90 } }
+                Behavior on width { NumberAnimation { duration: Theme.dur(90) } }
             }
         }
         Text {
@@ -114,7 +114,7 @@ PanelWindow {
             text: osd.label
             elide: Text.ElideRight
             color: Theme.dim
-            font { family: Theme.mono; pixelSize: 12 }
+            font { family: Theme.mono; pixelSize: Theme.px(12) }
         }
     }
 }

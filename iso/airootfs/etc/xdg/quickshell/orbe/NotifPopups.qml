@@ -38,8 +38,8 @@ PanelWindow {
                 Component.onCompleted: enter.start()
                 ParallelAnimation {
                     id: enter
-                    NumberAnimation { target: card; property: "opacity"; to: 1; duration: 180; easing.type: Easing.OutCubic }
-                    NumberAnimation { target: slide; property: "x"; to: 0; duration: 260; easing.type: Easing.OutCubic }
+                    NumberAnimation { target: card; property: "opacity"; to: 1; duration: Theme.dur(180); easing.type: Easing.OutCubic }
+                    NumberAnimation { target: slide; property: "x"; to: 0; duration: Theme.dur(260); easing.type: Easing.OutCubic }
                 }
             }
         }

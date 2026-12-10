@@ -57,6 +57,56 @@
   }
 }
 
+@media (prefers-color-scheme: dark) and (prefers-contrast: more) {
+  :root {
+    --window-bg-color: #000000;
+    --window-fg-color: #ffffff;
+    --view-bg-color: #000000;
+    --view-fg-color: #ffffff;
+    --headerbar-bg-color: #000000;
+    --headerbar-fg-color: #ffffff;
+    --headerbar-backdrop-color: #000000;
+    --headerbar-border-color: rgba(255, 255, 255, 0.75);
+    --sidebar-bg-color: #000000;
+    --sidebar-fg-color: #ffffff;
+    --sidebar-backdrop-color: #000000;
+    --secondary-sidebar-bg-color: #000000;
+    --secondary-sidebar-fg-color: #ffffff;
+    --card-bg-color: #000000;
+    --card-fg-color: #ffffff;
+    --dialog-bg-color: #000000;
+    --dialog-fg-color: #ffffff;
+    --popover-bg-color: #000000;
+    --popover-fg-color: #ffffff;
+    --border-opacity: 75%; --dim-opacity: 92%;
+  }
+}
+
+@media (prefers-color-scheme: light) and (prefers-contrast: more) {
+  :root {
+    --window-bg-color: #ffffff;
+    --window-fg-color: #000000;
+    --view-bg-color: #ffffff;
+    --view-fg-color: #000000;
+    --headerbar-bg-color: #ffffff;
+    --headerbar-fg-color: #000000;
+    --headerbar-backdrop-color: #ffffff;
+    --headerbar-border-color: rgba(0, 0, 0, 0.75);
+    --sidebar-bg-color: #ffffff;
+    --sidebar-fg-color: #000000;
+    --sidebar-backdrop-color: #ffffff;
+    --secondary-sidebar-bg-color: #ffffff;
+    --secondary-sidebar-fg-color: #000000;
+    --card-bg-color: #ffffff;
+    --card-fg-color: #000000;
+    --dialog-bg-color: #ffffff;
+    --dialog-fg-color: #000000;
+    --popover-bg-color: #ffffff;
+    --popover-fg-color: #000000;
+    --border-opacity: 75%; --dim-opacity: 92%;
+  }
+}
+
 windowcontrols { border-spacing: 0; }
 windowcontrols > button,
 windowcontrols > button:hover,

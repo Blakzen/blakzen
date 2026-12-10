@@ -17,7 +17,7 @@ PanelWindow {
 
     SequentialAnimation {
         running: true
-        PauseAnimation { duration: 250 }
-        NumberAnimation { target: curtain; property: "level"; to: 0; duration: 700; easing.type: Easing.InOutCubic }
+        PauseAnimation { duration: Theme.dur(250) }
+        NumberAnimation { target: curtain; property: "level"; to: 0; duration: Theme.dur(700); easing.type: Easing.InOutCubic }
     }
 }
