@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Genera los fondos de Orbe (variante oscura y clara de cada uno) en
-iso/airootfs/usr/share/backgrounds/orbe/<nombre>-<dark|light>.jpg y su miniatura .thumb.jpg.
+"""Genera los fondos de Blakzen (variante oscura y clara de cada uno) en
+iso/airootfs/usr/share/backgrounds/blakzen/<nombre>-<dark|light>.jpg y su miniatura .thumb.jpg.
 
 Fondos abstractos de capas suaves, seda y luz, sin bordes duros ni ruido a la vista.
 
 Necesita numpy y pillow; sin ellos en el sistema:  tools/gen_wallpapers.sh
-Con ORBE_PREVIEW=1 los hace pequeños (960×600) en .cache/fondos-preview para ir probando.
+Con BLAKZEN_PREVIEW=1 los hace pequeños (960×600) en .cache/fondos-preview para ir probando.
 """
 import os
 import sys
@@ -14,8 +14,8 @@ import numpy as np
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PREVIEW = os.environ.get("ORBE_PREVIEW") == "1"
-OUT = os.path.join(ROOT, ".cache/fondos-preview" if PREVIEW else "iso/airootfs/usr/share/backgrounds/orbe")
+PREVIEW = os.environ.get("BLAKZEN_PREVIEW") == "1"
+OUT = os.path.join(ROOT, ".cache/fondos-preview" if PREVIEW else "iso/airootfs/usr/share/backgrounds/blakzen")
 W, H = (960, 600) if PREVIEW else (3840, 2400)
 A = W / H
 PX = 1.0 / H                               # un píxel, en unidades de altura

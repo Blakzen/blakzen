@@ -1,6 +1,6 @@
 # Sustituye a la unidad de greetd del paquete. Diferencia: no espera a que Plymouth termine
 # (plymouth-quit-wait). La pantalla de arranque se congela aquí con "deactivate" y la retira
-# orbe-splash-end cuando el escritorio ya está pintando; así nunca se ve la consola.
+# bzn-splash-end cuando el escritorio ya está pintando; así nunca se ve la consola.
 [Unit]
 Description=Greeter daemon
 After=systemd-user-sessions.service plymouth-start.service

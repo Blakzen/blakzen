@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Tienda
+GenericName=Tienda de aplicaciones
+Comment=Busca, instala y actualiza apps de Flathub
+Keywords=apps;aplicaciones;instalar;programas;software;flathub;flatpak;tienda;descargar;
+Icon=blakzen-store
+Exec=qs -c blakzen ipc call store open
+Terminal=false
+Categories=System;PackageManager;

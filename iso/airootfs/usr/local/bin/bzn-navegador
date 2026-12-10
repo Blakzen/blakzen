@@ -1,0 +1,120 @@
+#!/bin/bash
+# bzn-navegador · navegadores de Blakzen (lo usan el asistente del primer inicio, la Tienda y Super + B).
+#
+#   bzn-navegador lista              los que se ofrecen: id|nombre|app_id de su ventana|instalado (0/1)
+#   bzn-navegador instalar ID        lo instala de Flathub (en la cuenta, sin clave), lo prepara y lo deja
+#                                     por defecto. Progreso: «PROGRESO n», al final «HECHO» o «ERROR texto»
+#   bzn-navegador preparar ID        los basados en Chromium (Chrome, Brave, Edge…) traen su propia barra
+#                                     con pestañas y botones que no son los de Blakzen: se les activa «Usar la
+#                                     barra de título y los bordes del sistema», y Hyprland les pone la de Blakzen.
+#                                     Solo si el usuario no lo ha cambiado ya; se puede quitar en el navegador.
+#   bzn-navegador defecto ID         navegador por defecto (enlaces, HTML)
+#   bzn-navegador actual             el id del navegador por defecto
+#   bzn-navegador abrir [URL]        abre el navegador por defecto
+set -u
+
+# id de Flatpak (o «firefox», que viene en el sistema) | nombre | app_id de la ventana | carpeta de ajustes
+BROWSERS="firefox|Firefox|firefox|
+com.google.Chrome|Google Chrome|google-chrome|google-chrome
+org.chromium.Chromium|Chromium|chromium|chromium
+com.brave.Browser|Brave|brave-browser|BraveSoftware/Brave-Browser
+com.microsoft.Edge|Microsoft Edge|microsoft-edge|microsoft-edge
+com.vivaldi.Vivaldi|Vivaldi|vivaldi-stable|vivaldi"
+
+field() { echo "$BROWSERS" | awk -F'|' -v id="$1" -v n="$2" '$1 == id { print $n }'; }
+known() { [ -n "$(field "$1" 1)" ]; }
+installed() {
+    [ "$1" = firefox ] && { command -v firefox >/dev/null; return; }
+    flatpak info "$1" >/dev/null 2>&1
+}
+desktop() { [ "$1" = firefox ] && echo firefox.desktop || echo "$1.desktop"; }
+
+prepare() {
+    local id=$1 dir
+    dir=$(field "$id" 4)
+    [ -n "$dir" ] || return 0
+    local prefs="$HOME/.var/app/$id/config/$dir/Default/Preferences"
+    # con el navegador abierto no: al cerrarse escribiría encima
+    pgrep -u "$(id -u)" -f "/app/.*$(field "$id" 3)" >/dev/null && return 0
+    python3 - "$prefs" "$id" <<'EOF'
+import json, os, sys
+path, app = sys.argv[1], sys.argv[2]
+try:
+    with open(path) as f: d = json.load(f)
+except Exception:
+    d = {}
+changed = False
+b = d.setdefault("browser", {})
+if "custom_chrome_frame" not in b:
+    b["custom_chrome_frame"] = False; changed = True
+if app == "com.vivaldi.Vivaldi":
+    w = d.setdefault("vivaldi", {}).setdefault("windows", {})
+    if "use_native_decoration" not in w:
+        w["use_native_decoration"] = True; changed = True
+if changed:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "w") as f: json.dump(d, f)
+    os.replace(path + ".tmp", path)
+EOF
+}
+
+# con xdg-mime y no xdg-settings: este no encuentra los .desktop de Flatpak si el entorno no trae
+# su carpeta en XDG_DATA_DIRS (falla o se queda colgado), y mimeapps.list es lo que leen todos
+set_default() {
+    local d; d=$(desktop "$1")
+    xdg-mime default "$d" text/html x-scheme-handler/http x-scheme-handler/https application/xhtml+xml 2>/dev/null
+}
+
+current() {
+    local d; d=$(xdg-mime query default x-scheme-handler/https 2>/dev/null)
+    d=${d%.desktop}
+    if [ "$d" = firefox ] || [ -z "$d" ]; then echo firefox; else echo "$d"; fi
+}
+
+case "${1:-}" in
+    lista)
+        echo "$BROWSERS" | while IFS='|' read -r id name app _; do
+            installed "$id" && i=1 || i=0
+            echo "$id|$name|$app|$i"
+        done ;;
+    preparar)
+        known "${2:-}" && prepare "$2" ;;
+    defecto)
+        known "${2:-}" || { echo "ERROR navegador desconocido" >&2; exit 1; }
+        set_default "$2" ;;
+    actual)
+        current ;;
+    instalar)
+        id=${2:-}
+        known "$id" || { echo "ERROR navegador desconocido"; exit 1; }
+        if [ "$id" != firefox ] && ! installed "$id"; then
+            flatpak remote-add --user --if-not-exists flathub /usr/share/blakzen/flathub.flatpakrepo 2>/dev/null
+            log=$(mktemp)
+            # con una terminal falsa (script) flatpak escribe el porcentaje; en inglés, para reconocer los errores
+            LC_ALL=C.UTF-8 script -qfec "flatpak install --user -y --noninteractive flathub $id" "$log" >/dev/null 2>&1 &
+            pid=$!
+            last=""
+            while kill -0 "$pid" 2>/dev/null; do
+                p=$(tr '\r' '\n' < "$log" | grep -o '[0-9]\{1,3\}%' | tail -1)
+                [ -n "$p" ] && [ "$p" != "$last" ] && { echo "PROGRESO ${p%\%}"; last=$p; }
+                sleep 0.5
+            done
+            wait "$pid"; rc=$?
+            if [ $rc -ne 0 ] || ! installed "$id"; then
+                if grep -qiE "resolve|network|Could not connect|Temporary failure" "$log"; then echo "ERROR No hay conexión con Flathub."
+                elif grep -qiE "disk space|No space" "$log"; then echo "ERROR No queda espacio en el disco."
+                else echo "ERROR No se pudo instalar."; fi
+                rm -f "$log"; exit 1
+            fi
+            rm -f "$log"
+        fi
+        prepare "$id"
+        set_default "$id"
+        echo HECHO ;;
+    abrir)
+        id=$(current)
+        if [ "$id" = firefox ] || ! installed "$id"; then exec firefox ${2:+"$2"}; fi
+        exec flatpak run "$id" ${2:+"$2"} ;;
+    *)
+        sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac

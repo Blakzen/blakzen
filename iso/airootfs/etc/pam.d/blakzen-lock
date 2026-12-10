@@ -1,0 +1,3 @@
+#%PAM-1.0
+# pantalla de bloqueo del shell de Blakzen (Lock.qml)
+auth       include      system-auth

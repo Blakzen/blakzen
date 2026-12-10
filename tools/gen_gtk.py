@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Genera los CSS de GTK de Orbe (modo oscuro y claro) para el perfil del usuario y skel.
+"""Genera los CSS de GTK de Blakzen (modo oscuro y claro) para el perfil del usuario y skel.
 
 GTK 4 lleva las dos paletas en un mismo archivo con @media (prefers-color-scheme), así las apps
-cambian de modo en vivo. El acento va aparte (orbe-accent.css), lo reescribe orbe-style.
-GTK 3 no entiende @media: orbe-style copia la paleta del modo activo (con los botones de la ventana)
-a gtk-3.0/orbe-colors.css en cada inicio, así los retoques llegan también a los perfiles de antes.
+cambian de modo en vivo. El acento va aparte (blakzen-accent.css), lo reescribe bzn-style.
+GTK 3 no entiende @media: bzn-style copia la paleta del modo activo (con los botones de la ventana)
+a gtk-3.0/blakzen-colors.css en cada inicio, así los retoques llegan también a los perfiles de antes.
 """
 import os
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-HOMES = ["iso/airootfs/home/orbe/.config", "iso/airootfs/etc/skel/.config"]
-SHARE = "iso/airootfs/usr/share/orbe/gtk"
+HOMES = ["iso/airootfs/home/blakzen/.config", "iso/airootfs/etc/skel/.config"]
+SHARE = "iso/airootfs/usr/share/blakzen/gtk"
 
 DARK = {
     "window-bg": "#0b0c11", "window-fg": "#e9ebf1",
@@ -59,8 +59,8 @@ def variables(p, indent="    "):
 def defines(p):
     return "\n".join(f"@define-color {k.replace('-', '_')}_color {v};" for k, v in p.items())
 
-# Retoques de los controles para que las apps se parezcan a las ventanas de Orbe: los botones de
-# la ventana son los mismos círculos que dibuja Orbe (gris maximizar, rojo cerrar, el símbolo al
+# Retoques de los controles para que las apps se parezcan a las ventanas de Blakzen: los botones de
+# la ventana son los mismos círculos que dibuja Blakzen (gris maximizar, rojo cerrar, el símbolo al
 # pasar por encima).
 WIDGETS4 = """
 windowcontrols { border-spacing: 0; }
@@ -82,9 +82,9 @@ windowcontrols:hover > button.close > image { color: #2a0d0d; }
 windowcontrols.end { margin-right: 4px; }
 """
 
-# Paleta y retoques de GTK 4: el sistema los lleva en /usr/share/orbe/gtk/gtk4.css y orbe-style los
-# copia al perfil (orbe-base.css), que también ven las apps de Flatpak.
-GTK4 = f"""/* Orbe · estilo para GTK 4. Generado por tools/gen_gtk.py: no editar a mano. */
+# Paleta y retoques de GTK 4: el sistema los lleva en /usr/share/blakzen/gtk/gtk4.css y bzn-style los
+# copia al perfil (blakzen-base.css), que también ven las apps de Flatpak.
+GTK4 = f"""/* Blakzen · estilo para GTK 4. Generado por tools/gen_gtk.py: no editar a mano. */
 @media (prefers-color-scheme: dark) {{
   :root {{
 {variables(DARK)}
@@ -112,20 +112,20 @@ GTK4 = f"""/* Orbe · estilo para GTK 4. Generado por tools/gen_gtk.py: no edita
 }}
 {WIDGETS4}"""
 
-# gtk.css del perfil: solo enlaza (orbe-style mantiene al día los dos archivos)
-USER4 = """/* Orbe: el estilo lo escribe orbe-style (orbe-base.css, orbe-accent.css). */
-@import url("orbe-base.css");
-@import url("orbe-accent.css");
+# gtk.css del perfil: solo enlaza (bzn-style mantiene al día los dos archivos)
+USER4 = """/* Blakzen: el estilo lo escribe bzn-style (blakzen-base.css, blakzen-accent.css). */
+@import url("blakzen-base.css");
+@import url("blakzen-accent.css");
 """
 
 def accent4(dark, light):
-    return f"""/* Generado por orbe-style: no editar a mano. */
+    return f"""/* Generado por bzn-style: no editar a mano. */
 @media (prefers-color-scheme: dark) {{ :root {{ --accent-color: {dark}; --accent-bg-color: {dark}; --accent-fg-color: #06120d; }} }}
 @media (prefers-color-scheme: light) {{ :root {{ --accent-color: {light}; --accent-bg-color: {light}; --accent-fg-color: #ffffff; }} }}
 """
 
 WIDGETS3 = """
-/* Botones de la ventana como los del resto de Orbe: círculos gris y rojo. GTK 3 no pasa el «encima» a la
+/* Botones de la ventana como los del resto de Blakzen: círculos gris y rojo. GTK 3 no pasa el «encima» a la
    barra, así que el símbolo sale solo en el botón que tiene el ratón encima. */
 button.titlebutton,
 button.titlebutton:hover,
@@ -146,7 +146,7 @@ button.titlebutton.close:hover { color: #2a0d0d; }
 """
 
 def gtk3(p, acc, fg):
-    return f"""/* Orbe · paleta para GTK 3. Generado por orbe-style: no editar a mano. */
+    return f"""/* Blakzen · paleta para GTK 3. Generado por bzn-style: no editar a mano. */
 @define-color accent_color {acc};
 @define-color accent_bg_color {acc};
 @define-color accent_fg_color {fg};
@@ -162,11 +162,11 @@ def main():
     for h in HOMES:
         base = os.path.join(ROOT, h)
         write(f"{base}/gtk-4.0/gtk.css", USER4)
-        write(f"{base}/gtk-4.0/orbe-base.css", GTK4)
-        write(f"{base}/gtk-4.0/orbe-accent.css", accent4(*ACCENT_DEFAULT))
-        write(f"{base}/gtk-3.0/gtk.css", '/* Orbe: la paleta la escribe orbe-style según el modo. */\n@import url("orbe-colors.css");\n')
-        write(f"{base}/gtk-3.0/orbe-colors.css", gtk3(DARK, ACCENT_DEFAULT[0], "#06120d"))
-    # Plantillas de GTK 3 para orbe-style (sin acento: lo añade el script).
+        write(f"{base}/gtk-4.0/blakzen-base.css", GTK4)
+        write(f"{base}/gtk-4.0/blakzen-accent.css", accent4(*ACCENT_DEFAULT))
+        write(f"{base}/gtk-3.0/gtk.css", '/* Blakzen: la paleta la escribe bzn-style según el modo. */\n@import url("blakzen-colors.css");\n')
+        write(f"{base}/gtk-3.0/blakzen-colors.css", gtk3(DARK, ACCENT_DEFAULT[0], "#06120d"))
+    # Plantillas de GTK 3 para bzn-style (sin acento: lo añade el script).
     share = os.path.join(ROOT, SHARE)
     write(f"{share}/gtk4.css", GTK4)
     write(f"{share}/gtk3-dark.css", defines(DARK) + "\n" + WIDGETS3)

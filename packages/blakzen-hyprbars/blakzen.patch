@@ -1,0 +1,183 @@
+diff --git a/hyprbars/barDeco.cpp b/hyprbars/barDeco.cpp
+index 218b809..9f6fea7 100644
+--- a/hyprbars/barDeco.cpp
++++ b/hyprbars/barDeco.cpp
+@@ -26,10 +26,20 @@
+ #include <hyprland/src/render/OpenGL.hpp>
+ #include <hyprland/src/state/MonitorState.hpp>
+ 
++// Blakzen: para saber si la app dibuja ella su barra hay que mirar las listas internas de los
++// protocolos de decoración, que son privadas.
++#define private public
++#include <hyprland/src/protocols/XDGDecoration.hpp>
++#include <hyprland/src/protocols/ServerDecorationKDE.hpp>
++#undef private
++#include <hyprland/src/protocols/XDGShell.hpp>
++#include <hyprland/src/desktop/view/window/WindowBackend.hpp>
+ #include "globals.hpp"
+ #include "BarPassElement.hpp"
+ 
+ #include <climits>
++#include <string_view>
++#include <unordered_set>
+ 
+ using namespace Render::GL;
+ 
+@@ -311,6 +321,13 @@ void CHyprBar::handleUpEvent(Event::SCallbackInfo& info) {
+ 
+     m_bCancelledDown = false;
+ 
++    if (m_bMoveHooked) {
++        m_bMoveHooked          = false;
++        const auto ON_DRAG_END = g_pGlobalState->config.onDragEnd->value();
++        if (!ON_DRAG_END.empty())
++            Config::Supplementary::executor()->spawn(ON_DRAG_END);
++    }
++
+     if (m_bDraggingThis) {
+         g_layoutManager->endDragTarget();
+         m_bDraggingThis = false;
+@@ -326,6 +343,11 @@ void CHyprBar::handleUpEvent(Event::SCallbackInfo& info) {
+ }
+ 
+ void CHyprBar::handleMovement() {
++    const auto ON_DRAG_START = g_pGlobalState->config.onDragStart->value();
++    if (!ON_DRAG_START.empty()) {
++        Config::Supplementary::executor()->spawn(ON_DRAG_START);
++        m_bMoveHooked = true;
++    }
+     g_layoutManager->beginDragTarget(m_pWindow.lock()->layoutTarget(), MBIND_MOVE);
+     m_bDraggingThis = true;
+     LOG(Log::DEBUG, "[hyprbars] Dragging initiated on {:x}", (uintptr_t)m_pWindow.lock().get());
+@@ -353,6 +375,7 @@ bool CHyprBar::doButtonPress(Config::INTEGER barPadding, Config::INTEGER barButt
+ 
+ void CHyprBar::renderBarTitle(const Vector2D& bufferSize, const float scale) {
+     const auto COLORVAL         = g_pGlobalState->config.textColor->value();
++    m_lastTextColor             = COLORVAL;
+     const auto SIZE             = g_pGlobalState->config.barTextSize->value();
+     const auto WEIGHT           = g_pGlobalState->config.barTextWeight->value();
+     const auto FONT             = g_pGlobalState->config.barTextFont->value();
+@@ -616,7 +639,8 @@ void CHyprBar::renderPass(Render::CRenderContext& ctx, PHLMONITOR pMonitor, cons
+     const int  SCALEDTEXTSIZE = std::round(g_pGlobalState->config.barTextSize->value() * pMonitor->m_scale);
+     const auto TITLE          = m_forcedTitle.value_or(PWINDOW->metadata().title());
+     if (ENABLETITLE &&
+-        (m_szLastTitle != TITLE || m_bWindowSizeChanged || !m_pTextTex || m_pTextTex->m_texID == 0 || m_bTitleColorChanged || m_iLastScaledTextSize != SCALEDTEXTSIZE)) {
++        (m_szLastTitle != TITLE || m_bWindowSizeChanged || !m_pTextTex || m_pTextTex->m_texID == 0 || m_bTitleColorChanged || m_iLastScaledTextSize != SCALEDTEXTSIZE ||
++         m_lastTextColor != g_pGlobalState->config.textColor->value())) {
+         m_szLastTitle = TITLE;
+         renderBarTitle(BARBUF, pMonitor->m_scale);
+         m_iLastScaledTextSize = SCALEDTEXTSIZE;
+@@ -725,6 +749,48 @@ void CHyprBar::setTitle(std::optional<std::string> title) {
+     damageEntire();
+ }
+ 
++// Blakzen: la app dibuja su propia barra si pidió decoración del lado del cliente con
++// xdg-decoration o con el protocolo de KDE (GTK 3 y 4), o si no usa ninguno de los dos
++// (entonces la decoración siempre es suya). XWayland: barra siempre.
++bool CHyprBar::clientDrawsOwnBar(PHLWINDOW w) {
++    if (!w || w->backend().isX11())
++        return false;
++    const auto SURF = w->backend().surface();
++    if (!SURF)
++        return false;
++
++    if (PROTO::xdgDecoration) {
++        // Las claves del mapa son los xdg_toplevel de cada decoración, y pueden quedar colgando:
++        // si una app se cierra de golpe, su toplevel se destruye antes que su decoración, y leerlo
++        // tumbaba Hyprland. Solo se miran los xdg_toplevel vivos del cliente de esta ventana.
++        std::unordered_set<wl_resource*> live;
++        if (const auto CL = SURF->client())
++            wl_client_for_each_resource(
++                CL,
++                [](wl_resource* r, void* data) {
++                    if (std::string_view{wl_resource_get_class(r)} == "xdg_toplevel")
++                        static_cast<std::unordered_set<wl_resource*>*>(data)->insert(r);
++                    return WL_ITERATOR_CONTINUE;
++                },
++                &live);
++        for (const auto& [res, deco] : PROTO::xdgDecoration->m_decorations) {
++            if (!live.contains(res) || !deco)
++                continue;
++            const auto TL = CXDGToplevelResource::fromResource(res);
++            if (!TL || !TL->m_owner || TL->m_owner->m_surface.lock() != SURF)
++                continue;
++            return deco->mostRecentlyRequested == ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE;
++        }
++    }
++    if (PROTO::serverDecorationKDE) {
++        for (const auto& deco : PROTO::serverDecorationKDE->m_decos) {
++            if (deco && deco->m_surf == SURF)
++                return deco->m_mostRecentlyRequested == ORG_KDE_KWIN_SERVER_DECORATION_MODE_CLIENT;
++        }
++    }
++    return true;
++}
++
+ void CHyprBar::updateRules() {
+     const auto PWINDOW              = m_pWindow.lock();
+     auto       prevHidden           = m_hidden;
+@@ -741,6 +807,10 @@ void CHyprBar::updateRules() {
+     if (PWINDOW->m_ruleApplicator->m_otherProps.props.contains(g_pGlobalState->titleColorRuleIdx))
+         m_bForcedTitleColor = CHyprColor(Config::ParserUtils::parseColor(PWINDOW->m_ruleApplicator->m_otherProps.props.at(g_pGlobalState->titleColorRuleIdx)->effect).value_or(0));
+ 
++    // Blakzen: sin barra si la app ya dibuja la suya (GTK 4, libadwaita, Firefox, Chromium...)
++    if (!m_hidden && clientDrawsOwnBar(PWINDOW))
++        m_hidden = true;
++
+     if (prevHidden != m_hidden)
+         g_pDecorationPositioner->repositionDeco(this);
+     if (prevForcedTitleColor != m_bForcedTitleColor)
+diff --git a/hyprbars/barDeco.hpp b/hyprbars/barDeco.hpp
+index 5b6a35e..07279dc 100644
+--- a/hyprbars/barDeco.hpp
++++ b/hyprbars/barDeco.hpp
+@@ -114,6 +114,9 @@ class CHyprBar : public IHyprWindowDecoration {
+     bool                m_bDraggingThis  = false;
+     bool                m_bTouchEv       = false;
+     bool                m_bDragPending   = false;
++    bool                m_bMoveHooked    = false;
++    static bool         clientDrawsOwnBar(PHLWINDOW w);
++    Config::INTEGER     m_lastTextColor  = -1;
+     bool                m_bCancelledDown = false;
+     int                 m_touchId        = 0;
+ 
+diff --git a/hyprbars/globals.hpp b/hyprbars/globals.hpp
+index 2911644..70565f6 100644
+--- a/hyprbars/globals.hpp
++++ b/hyprbars/globals.hpp
+@@ -40,7 +40,7 @@ struct SGlobalState {
+         SP<Config::Values::CIntValue>        barPadding;
+         SP<Config::Values::CIntValue>        barButtonPadding;
+         SP<Config::Values::CBoolValue>       barBlur, barTitleEnabled, barPartOfWindow, barPrecedenceOverBorder, enabled, iconOnHover, buttonsOnHover;
+-        SP<Config::Values::CStringValue>     barTextFont, barTextAlign, barButtonsAlignment, onDoubleClick;
++        SP<Config::Values::CStringValue>     barTextFont, barTextAlign, barButtonsAlignment, onDoubleClick, onDragStart, onDragEnd;
+     } config;
+ };
+ 
+diff --git a/hyprbars/main.cpp b/hyprbars/main.cpp
+index 3d88b57..857809e 100644
+--- a/hyprbars/main.cpp
++++ b/hyprbars/main.cpp
+@@ -38,7 +38,11 @@ static void onNewWindow(PHLWINDOW window) {
+         auto bar = Hyprutils::Memory::makeShared<CHyprBar>(window);
+         g_pGlobalState->bars.emplace_back(bar);
+         bar->m_self = bar;
++        const auto BAR = g_pGlobalState->bars.back();
+         HyprlandAPI::addWindowDecoration(PHANDLE, window, std::move(bar));
++        // Blakzen: aplicar ya las reglas (y ver si la app dibuja su propia barra)
++        if (const auto B = BAR.lock())
++            B->updateRules();
+     }
+ }
+ 
+@@ -197,6 +201,10 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
+         "plugin:hyprbars:buttons_on_hover", "Whether the buttons are only drawn while the cursor is over the bar", false);
+     g_pGlobalState->config.onDoubleClick       = makeShared<Config::Values::CStringValue>("plugin:hyprbars:on_double_click", "Action to execute on double click of the bar", "");
+ 
++    g_pGlobalState->config.onDragStart = makeShared<Config::Values::CStringValue>("plugin:hyprbars:on_drag_start", "Command to run when a bar drag starts", "");
++    g_pGlobalState->config.onDragEnd   = makeShared<Config::Values::CStringValue>("plugin:hyprbars:on_drag_end", "Command to run when a bar drag ends", "");
++    HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.onDragStart);
++    HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.onDragEnd);
+     HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.barColor);
+     HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.textColor);
+     HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.inactiveButtonColor);

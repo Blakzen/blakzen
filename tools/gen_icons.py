@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Genera el tema de iconos Orbe (carpetas propias; el resto hereda de Adwaita)."""
+"""Genera el tema de iconos Blakzen (carpetas propias; el resto hereda de Adwaita)."""
 import os
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-OUT = os.path.join(ROOT, "iso/airootfs/usr/share/icons/Orbe")
+OUT = os.path.join(ROOT, "iso/airootfs/usr/share/icons/Blakzen")
 ACC = "#7cf5c8"
 
 S = f'fill="none" stroke="{ACC}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"'
@@ -49,15 +49,15 @@ def folder(glyph, open_=False):
 APPS = {
     "org.gnome.Nautilus": f'<path {S} d="M34 50a6 6 0 0 1 6-6h14l8 8h26a6 6 0 0 1 6 6v28a6 6 0 0 1-6 6H40a6 6 0 0 1-6-6z"/>',
     "foot": f'<path {S} d="M40 48l18 16-18 16M66 82h22"/>',
-    "orbe-monitor": f'<path {S} d="M30 70h16l8-20 12 36 10-24 6 8h16"/>',
-    "orbe-settings": f'<circle {S} cx="64" cy="64" r="23"/><circle {S} cx="64" cy="64" r="9"/><path fill="none" stroke="{ACC}" stroke-width="9" stroke-linecap="round" d="M87.1 73.6L95.4 77.0 M73.6 87.1L77.0 95.4 M54.4 87.1L51.0 95.4 M40.9 73.6L32.6 77.0 M40.9 54.4L32.6 51.0 M54.4 40.9L51.0 32.6 M73.6 40.9L77.0 32.6 M87.1 54.4L95.4 51.0"/>',
-    # bolsa de la tienda con el orbe dentro
-    "orbe-store": f'<path {S} d="M38 52h52l-4 38a6 6 0 0 1-6 5H48a6 6 0 0 1-6-5z"/><path {S} d="M52 52v-6a12 12 0 0 1 24 0v6"/><circle fill="{ACC}" cx="64" cy="73" r="6"/>',
-    # apps de Orbe
-    "orbe-calculator": f'<rect {S} x="40" y="30" width="48" height="68" rx="9"/><path {S} d="M50 46h28"/>'
+    "blakzen-monitor": f'<path {S} d="M30 70h16l8-20 12 36 10-24 6 8h16"/>',
+    "blakzen-settings": f'<circle {S} cx="64" cy="64" r="23"/><circle {S} cx="64" cy="64" r="9"/><path fill="none" stroke="{ACC}" stroke-width="9" stroke-linecap="round" d="M87.1 73.6L95.4 77.0 M73.6 87.1L77.0 95.4 M54.4 87.1L51.0 95.4 M40.9 73.6L32.6 77.0 M40.9 54.4L32.6 51.0 M54.4 40.9L51.0 32.6 M73.6 40.9L77.0 32.6 M87.1 54.4L95.4 51.0"/>',
+    # bolsa de la tienda con el orbe (el círculo del logo) dentro
+    "blakzen-store": f'<path {S} d="M38 52h52l-4 38a6 6 0 0 1-6 5H48a6 6 0 0 1-6-5z"/><path {S} d="M52 52v-6a12 12 0 0 1 24 0v6"/><circle fill="{ACC}" cx="64" cy="73" r="6"/>',
+    # apps de Blakzen
+    "blakzen-calculator": f'<rect {S} x="40" y="30" width="48" height="68" rx="9"/><path {S} d="M50 46h28"/>'
                        + "".join(f'<circle {F} cx="{x}" cy="{y}" r="4"/>' for y in (64, 76, 88) for x in (52, 64, 76)),
-    "orbe-archive": f'<rect {S} x="32" y="36" width="64" height="16" rx="5"/><path {S} d="M38 52v34a6 6 0 0 0 6 6h40a6 6 0 0 0 6-6V52"/><path {S} d="M56 66h16"/>',
-    # apps de GNOME que lleva Orbe, con la misma baldosa que el resto
+    "blakzen-archive": f'<rect {S} x="32" y="36" width="64" height="16" rx="5"/><path {S} d="M38 52v34a6 6 0 0 0 6 6h40a6 6 0 0 0 6-6V52"/><path {S} d="M56 66h16"/>',
+    # apps de GNOME que lleva Blakzen, con la misma baldosa que el resto
     "org.gnome.Loupe": f'<rect {S} x="32" y="38" width="64" height="52" rx="9"/><path {S} d="M38 84l17-17 12 12 8-8 15 15"/><circle {F} cx="79" cy="55" r="5.5"/>',
     "org.gnome.Papers": f'<path {S} d="M44 32h26l16 16v48H44z"/><path {S} d="M70 32v16h16M54 68h22M54 80h22"/>',
     "org.gnome.TextEditor": f'<path {S} d="M36 46h44M36 62h56M36 78h30"/><path {S} d="M80 92l4-12 12-12 8 8-12 12z"/>',
@@ -67,9 +67,9 @@ APPS = {
 }
 APP_ALIASES = {"system-file-manager": "org.gnome.Nautilus", "utilities-terminal": "foot",
                "foot-symbolic": None, "preferences-desktop-theme": "qt6ct",
-               "preferences-system": "orbe-settings",
-               "system-software-install": "orbe-store",
-               "accessories-calculator": "orbe-calculator",
+               "preferences-system": "blakzen-settings",
+               "system-software-install": "blakzen-store",
+               "accessories-calculator": "blakzen-calculator",
                "org.gnome.Loupe.Devel": None}
 
 def app(glyph):
@@ -82,8 +82,8 @@ def app(glyph):
 '''
 
 INDEX = """[Icon Theme]
-Name=Orbe
-Comment=Iconos de Orbe OS
+Name=Blakzen
+Comment=Iconos de Blakzen OS
 Inherits=Adwaita,hicolor
 Directories=scalable/places,scalable/apps
 

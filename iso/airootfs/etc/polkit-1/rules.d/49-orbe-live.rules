@@ -1,6 +1,0 @@
-// Solo en el sistema en vivo (el instalador lo borra): la cuenta «orbe» no tiene contraseña,
-// así que los cambios de administrador no la piden, igual que sudo (sudoers.d/10-live).
-polkit.addRule(function (action, subject) {
-    if (subject.user === "orbe" && subject.isInGroup("wheel") && subject.local && subject.active)
-        return polkit.Result.YES;
-});

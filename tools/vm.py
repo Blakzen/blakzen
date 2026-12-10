@@ -158,9 +158,9 @@ def start(uefi, flat=False, disk=False, new_disk=False, hdd=False, dual=False):
         print("VM arrancada desde el disco")
         return
     s = connect(SERIAL)
-    buf = read_until(s, "root@orbe", 180)
+    buf = read_until(s, "root@blakzen", 180)
     s.close()
-    if "root@orbe" not in buf:
+    if "root@blakzen" not in buf:
         sys.exit("La ISO no llegó a la consola en 180 s.\n" + clean(buf)[-2000:])
     sh("stty -echo cols 200; export SYSTEMD_COLORS=0 SYSTEMD_PAGER=cat")
     sh("modprobe 9pnet_virtio; mkdir -p /mnt/shots; mount -t 9p -o trans=virtio,access=any shots /mnt/shots")
@@ -222,12 +222,12 @@ def main():
             monitor("sendkey " + ("spc" if ch == " " else ch))
             time.sleep(0.05)
     elif op == "reload":
-        sh("mountpoint -q /etc/xdg/quickshell/orbe || { modprobe 9pnet_virtio; "
-           "mount -t 9p -o trans=virtio,ro shell /etc/xdg/quickshell/orbe; }")
+        sh("mountpoint -q /etc/xdg/quickshell/blakzen || { modprobe 9pnet_virtio; "
+           "mount -t 9p -o trans=virtio,ro shell /etc/xdg/quickshell/blakzen; }")
         print(sh("sudo -u '#1000' bash -c " + shlex.quote(
             # lo lanza Hyprland: así queda en la sesión gráfica (polkit, logind) y no en la de la consola
             SESSION + "pkill -x qs; pkill -x quickshell; sleep 0.5; "
-            "hyprctl eval 'hl.exec_cmd(\"qs -c orbe >/tmp/shell.log 2>&1\")' >/dev/null; "
+            "hyprctl eval 'hl.exec_cmd(\"qs -c blakzen >/tmp/shell.log 2>&1\")' >/dev/null; "
             "sleep 2; grep -E 'WARN|ERROR|rror' /tmp/shell.log | grep -v 'built against' | head -20")))
     else:
         sys.exit(__doc__)

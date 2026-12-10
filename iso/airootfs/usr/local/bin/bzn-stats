@@ -1,0 +1,199 @@
+#!/usr/bin/gawk -f
+# bzn-stats [segundos] — métricas del sistema para el monitor de Blakzen.
+# Escribe una línea JSON por intervalo, leyendo solo /proc y /sys (sin dependencias).
+# Uso: bzn-stats 1
+
+@load "time"   # sleep() sin lanzar un proceso por muestra
+
+function readfile(path,    line, out) {
+    out = ""
+    while ((getline line < path) > 0) out = out line "\n"
+    close(path)
+    return out
+}
+function first(path,    line) {
+    line = ""
+    if ((getline line < path) <= 0) line = ""
+    close(path)
+    return line
+}
+function esc(s) {
+    gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); gsub(/[\001-\037]/, "", s)
+    return s
+}
+function num(x) { return sprintf("%.1f", x) }
+
+# ── CPU: total y por núcleo, en % sobre el intervalo ─────────
+function cpu(    line, f, n, i, total, idle, dt, di, key, out, cores) {
+    out = ""; cores = ""
+    while ((getline line < "/proc/stat") > 0) {
+        n = split(line, f, " ")
+        if (f[1] ~ /^cpu[0-9]*$/) {
+            total = 0; for (i = 2; i <= n; i++) total += f[i]
+            idle = f[5] + f[6]
+            key = f[1]
+            dt = total - ptot[key]; di = idle - pidle[key]
+            pct = (ptot[key] && dt > 0) ? (dt - di) * 100 / dt : 0
+            ptot[key] = total; pidle[key] = idle
+            if (key == "cpu") { cpuTotal = pct; jiffies = dt }
+            else cores = cores (cores == "" ? "" : ",") num(pct)
+        } else if (f[1] == "procs_running") running = f[2]
+    }
+    close("/proc/stat")
+    return cores
+}
+
+function cpuinfo(    line, f, mhz, n) {
+    mhz = 0; n = 0
+    while ((getline line < "/proc/cpuinfo") > 0) {
+        if (line ~ /^cpu MHz/) { split(line, f, ":"); mhz += f[2]; n++ }
+        else if (model == "" && line ~ /^model name/) { sub(/^[^:]*:[ \t]*/, "", line); model = line }
+    }
+    close("/proc/cpuinfo")
+    return n ? mhz / n : 0
+}
+
+# ── memoria (kB) ─────────────────────────────────────────────
+function mem(    line, f, m) {
+    while ((getline line < "/proc/meminfo") > 0) {
+        split(line, f, /[: ]+/); m[f[1]] = f[2]
+    }
+    close("/proc/meminfo")
+    return sprintf("{\"total\":%d,\"available\":%d,\"free\":%d,\"cached\":%d,\"buffers\":%d,\"shared\":%d,\"swapTotal\":%d,\"swapFree\":%d}",
+        m["MemTotal"], m["MemAvailable"], m["MemFree"], m["Cached"] + m["SReclaimable"], m["Buffers"], m["Shmem"],
+        m["SwapTotal"], m["SwapFree"])
+}
+
+# ── red: bytes/s sumando todas las interfaces menos lo ───────
+function net(dt,    line, f, rx, tx, ifs, name, out) {
+    rx = 0; tx = 0; ifs = ""
+    while ((getline line < "/proc/net/dev") > 0) {
+        if (line !~ /:/) continue
+        name = line; sub(/:.*/, "", name); gsub(/ /, "", name)
+        if (name == "lo") continue
+        sub(/^[^:]*:/, "", line); split(line, f, " ")
+        rx += f[1]; tx += f[9]
+        if (f[1] + f[9] > 0) ifs = ifs (ifs == "" ? "" : " ") name
+    }
+    close("/proc/net/dev")
+    out = sprintf("{\"rx\":%.0f,\"tx\":%.0f,\"rxTotal\":%.0f,\"txTotal\":%.0f,\"ifaces\":\"%s\",\"ip\":\"%s\"}",
+        prx ? (rx - prx) / dt : 0, ptx ? (tx - ptx) / dt : 0, rx, tx, esc(ifs), esc(ip))
+    prx = rx; ptx = tx
+    return out
+}
+
+# ── disco: bytes/s de los discos enteros, y ocupación de / ───
+function disk(dt,    line, f, rd, wr, names, out, df) {
+    rd = 0; wr = 0; names = ""
+    while ((getline line < "/proc/diskstats") > 0) {
+        split(line, f, " ")
+        if (f[3] ~ /^(sd[a-z]+|vd[a-z]+|xvd[a-z]+|hd[a-z]+|nvme[0-9]+n[0-9]+|mmcblk[0-9]+)$/) {
+            rd += f[6] * 512; wr += f[10] * 512
+            names = names (names == "" ? "" : " ") f[3]
+        }
+    }
+    close("/proc/diskstats")
+    out = sprintf("{\"read\":%.0f,\"write\":%.0f,\"devices\":\"%s\",\"used\":%.0f,\"size\":%.0f}",
+        prd != "" ? (rd - prd) / dt : 0, pwr != "" ? (wr - pwr) / dt : 0, esc(names), dfUsed, dfSize)
+    prd = rd; pwr = wr
+    return out
+}
+
+function slow(    line, f, cmd) {
+    # Datos que cambian poco: ocupación de / e IP. Cada 5 muestras.
+    cmd = "df -B1 --output=used,size / 2>/dev/null"
+    cmd | getline line; cmd | getline line; close(cmd)
+    split(line, f, " "); dfUsed = f[1]; dfSize = f[2]
+    ip = ""
+    cmd = "ip -4 -o addr show scope global 2>/dev/null"
+    if ((cmd | getline line) > 0) { split(line, f, " "); ip = f[4]; sub(/\/.*/, "", ip) }
+    close(cmd)
+}
+
+# ── temperatura: la más alta de las zonas térmicas y sensores ─
+function temp(    cmd, path, t, best) {
+    best = -1
+    cmd = "cat /sys/class/thermal/thermal_zone*/temp /sys/class/hwmon/hwmon*/temp1_input 2>/dev/null"
+    while ((cmd | getline t) > 0) if (t + 0 > best) best = t + 0
+    close(cmd)
+    return best > 0 ? num(best / 1000) : "null"
+}
+
+# ── batería ──────────────────────────────────────────────────
+function battery(    cmd, path, cap, st) {
+    cmd = "ls -d /sys/class/power_supply/BAT* 2>/dev/null"
+    path = ""; cmd | getline path; close(cmd)
+    if (path == "") return "null"
+    cap = first(path "/capacity"); st = first(path "/status")
+    return sprintf("{\"capacity\":%d,\"status\":\"%s\"}", cap, esc(st))
+}
+
+# Nombre completo a partir de la línea de órdenes, si empieza igual que el nombre corto.
+function fullname(pid, short,    old, arg, n) {
+    if (pid in names) return names[pid]
+    old = RS; RS = "\0"
+    arg = ""; getline arg < ("/proc/" pid "/cmdline"); close("/proc/" pid "/cmdline")
+    RS = old
+    n = split(arg, parts, "/"); arg = parts[n]; sub(/:.*$/, "", arg)
+    names[pid] = (index(arg, short) == 1) ? arg : short
+    return names[pid]
+}
+
+# ── procesos: % de CPU sobre el total de la máquina y memoria residente ──
+function procs(    cmd, pid, s, rest, name, f, t, out, n, i, cpu, threads) {
+    split("", seen)
+    n = 0; threads = 0
+    cmd = "cd /proc && echo [0-9]*"
+    cmd | getline s; close(cmd)
+    split(s, pids, " ")
+    for (i in pids) {
+        pid = pids[i]
+        s = first("/proc/" pid "/stat")
+        if (s == "") continue
+        name = s; sub(/^[0-9]+ \(/, "", name); sub(/\) [A-Za-z] .*$/, "", name)
+        if (length(name) == 15) name = fullname(pid, name)   # el kernel corta comm a 15 caracteres
+        rest = s; sub(/^.*\) /, "", rest)
+        split(rest, f, " ")
+        # f[1]=estado, f[12]=utime, f[13]=stime, f[18]=hilos, f[22]=rss (páginas)
+        threads += f[18]
+        if (f[22] + 0 == 0) continue          # hilos del kernel: no son programas
+        t = f[12] + f[13]
+        cpu = (pt[pid] != "" && jiffies > 0) ? (t - pt[pid]) * 100 / jiffies : 0
+        if (cpu < 0) cpu = 0
+        pt[pid] = t; seen[pid] = 1
+        n++
+        row[n] = sprintf("{\"pid\":%d,\"name\":\"%s\",\"cpu\":%s,\"mem\":%d,\"state\":\"%s\",\"threads\":%d}",
+            pid, esc(name), num(cpu), f[22] * pagesize, f[1], f[18])
+    }
+    for (pid in pt) if (!(pid in seen)) { delete pt[pid]; delete names[pid] }
+    procCount = n; threadCount = threads
+    out = ""
+    for (i = 1; i <= n; i++) out = out (i > 1 ? "," : "") row[i]
+    return out
+}
+
+BEGIN {
+    interval = (ARGV[1] != "" ? ARGV[1] + 0 : 1); ARGV[1] = ""
+    if (interval <= 0) interval = 1
+    "getconf PAGESIZE" | getline pagesize; close("getconf PAGESIZE")
+    if (!pagesize) pagesize = 4096
+    "uname -r" | getline kernel; close("uname -r")
+    hostname = first("/etc/hostname")
+    prd = ""; pwr = ""
+    tick = 0
+    while (1) {
+        if (tick % 5 == 0) slow()
+        cores = cpu()
+        mhz = cpuinfo()
+        split(first("/proc/loadavg"), la, " ")
+        split(first("/proc/uptime"), up, " ")
+        plist = procs()
+        printf "{\"cpu\":%s,\"cores\":[%s],\"mhz\":%.0f,\"model\":\"%s\",\"load\":[%s,%s,%s],\"uptime\":%.0f,\"running\":%d,\"procCount\":%d,\"threads\":%d,\"mem\":%s,\"net\":%s,\"disk\":%s,\"temp\":%s,\"battery\":%s,\"kernel\":\"%s\",\"host\":\"%s\",\"first\":%s,\"procs\":[%s]}\n",
+            num(cpuTotal), cores, mhz, esc(model), la[1], la[2], la[3], up[1], running, procCount, threadCount,
+            mem(), net(interval), disk(interval), temp(), battery(), esc(kernel), esc(hostname),
+            tick == 0 ? "true" : "false", plist
+        fflush()
+        tick++
+        sleep(interval)
+    }
+}

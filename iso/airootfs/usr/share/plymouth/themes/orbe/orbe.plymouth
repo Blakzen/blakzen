@@ -1,8 +1,0 @@
-[Plymouth Theme]
-Name=Orbe
-Description=Logo de Orbe y barra de progreso
-ModuleName=script
-
-[script]
-ImageDir=/usr/share/plymouth/themes/orbe
-ScriptFile=/usr/share/plymouth/themes/orbe/orbe.script

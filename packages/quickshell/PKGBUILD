@@ -1,4 +1,4 @@
-# PKGBUILD de Arch (extra/quickshell) recompilado por Orbe contra el Qt actual: quickshell usa API
+# PKGBUILD de Arch (extra/quickshell) recompilado por Blakzen contra el Qt actual: quickshell usa API
 # privada de Qt y avisa de posibles fallos si Qt sube sin recompilarlo. pkgrel «.1»: el siguiente de
 # Arch lo sustituye al actualizar.
 # Maintainer: Caleb Maclennan <caleb@alerque.com>
@@ -37,7 +37,7 @@ makedepends=(cli11
              vulkan-headers
              wayland-protocols)
 _archive="$pkgname-$pkgver"
-# Orbe: código de la réplica oficial en GitHub (el servidor original falla a veces)
+# Blakzen: código de la réplica oficial en GitHub (el servidor original falla a veces)
 source=("$pkgname::git+https://github.com/quickshell-mirror/quickshell.git#tag=v$pkgver")
 sha256sums=('SKIP')
 

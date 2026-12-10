@@ -1,0 +1,11 @@
+# Mantiene la identidad de Blakzen cuando el paquete filesystem trae su os-release de Arch.
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = filesystem
+
+[Action]
+Description = Aplicando la identidad de Blakzen OS...
+When = PostTransaction
+Exec = /usr/local/bin/bzn-release

@@ -1,15 +1,15 @@
-# Orbe OS: apps por defecto (cada usuario las cambia en Ajustes → Apps por defecto)
+# Blakzen OS: apps por defecto (cada usuario las cambia en Ajustes → Apps por defecto)
 [Default Applications]
-application/zip=orbe-extraer.desktop
-application/x-zip-compressed=orbe-extraer.desktop
-application/x-7z-compressed=orbe-extraer.desktop
-application/vnd.rar=orbe-extraer.desktop
-application/x-rar=orbe-extraer.desktop
-application/x-tar=orbe-extraer.desktop
-application/x-compressed-tar=orbe-extraer.desktop
-application/x-xz-compressed-tar=orbe-extraer.desktop
-application/x-bzip2-compressed-tar=orbe-extraer.desktop
-application/x-zstd-compressed-tar=orbe-extraer.desktop
+application/zip=bzn-extraer.desktop
+application/x-zip-compressed=bzn-extraer.desktop
+application/x-7z-compressed=bzn-extraer.desktop
+application/vnd.rar=bzn-extraer.desktop
+application/x-rar=bzn-extraer.desktop
+application/x-tar=bzn-extraer.desktop
+application/x-compressed-tar=bzn-extraer.desktop
+application/x-xz-compressed-tar=bzn-extraer.desktop
+application/x-bzip2-compressed-tar=bzn-extraer.desktop
+application/x-zstd-compressed-tar=bzn-extraer.desktop
 inode/directory=org.gnome.Nautilus.desktop
 text/html=firefox.desktop
 x-scheme-handler/http=firefox.desktop

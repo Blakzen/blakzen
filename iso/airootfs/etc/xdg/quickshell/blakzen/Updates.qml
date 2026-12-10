@@ -1,0 +1,153 @@
+pragma Singleton
+
+import Quickshell
+import Quickshell.Io
+import QtQuick
+
+// Actualizaciones de todo el equipo: sistema (pacman), apps (Flatpak) y firmware (fwupd), con
+// bzn-actualizaciones. Busca solo (a los 3 minutos de entrar y cada 6 horas, si hay conexión y no
+// están en pausa) y avisa cuando hay algo nuevo. Lo enseña Ajustes → Actualizaciones.
+Singleton {
+    id: upd
+
+    // idle | checking | ready (hay) | none (al día) | net (sin conexión) | error | working | failed
+    property string state: "idle"
+    property string error: ""
+    property var system: []        // [{ name, from, to }]
+    property var apps: []          // [{ id, name, to }]
+    property var firmware: []      // [{ id, name, from, to }]
+    readonly property int count: system.length + apps.length + firmware.length
+    property real lastCheck: 0     // ms
+    property var history: []       // [{ date (ms), count, names }]
+    property bool pending: false   // preparadas para el próximo reinicio
+    property bool rebootNeeded: false
+    // lo que se está haciendo: "system" | "reboot" | "apps" | "firmware" | ""
+    property string job: ""
+    property string line: ""
+    property int progress: -1
+
+    readonly property bool paused: (Prefs.data.updatesPausedUntil || 0) > Date.now()
+    // paquetes que solo se usan de verdad tras reiniciar
+    readonly property var critical: /^(linux.*|systemd.*|mesa|vulkan-.*|nvidia.*|hyprland|quickshell|qt6-.*|glibc|blakzen-.*)$/
+
+    function check() {
+        if (state === "checking" || job) return;
+        state = "checking"; error = "";
+        search.running = true;
+    }
+    Process {
+        id: search
+        command: ["bzn-actualizaciones", "buscar"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const s = [], a = [], f = [];
+                let st = "ok";
+                for (const l of text.split("\n")) {
+                    const p = l.split("|");
+                    if (p[0] === "SISTEMA") s.push({ name: p[1], from: p[2], to: p[3] });
+                    else if (p[0] === "APP") a.push({ id: p[1], name: p[2] || p[1], to: p[3] || "" });
+                    else if (p[0] === "FIRMWARE") f.push({ id: p[1], name: p[2], from: p[3], to: p[4] });
+                    else if (l.startsWith("ESTADO ")) st = l.slice(7);
+                }
+                upd.system = s; upd.apps = a; upd.firmware = f;
+                upd.lastCheck = Date.now();
+                if (st === "red" && !upd.count) upd.state = "net";
+                else if (st.startsWith("error") && !upd.count) { upd.state = "error"; upd.error = st.slice(6); }
+                else upd.state = upd.count ? "ready" : "none";
+                upd.notifyNew();
+            }
+        }
+    }
+
+    // aviso, solo si hay algo que no se había avisado ya
+    function notifyNew() {
+        if (!count || Ui.settingsOpen) return;
+        const key = system.map(u => u.name + u.to).concat(apps.map(u => u.id + u.to), firmware.map(u => u.id + u.to)).join(",");
+        if (key === Prefs.data.updatesNotified) return;
+        Prefs.data.updatesNotified = key;
+        Quickshell.execDetached(["notify-send", "-a", "Actualizaciones", "-i", "software-update-available",
+            count === 1 ? "Hay 1 actualización" : "Hay " + count + " actualizaciones",
+            "Instálalas en Ajustes → Actualizaciones cuando te venga bien."]);
+    }
+
+    // ── comprobación automática ──
+    Timer {
+        id: auto
+        interval: 3 * 60 * 1000
+        running: !Ui.live && Quickshell.env("BLAKZEN_GREETER") !== "1"
+        repeat: true
+        onTriggered: {
+            interval = 6 * 60 * 60 * 1000;
+            if (Prefs.data.updatesAuto !== false && !upd.paused && Net.online) upd.check();
+        }
+    }
+
+    // ── instalar ──
+    function root(kind, args, hint) {
+        if (job) return;
+        Ui.authHint = hint;
+        job = kind; line = "Preparando…"; progress = -1;
+        runner.command = ["pkexec", "/usr/local/bin/bzn-actualizaciones"].concat(args);
+        runner.running = true;
+    }
+    function installNow() { root("system", ["ahora"], "Para instalar las actualizaciones."); }
+    function prepareReboot() { root("reboot", ["reiniciar"], "Para preparar las actualizaciones."); }
+    function installFirmware() { root("firmware", ["firmware"], "Para instalar el firmware."); }
+    function cancelPending() { Ui.authHint = "Para cancelar la actualización."; Quickshell.execDetached(["sh", "-c", "pkexec /usr/local/bin/bzn-actualizaciones cancelar; true"]); pendingLater.restart(); }
+    function updateApps() {
+        if (job) return;
+        job = "apps"; line = "Actualizando las apps…"; progress = -1;
+        // con una terminal falsa (script) flatpak escribe el porcentaje
+        runner.command = ["sh", "-c", "LC_ALL=C.UTF-8 exec script -qfec 'flatpak update -y --noninteractive' /dev/null"];
+        runner.running = true;
+    }
+    Process {
+        id: runner
+        stdout: SplitParser {
+            splitMarker: "\n"
+            onRead: l => {
+                if (l.startsWith("LINEA ")) upd.line = l.slice(6);
+                else if (l.startsWith("PROGRESO ")) upd.progress = parseInt(l.slice(9));
+                else if (upd.job === "apps") {
+                    const m = l.match(/(\d{1,3})%/g);
+                    if (m) upd.progress = Math.min(100, parseInt(m[m.length - 1]));
+                }
+            }
+        }
+        onExited: code => {
+            const kind = upd.job;
+            upd.job = ""; upd.progress = -1;
+            if (code === 126 || code === 127) { upd.line = "No se autorizó."; upd.state = upd.count ? "ready" : "idle"; return; }
+            if (code !== 0) { upd.state = "failed"; if (!upd.line || upd.line === "Preparando…") upd.line = "Algo falló. Prueba otra vez en un momento."; return; }
+            if (kind === "system") {
+                if (upd.system.some(u => upd.critical.test(u.name))) upd.rebootNeeded = true;
+                upd.system = [];
+            } else if (kind === "apps") upd.apps = [];
+            else if (kind === "firmware") { upd.firmware = []; upd.rebootNeeded = true; }
+            else if (kind === "reboot") upd.pending = true;
+            upd.state = upd.count ? "ready" : "none";
+            upd.readHistory();
+        }
+    }
+
+    // ── historial y estado guardado ──
+    function readHistory() { hist.running = true; pend.running = true; }
+    Process {
+        id: hist
+        command: ["bzn-actualizaciones", "historial"]
+        stdout: StdioCollector {
+            onStreamFinished: upd.history = text.trim().split("\n").filter(l => l).map(l => {
+                const p = l.split("|");
+                return { date: parseInt(p[0]) * 1000, count: parseInt(p[1]), names: p[2] || "" };
+            })
+        }
+    }
+    Process {
+        id: pend
+        command: ["bzn-actualizaciones", "pendiente"]
+        onExited: code => upd.pending = code === 0
+    }
+    Timer { id: pendingLater; interval: 4000; onTriggered: pend.running = true }
+
+    function pause(days) { Prefs.data.updatesPausedUntil = days > 0 ? Date.now() + days * 86400000 : 0; }
+}

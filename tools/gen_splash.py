@@ -4,7 +4,7 @@ import os
 from PIL import Image, ImageDraw
 
 out = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                   "iso/airootfs/usr/share/plymouth/themes/orbe")
+                   "iso/airootfs/usr/share/plymouth/themes/blakzen")
 INK = (233, 235, 241)
 S = 8  # supermuestreo para bordes suaves
 

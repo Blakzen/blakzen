@@ -1,0 +1,32 @@
+# Blakzen OS: el escritorio (shell, scripts, fondos, iconos, tema de arranque y la Tienda).
+# Se construye desde el árbol del proyecto (iso/airootfs, montado en /airootfs por build-repo.sh);
+# la versión es la fecha y hora de construcción, así cada cambio sube de versión.
+pkgname=blakzen-desktop
+pkgver=${BLAKZEN_VER:-0}
+pkgrel=1
+pkgdesc="Escritorio de Blakzen OS"
+arch=(any)
+url="https://blakzen.invalid"
+license=(GPL-3.0-or-later)
+depends=(quickshell hyprland blakzen-hyprbars btrfs-progs flatpak cliphist wl-clipboard slurp grim libnotify
+         gst-libav gst-plugins-bad gst-plugins-ugly fwupd pacman-contrib
+         python-gobject xdg-desktop-portal-gtk)
+# python-gobject y el portal: bzn-elegir-fondo (Ajustes → Apariencia → Añadir foto)
+# vídeo acelerado de Intel (AMD ya lo trae mesa): se ofrece en Ajustes → Dispositivos
+# el instalador escribe aquí el teclado de la pantalla de inicio: una actualización no lo pisa
+backup=(usr/share/blakzen/greeter/hyprland.lua)
+options=(!strip !debug)
+
+package() {
+    local src=${BLAKZEN_AIROOTFS:-/airootfs} pat f
+    shopt -s nullglob
+    cd "$src"
+    while IFS= read -r pat; do
+        [[ -z "$pat" || "$pat" == \#* ]] && continue
+        for f in $pat; do
+            # sin conservar el dueño (sería el usuario que construye): fakeroot lo deja en root
+            cp -dr --preserve=mode,timestamps --parents "$f" "$pkgdir/"
+        done
+    done < "$startdir/rutas"
+    chmod 755 "$pkgdir"/usr/local/bin/*
+}

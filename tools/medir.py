@@ -16,7 +16,7 @@ cmd = ["qemu-system-x86_64", "-enable-kvm", "-cpu", "host", "-smp", "2", "-m", "
 if "--uefi" in sys.argv:
     # el firmware UEFI necesita su almacén de variables: una copia desechable por ejecución
     import shutil, tempfile
-    nvram = os.path.join(tempfile.mkdtemp(prefix="orbe-"), "vars.fd")
+    nvram = os.path.join(tempfile.mkdtemp(prefix="blakzen-"), "vars.fd")
     shutil.copy("/usr/share/OVMF/OVMF_VARS_4M.fd", nvram)
     cmd += ["-machine", "q35",
             "-drive", "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd",
@@ -53,7 +53,7 @@ def run(command, timeout=60):
 
 t0 = time.time()
 try:
-    if not wait_for("root@orbe", 180):
+    if not wait_for("root@blakzen", 180):
         raise SystemExit("La ISO no llegó a la consola en 180 s.\n" + buf[-3000:])
     reloj = time.time() - t0
     run("stty -echo cols 200; export SYSTEMD_COLORS=0 SYSTEMD_PAGER=cat")

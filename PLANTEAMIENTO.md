@@ -1,6 +1,6 @@
-# Orbe OS — planteamiento
+# Blakzen OS — planteamiento
 
-> El proyecto empezó llamándose Atlas; se renombró a Orbe el 8 dic 2026 porque ya existe una distro "Atlas Linux".
+> El proyecto empezó llamándose Atlas; se renombró a Orbe el 8 dic 2026 porque ya existe una distro "Atlas Linux", y a Blakzen el 10 dic 2026: el nombre transmite la calma que es uno de sus principios, y el dominio blakzen.com ya era nuestro. Los comandos usan el prefijo `bzn-` (libre en Arch y AUR); paquetes y carpetas, el nombre completo.
 
 ## La idea en una frase
 
@@ -30,7 +30,7 @@ El problema no es que falten escritorios, es la **inconsistencia**: dos toolkits
 ┌────────────────────────────────────────────────┐
 │ Apps (GTK4/libadwaita y Qt6, tematizadas)      │
 ├────────────────────────────────────────────────┤
-│ Shell Orbe: barra · dock · lanzador ·         │
+│ Shell Blakzen: barra · dock · lanzador ·         │
 │ notificaciones · panel rápido · login          │  ← Quickshell (QML)
 ├────────────────────────────────────────────────┤
 │ Compositor Wayland (Hyprland → propio)         │
@@ -74,10 +74,10 @@ El problema no es que falten escritorios, es la **inconsistencia**: dos toolkits
 
 ## Ruta tras la primera instalación real (9 dic 2026)
 
-Orbe se instaló y funcionó en un portátil real. De esa prueba y de lo pendiente sale esta ruta:
+Blakzen se instaló y funcionó en un portátil real. De esa prueba y de lo pendiente sale esta ruta:
 
 **Etapa 1 — Lo que se vio en el portátil**
-1. Sistema en vivo: al entrar, una bienvenida con «Probar Orbe» o «Instalar Orbe»; si se prueba, el instalador queda a mano en la barra.
+1. Sistema en vivo: al entrar, una bienvenida con «Probar Blakzen» o «Instalar Blakzen»; si se prueba, el instalador queda a mano en la barra.
 2. Barra: muestra las apps abiertas (también Ajustes, Monitor e instalador) y permite anclar y desanclar.
 3. Actualizaciones: la comprobación fallaba y decía «comprueba la conexión» aunque hubiera red.
 4. Barra de título propia para todas las ventanas (cerrar, maximizar, arrastrar al mosaico).
@@ -85,44 +85,44 @@ Orbe se instaló y funcionó en un portátil real. De esa prueba y de lo pendien
 6. Tienda de aplicaciones propia sobre Flatpak + Flathub.
 
 Hecho de la etapa 1:
-- Sistema en vivo: `Welcome.qml` sale una vez por arranque (marca en `$XDG_RUNTIME_DIR`) con «Probar Orbe» o «Instalar Orbe». En vivo, la barra lleva un botón «Instalar Orbe» destacado (`Ui.live` = existe `/run/archiso`).
-- Barra (`Dock.qml`): las ancladas (`Prefs.data.pinned`) y, detrás, las abiertas. Un punto por ventana; el de la app activa, alargado. Clic: abre o trae al frente (por turnos si hay varias); clic central: ventana nueva; clic derecho: anclar o quitar, nueva ventana, cerrar. Nombre al pasar el ratón. Las ventanas de Orbe (clase `org.quickshell`) se reconocen por el título; las demás apps usan su icono del tema.
+- Sistema en vivo: `Welcome.qml` sale una vez por arranque (marca en `$XDG_RUNTIME_DIR`) con «Probar Blakzen» o «Instalar Blakzen». En vivo, la barra lleva un botón «Instalar Blakzen» destacado (`Ui.live` = existe `/run/archiso`).
+- Barra (`Dock.qml`): las ancladas (`Prefs.data.pinned`) y, detrás, las abiertas. Un punto por ventana; el de la app activa, alargado. Clic: abre o trae al frente (por turnos si hay varias); clic central: ventana nueva; clic derecho: anclar o quitar, nueva ventana, cerrar. Nombre al pasar el ratón. Las ventanas de Blakzen (clase `org.quickshell`) se reconocen por el título; las demás apps usan su icono del tema.
 - Actualizaciones: faltaba `fakeroot` (lo necesita `checkupdates`) y el mensaje culpaba a la red ante cualquier error.
-- Barras de título: plugin `hyprbars` de hyprland-plugins, empaquetado como `orbe-hyprbars` (`packages/`) con un parche propio que avisa al empezar y acabar de arrastrar (así el mosaico ve el arrastre y salen las zonas) y que redibuja el título al cambiar de modo. **Depende de la versión exacta de Hyprland:** si Arch actualiza Hyprland antes que nuestro repositorio, el plugin no carga (no hay barras y vuelven los botones de GTK), así que Hyprland y `orbe-hyprbars` tienen que actualizarse juntos (otro motivo para el repositorio con retraso de la etapa 3).
+- Barras de título: plugin `hyprbars` de hyprland-plugins, empaquetado como `blakzen-hyprbars` (`packages/`) con un parche propio que avisa al empezar y acabar de arrastrar (así el mosaico ve el arrastre y salen las zonas) y que redibuja el título al cambiar de modo. **Depende de la versión exacta de Hyprland:** si Arch actualiza Hyprland antes que nuestro repositorio, el plugin no carga (no hay barras y vuelven los botones de GTK), así que Hyprland y `blakzen-hyprbars` tienen que actualizarse juntos (otro motivo para el repositorio con retraso de la etapa 3).
 - Fondos: seis propios en claro y oscuro (`tools/gen_wallpapers.py`) y fotos de Imágenes, en Ajustes → Apariencia.
 - Tienda (`Store.qml`): catálogo de Flathub (API v2, en español), detalle con capturas, instalar, quitar y actualizar como Flatpak de usuario, con progreso.
 
 **Etapa 2 — Sistema completo** (Fase 3)
-- Paquetes propios (`orbe-shell`, `orbe-release`…) para que las mejoras lleguen al sistema instalado al actualizar.
+- Paquetes propios (`blakzen-shell`, `bzn-release`…) para que las mejoras lleguen al sistema instalado al actualizar.
 - Btrfs con instantáneas antes de cada actualización y vuelta atrás desde Ajustes.
 - Bienvenida en el primer arranque.
 - Día a día: USB (aviso y montaje), capturas con interfaz, portapapeles y emojis, impresoras, lanzador que busca archivos y calcula, apps básicas que falten.
 - Pendientes técnicos: hibernar, entrar directo tras abrir el disco cifrado, particionado manual, RAM, varias pantallas y HiDPI, Secure Boot.
 
 Hecho de la etapa 2:
-- `orbe-desktop` (`packages/orbe-desktop`, lista de rutas en `rutas`): shell, scripts, fondos, iconos, tema de arranque y ganchos, con la fecha y hora como versión. `build.sh` lo construye siempre y lo quita del `airootfs` de la ISO. Sustituye a la idea de `orbe-shell` + `orbe-release` (el `os-release` va dentro). Para que llegue a los sistemas instalados falta el repositorio público (etapa 3).
-- Btrfs: el instalador crea `@` (sistema), `@home`, `@snapshots`, `@cache` (paquetes descargados) y `@swap`, con `compress=zstd:1`. `orbe-instantanea` hace una copia de solo lectura de `@` antes de cada transacción de pacman (gancho `05-orbe-instantanea.hook`, guarda las 8 automáticas más recientes), junto con el kernel e initramfs de `/boot` (FAT, fuera de Btrfs), para que la copia arranque con su propio kernel. Volver atrás (Ajustes → Sistema → Copias del sistema, o `sudo orbe-instantanea volver NOMBRE` desde una consola) renombra `@` como una copia más y crea un `@` nuevo desde la elegida; se arranca con `rootflags=subvol=@` y el `fstab` no lleva `subvolid`. Falta: elegir una copia desde el menú de arranque si el sistema no llega al escritorio.
+- `blakzen-desktop` (`packages/blakzen-desktop`, lista de rutas en `rutas`): shell, scripts, fondos, iconos, tema de arranque y ganchos, con la fecha y hora como versión. `build.sh` lo construye siempre y lo quita del `airootfs` de la ISO. Sustituye a la idea de `blakzen-shell` + `bzn-release` (el `os-release` va dentro). Para que llegue a los sistemas instalados falta el repositorio público (etapa 3).
+- Btrfs: el instalador crea `@` (sistema), `@home`, `@snapshots`, `@cache` (paquetes descargados) y `@swap`, con `compress=zstd:1`. `bzn-instantanea` hace una copia de solo lectura de `@` antes de cada transacción de pacman (gancho `05-bzn-instantanea.hook`, guarda las 8 automáticas más recientes), junto con el kernel e initramfs de `/boot` (FAT, fuera de Btrfs), para que la copia arranque con su propio kernel. Volver atrás (Ajustes → Sistema → Copias del sistema, o `sudo bzn-instantanea volver NOMBRE` desde una consola) renombra `@` como una copia más y crea un `@` nuevo desde la elegida; se arranca con `rootflags=subvol=@` y el `fstab` no lleva `subvolid`. Falta: elegir una copia desde el menú de arranque si el sistema no llega al escritorio.
 - Hibernar: archivo de intercambio del tamaño de la RAM (máx. 32 GB) en `@swap` si el disco tiene al menos 4 × RAM + 40 GB; gancho `resume` y `resume_offset`. «Hibernar» sale en el menú de encendido cuando logind dice que se puede.
 - Disco cifrado: greetd entra directamente con la cuenta creada (`initial_session`, solo al arrancar).
-- Bienvenida del primer inicio (`FirstRun.qml`): modo, acento y fondo; atajos; Tienda. Una vez por cuenta (`~/.config/orbe/bienvenida-hecha`); `qs -c orbe ipc call firstrun open` la repite.
-- Día a día: `orbe-captura` (área con slurp, ventana, pantalla; guarda, copia y avisa), lanzador con calculadora, archivos, portapapeles (cliphist) y emojis (`tools/gen_emoji.py`, nombres en español de CLDR), `orbe-usb` (aviso al conectar con «Abrir», monta con udisks), CUPS e Impresoras en Ajustes, apps de GNOME por defecto (`/etc/xdg/mimeapps.list`).
+- Bienvenida del primer inicio (`FirstRun.qml`): modo, acento y fondo; atajos; Tienda. Una vez por cuenta (`~/.config/blakzen/bienvenida-hecha`); `qs -c blakzen ipc call firstrun open` la repite.
+- Día a día: `bzn-captura` (área con slurp, ventana, pantalla; guarda, copia y avisa), lanzador con calculadora, archivos, portapapeles (cliphist) y emojis (`tools/gen_emoji.py`, nombres en español de CLDR), `bzn-usb` (aviso al conectar con «Abrir», monta con udisks), CUPS e Impresoras en Ajustes, apps de GNOME por defecto (`/etc/xdg/mimeapps.list`).
 - Sigue pendiente: particionado manual (ahora usa el disco entero), varias pantallas y HiDPI en hardware real, Secure Boot, y la RAM en modo texto.
 - Probado en QEMU (UEFI, disco de 64 GB, cifrado, 9 dic 2026): instalación en Btrfs; clave del disco en Plymouth y entrada directa; bienvenida del primer inicio; gancho de pacman (copia antes de instalar, con kernel e initramfs); volver a una copia desde Ajustes con la contraseña de polkit y arrancar en ella (el paquete instalado después desaparece, sin servicios fallidos); hibernar y reanudar con cifrado (en QEMU solo con gráficos 2D: virtio-gpu con VIRGL no deja hibernar); instalar un Flatpak como usuario; aviso al conectar un USB y montaje con udisks desde la sesión.
-- Arreglado tras esas pruebas: las apps de Flatpak no salían en el lanzador hasta reiniciar la sesión (`orbe-session` crea antes la carpeta que vigila el shell); ventana «Hyprland updated» desactivada (`ecosystem`); la lista de copias se refresca al terminar una actualización; el instalador deja una única copia, «Sistema recién instalado».
+- Arreglado tras esas pruebas: las apps de Flatpak no salían en el lanzador hasta reiniciar la sesión (`bzn-session` crea antes la carpeta que vigila el shell); ventana «Hyprland updated» desactivada (`ecosystem`); la lista de copias se refresca al terminar una actualización; el instalador deja una única copia, «Sistema recién instalado».
 - A vigilar en el portátil: la primera vez que se probó hibernar no reanudó («Image not found»), coincidiendo con escribir la clave del disco antes de que saliera la pregunta; las siguientes, bien. El flujo de actualización desde Ajustes no se ha probado con actualizaciones reales (la ISO era del mismo día).
 
 **Etapa 3 — Distribución** (Fase 4)
 - Dónde vive el código (GitHub personal o SecuryBlack), repositorio de paquetes público y firmado con retraso respecto a Arch, ISOs firmadas, web, guía e informe de errores opcional.
 
 Preparado de la etapa 3 (en local; falta decidir el alojamiento):
-- `tools/publicar.sh`: con `ORBE_CLAVE` (clave GPG de firma, sin crear todavía) firma paquetes, la base `orbe.db` e ISO + `SHA256SUMS`, y deja en `publicar/` el árbol a subir y la clave pública. Probado con una clave de usar y tirar.
+- `tools/publicar.sh`: con `BLAKZEN_CLAVE` (clave GPG de firma, sin crear todavía) firma paquetes, la base `blakzen.db` e ISO + `SHA256SUMS`, y deja en `publicar/` el árbol a subir y la clave pública. Probado con una clave de usar y tirar.
 - `web/`: portada (descarga, verificación con gpg) y guía (grabar, instalar, ventanas, atajos, apps, actualizar, volver atrás, cifrado, errores). Estática, sin dependencias externas.
-- Informe de errores: `orbe-informe` y el botón de Ajustes → Sistema crean un texto anonimizado en Documentos. No se envía nada; un envío automático necesitaría servidor y una casilla de consentimiento.
-- Repositorio firmado, preparado pero sin activar (10 dic 2026). `distribucion.conf` guarda el servidor (`ORBE_SERVIDOR`) y la huella de la clave (`ORBE_CLAVE`); los dos están vacíos hasta decidir dominio y alojamiento. `tools/crear-clave.sh "Orbe OS <firma@DOMINIO>"` crea la clave y deja la parte pública en `packages/orbe-keyring/orbe.asc`. Con ella existe el paquete `orbe-keyring`: la clave para pacman, `/etc/pacman.d/orbe-mirrorlist` con el servidor y `orbe-repositorio`, que pone `[orbe]` (`SigLevel = Required`) antes de `[core]`. `build.sh` lo mete en la ISO y el instalador lo activa solo si hay servidor. Sin clave todo funciona como antes. `publicar.sh` se niega a firmar si `orbe-keyring` lleva otra clave. Probado en un Arch limpio en Docker con una clave de usar y tirar y un servidor local: activa, actualiza desde `[orbe]` y rechaza un paquete manipulado y una base firmada con otra clave. No probado aún: ISO completa en la VM con clave.
-- Para activarlo: elegir dominio y servidor, rellenar `ORBE_SERVIDOR`, `tools/crear-clave.sh`, `./build.sh`, `tools/publicar.sh` y subir `publicar/` conservando los enlaces (`rsync -a`: `orbe.db` es un enlace a `orbe.db.tar.gz`). Guardar fuera del equipo la clave secreta y el certificado de revocación.
-- Sistemas ya instalados sin `orbe-keyring` (el portátil de la primera prueba): `sudo pacman-key --add orbe.asc && sudo pacman-key --lsign-key <huella>`, después `sudo pacman -U <servidor>/repo/x86_64/orbe-keyring-….pkg.tar.zst` y `sudo orbe-repositorio activar`.
-- Consecuencia de `[orbe]` delante: pacman toma `quickshell` y `orbe-hyprbars` de nuestro repositorio aunque Arch publique uno más nuevo. Ya no se sustituyen solos: hay que recompilarlos al ritmo de Qt y Hyprland. Es el retraso controlado que se busca abajo, pero exige mantenerlo.
-- Retraso respecto a Arch: la idea es que el sistema instalado no apunte a los espejos de Arch sino a una instantánea fechada (Arch Linux Archive o espejo propio) que solo avanza cuando la ISO de esa fecha pasa las pruebas, junto con `orbe-hyprbars` recompilado para su Hyprland.
+- Informe de errores: `bzn-informe` y el botón de Ajustes → Sistema crean un texto anonimizado en Documentos. No se envía nada; un envío automático necesitaría servidor y una casilla de consentimiento.
+- Repositorio firmado, preparado pero sin activar (10 dic 2026). `distribucion.conf` guarda el servidor (`BLAKZEN_SERVIDOR`) y la huella de la clave (`BLAKZEN_CLAVE`); los dos están vacíos hasta decidir dominio y alojamiento. `tools/crear-clave.sh "Blakzen OS <firma@DOMINIO>"` crea la clave y deja la parte pública en `packages/blakzen-keyring/blakzen.asc`. Con ella existe el paquete `blakzen-keyring`: la clave para pacman, `/etc/pacman.d/blakzen-mirrorlist` con el servidor y `bzn-repositorio`, que pone `[blakzen]` (`SigLevel = Required`) antes de `[core]`. `build.sh` lo mete en la ISO y el instalador lo activa solo si hay servidor. Sin clave todo funciona como antes. `publicar.sh` se niega a firmar si `blakzen-keyring` lleva otra clave. Probado en un Arch limpio en Docker con una clave de usar y tirar y un servidor local: activa, actualiza desde `[blakzen]` y rechaza un paquete manipulado y una base firmada con otra clave. No probado aún: ISO completa en la VM con clave.
+- Para activarlo: elegir dominio y servidor, rellenar `BLAKZEN_SERVIDOR`, `tools/crear-clave.sh`, `./build.sh`, `tools/publicar.sh` y subir `publicar/` conservando los enlaces (`rsync -a`: `blakzen.db` es un enlace a `blakzen.db.tar.gz`). Guardar fuera del equipo la clave secreta y el certificado de revocación.
+- Sistemas ya instalados sin `blakzen-keyring` (el portátil de la primera prueba): `sudo pacman-key --add blakzen.asc && sudo pacman-key --lsign-key <huella>`, después `sudo pacman -U <servidor>/repo/x86_64/blakzen-keyring-….pkg.tar.zst` y `sudo bzn-repositorio activar`.
+- Consecuencia de `[blakzen]` delante: pacman toma `quickshell` y `blakzen-hyprbars` de nuestro repositorio aunque Arch publique uno más nuevo. Ya no se sustituyen solos: hay que recompilarlos al ritmo de Qt y Hyprland. Es el retraso controlado que se busca abajo, pero exige mantenerlo.
+- Retraso respecto a Arch: la idea es que el sistema instalado no apunte a los espejos de Arch sino a una instantánea fechada (Arch Linux Archive o espejo propio) que solo avanza cuando la ISO de esa fecha pasa las pruebas, junto con `blakzen-hyprbars` recompilado para su Hyprland.
 
 ## Riesgos
 
@@ -136,16 +136,16 @@ Preparado de la etapa 3 (en local; falta decidir el alojamiento):
 
 - **Bajar el consumo de memoria en modo texto.** Medido en la Fase 0 (8 dic 2026): ~260 MiB según `free` en la ISO live, frente al objetivo de < 150 MiB. Los procesos solo ocupan ~35 MiB; falta averiguar cuánto es kernel y cuánto sobrecarga del sistema live, y medirlo en un sistema instalado en disco. Aplazado por decisión propia hasta después de la Fase 1.
 - ~~**Identidad del sistema.**~~ Hecho (8 dic 2026), de momento sin paquete propio:
-  - El `os-release` de Orbe (`ID=orbe`, `ID_LIKE=arch`, `LOGO=orbe-logo`) está en `/usr/share/orbe/os-release`.
-  - El hook de pacman `00-orbe-release.hook` lo aplica con `/usr/local/bin/orbe-release` cada vez que se instala o actualiza `filesystem`. Así sobrevive a las actualizaciones y llega también al initramfs.
+  - El `os-release` de Blakzen (`ID=blakzen`, `ID_LIKE=arch`, `LOGO=blakzen-logo`) está en `/usr/share/blakzen/os-release`.
+  - El hook de pacman `00-bzn-release.hook` lo aplica con `/usr/local/bin/bzn-release` cada vez que se instala o actualiza `filesystem`. Así sobrevive a las actualizaciones y llega también al initramfs.
   - El logo del sistema está en hicolor (`tools/gen_logo.py aplicar C`).
-  - Cuando haya repositorio propio, conviene empaquetarlo todo como `orbe-release`.
+  - Cuando haya repositorio propio, conviene empaquetarlo todo como `bzn-release`.
 - ~~**Firmware y wifi.**~~ Hecho (8 dic 2026):
   - La ISO lleva `linux-firmware` (todas sus partes), `sof-firmware` (audio de portátiles), microcódigo Intel y AMD y `wireless-regdb`. Pasa de 1,1 a 1,7 GB.
   - La red la lleva NetworkManager (con wpa_supplicant), en lugar de systemd-networkd. Los DNS van a systemd-resolved.
-  - El preset `/etc/systemd/system-preset/10-orbe.preset` evita que el primer arranque, sin machine-id, vuelva a encender networkd.
+  - El preset `/etc/systemd/system-preset/10-blakzen.preset` evita que el primer arranque, sin machine-id, vuelva a encender networkd.
   - Probado en QEMU con radios simuladas (`mac80211_hwsim` + `hostapd`, script `.cache/vm/shots/wifi-ap.sh`). Falta probarlo con una tarjeta wifi real.
-- ~~**Quickshell y Qt desacompasados.**~~ Resuelto (9 dic 2026): `quickshell 0.3.2-1` de `extra` estaba compilado contra Qt 6.12.0 y la ISO trae 6.12.1 (usa API privada de Qt y avisaba de posibles fallos). `tools/build-quickshell.sh` lo recompila en Docker con el PKGBUILD oficial (código de la réplica de GitHub, pkgrel `1.1`) y lo deja en `repo/`, el repositorio `[orbe]` que `iso/pacman.conf` pone antes que los de Arch. `build.sh` lo genera si falta. Cuando Arch publique uno nuevo, la actualización lo sustituye sola mientras el sistema instalado no tenga `[orbe]` (con el repositorio activo manda el nuestro: ver etapa 3); si Qt vuelve a subir antes, se repite el script.
+- ~~**Quickshell y Qt desacompasados.**~~ Resuelto (9 dic 2026): `quickshell 0.3.2-1` de `extra` estaba compilado contra Qt 6.12.0 y la ISO trae 6.12.1 (usa API privada de Qt y avisaba de posibles fallos). `tools/build-quickshell.sh` lo recompila en Docker con el PKGBUILD oficial (código de la réplica de GitHub, pkgrel `1.1`) y lo deja en `repo/`, el repositorio `[blakzen]` que `iso/pacman.conf` pone antes que los de Arch. `build.sh` lo genera si falta. Cuando Arch publique uno nuevo, la actualización lo sustituye sola mientras el sistema instalado no tenga `[blakzen]` (con el repositorio activo manda el nuestro: ver etapa 3); si Qt vuelve a subir antes, se repite el script.
 - **Por probar en el portátil:** batería, brillo, teclas especiales, tapa, suspensión real, Bluetooth, wifi real, OpenVPN con un servidor real y el cifrado con el teclado del equipo.
 
 ## Siguiente paso
@@ -154,12 +154,12 @@ Fase 0: crear el perfil `archiso` y el script de construcción y arranque en QEM
 
 ### Pendiente del tema de apps (fase 2)
 
-- Iconos: las carpetas ya son propias (tema Orbe, `tools/gen_icons.py`), pero con el menta fijo. Las apps propias del sistema también (Archivos, Foot, Ajustes de Qt6); Firefox conserva su logo. Cada app nueva que se instale traerá su icono original.
-- Modo claro/oscuro y acento: `orbe-style` (lo llama el shell) los lleva a GTK 4 (en vivo, vía `@media (prefers-color-scheme)`), GTK 3, iconos, Firefox (tema claro/oscuro y acento en vivo, vía `orbe.cfg`, que vigila cada segundo `extensions.activeThemeID`: en el primer arranque de un perfil Firefox vuelve a poner el tema oscuro después del script), foot (en vivo con SIGUSR1/2) y Hyprland, y los guarda en `~/.config/orbe/`. Las apps que ya están abiertas no actualizan sus iconos hasta reiniciarse (Archivos sigue vivo en segundo plano aunque se cierre su ventana, y el lanzador guarda en caché los iconos de apps hasta reiniciar el shell).
+- Iconos: las carpetas ya son propias (tema Blakzen, `tools/gen_icons.py`), pero con el menta fijo. Las apps propias del sistema también (Archivos, Foot, Ajustes de Qt6); Firefox conserva su logo. Cada app nueva que se instale traerá su icono original.
+- Modo claro/oscuro y acento: `bzn-style` (lo llama el shell) los lleva a GTK 4 (en vivo, vía `@media (prefers-color-scheme)`), GTK 3, iconos, Firefox (tema claro/oscuro y acento en vivo, vía `blakzen.cfg`, que vigila cada segundo `extensions.activeThemeID`: en el primer arranque de un perfil Firefox vuelve a poner el tema oscuro después del script), foot (en vivo con SIGUSR1/2) y Hyprland, y los guarda en `~/.config/blakzen/`. Las apps que ya están abiertas no actualizan sus iconos hasta reiniciarse (Archivos sigue vivo en segundo plano aunque se cierre su ventana, y el lanzador guarda en caché los iconos de apps hasta reiniciar el shell).
 - Panel rápido personalizable (Ajustes → Panel rápido): qué casillas y barras salen y en qué orden, con un interruptor y flechas para subir y bajar cada una (se usa también con el teclado). Casillas: Wi-Fi, Bluetooth, No molestar, Silencio, Micrófono, Modo claro, Luz nocturna, Ordenar ventanas, No suspender, Grabar pantalla, Monitor y Lupa. Barras: Volumen, Brillo (solo con pantalla regulable; se relee al abrir el panel), Micrófono y Color de acento. Se guarda en `quickTiles` y `quickRows` de `ajustes.json`; el catálogo está en `Prefs.quickCatalog` y cada casilla se describe en `QuickPanel.tile()`.
-- Monitor del sistema (Ctrl+Mayús+Esc, lanzador o panel rápido): datos de `orbe-stats` (gawk sobre /proc). Falta GPU y temperatura en hardware real sin probar; «Finalizar» solo puede con procesos del propio usuario.
-- Sistema en vivo: espacio de escritura subido a `cow_spacesize=50%` (256 MB se llenaban con la caché de Firefox) y caché de disco de Firefox desactivada. Al instalar se vuelve a activar (lo hace `orbe-install`).
-- Manejo de ventanas (`/usr/share/orbe/hypr/windows.lua`, capa `SnapOverlay.qml`):
+- Monitor del sistema (Ctrl+Mayús+Esc, lanzador o panel rápido): datos de `bzn-stats` (gawk sobre /proc). Falta GPU y temperatura en hardware real sin probar; «Finalizar» solo puede con procesos del propio usuario.
+- Sistema en vivo: espacio de escritura subido a `cow_spacesize=50%` (256 MB se llenaban con la caché de Firefox) y caché de disco de Firefox desactivada. Al instalar se vuelve a activar (lo hace `bzn-install`).
+- Manejo de ventanas (`/usr/share/blakzen/hypr/windows.lua`, capa `SnapOverlay.qml`):
   - Por defecto, mosaico.
   - Al arrastrar una ventana (Super + arrastrar, o la barra de título si la app la dibuja) aparecen zonas sugeridas: los bordes de la pantalla (mitades, esquinas en cuartos, arriba maximiza) y una barra de distribuciones arriba (½·½, ⅔·⅓, ⅓·⅔, cuartos, maximizar y «volver al mosaico»).
   - Una ventana del mosaico arrastrada fuera de las zonas propone su hueco en el mosaico (la mitad de la ventana bajo el cursor, partida como lo hace dwindle) y se queda ahí al soltarla. Una libre se queda libre donde cae. Con Alt no se sugiere nada y cualquiera queda libre, con su último tamaño libre.
@@ -171,24 +171,24 @@ Fase 0: crear el perfil `archiso` y el script de construcción y arranque en QEM
   - Como el clic llega cuando Hyprland ya ha levantado la ventana, el módulo apunta en cada evento (foco, abrir, cerrar, cambiar de espacio) qué ventanas están en el mosaico.
   - Super + ↑/↓ maximiza o la devuelve al mosaico. Super + ←/→ la mueve por el mosaico, o la encaja en una mitad si es libre. El foco pasa a Super + Alt + flechas.
   - El borde de cualquier ventana sirve para redimensionarla, y las libres se imantan entre sí.
-  - «Ordenar ventanas» en el panel rápido apaga el mosaico: todas pasan a libres, sin moverse; al reactivarlo, vuelven las que soltó el sistema. Se guarda en `~/.config/orbe/tiling`.
+  - «Ordenar ventanas» en el panel rápido apaga el mosaico: todas pasan a libres, sin moverse; al reactivarlo, vuelven las que soltó el sistema. Se guarda en `~/.config/blakzen/tiling`.
   - Limitaciones: Lua de Hyprland no tiene eventos de ratón, así que el arrastre se sigue con un temporizador de 16 ms activo solo mientras el botón está pulsado; las zonas no consideran varios monitores a la vez (sí el monitor bajo el cursor).
-- Pantalla de inicio de sesión (`greeter.qml`, lanzada por `/usr/local/bin/orbe-greeter` en un Hyprland mínimo con `/usr/share/orbe/greeter/hyprland.lua`):
+- Pantalla de inicio de sesión (`greeter.qml`, lanzada por `/usr/local/bin/bzn-greeter` en un Hyprland mínimo con `/usr/share/blakzen/greeter/hyprland.lua`):
   - Muestra reloj, usuarios (UID 1000–59999; con varios, se elige con las flechas o pulsando su nombre) y la contraseña. También reutiliza el fondo y el tema del escritorio y tiene botones de reiniciar y apagar.
   - Avisa del bloqueo de `pam_faillock` tras tres fallos.
-  - En el sistema en vivo se entra directamente (`initial_session`) y el greeter aparece al cerrar sesión. Al instalar se quita (lo hace `orbe-install`).
+  - En el sistema en vivo se entra directamente (`initial_session`) y el greeter aparece al cerrar sesión. Al instalar se quita (lo hace `bzn-install`).
   - El greeter usa el tema por defecto (oscuro, menta): no puede leer el modo y el acento de cada usuario.
-  - La cuenta `orbe` del sistema en vivo no tiene contraseña, así que PAM acepta cualquiera.
+  - La cuenta `blakzen` del sistema en vivo no tiene contraseña, así que PAM acepta cualquiera.
 - Paleta Qt (qt6ct) sin probar: no hay ninguna app Qt instalada.
 - Diálogos GTK3 y selector de archivos del portal sin revisar.
-- Instalador (app «Instalar Orbe» del sistema en vivo, `Installer.qml`; trabajo real en `/usr/local/bin/orbe-install`):
+- Instalador (app «Instalar Blakzen» del sistema en vivo, `Installer.qml`; trabajo real en `/usr/local/bin/bzn-install`):
   - Pasos: bienvenida, disco, cuenta (nombre, usuario sugerido, contraseña, equipo), región (zona horaria, idioma y teclado, con un campo para probarlo; el teclado elegido se aplica ya en el vivo), resumen con confirmación de borrado e instalación con progreso.
   - Solo disco completo: GPT con `/boot` FAT32 de 1 GiB y raíz ext4. Arranca con systemd-boot en UEFI o extlinux en BIOS (probados los dos en QEMU).
-  - Sin red: copia el propio sistema en vivo (squashfs) y deshace lo que es solo del modo en vivo (autologin, sudo sin contraseña, hooks de archiso, caché de Firefox). La cuenta `orbe` se sustituye por la del usuario, que entra en `wheel`; root queda bloqueada.
-  - `orbe-install --list` da los discos en JSON (sin el USB de arranque y sin los de menos de 12 GB). La app lo lanza con `sudo -n` y le pasa la contraseña por stdin.
+  - Sin red: copia el propio sistema en vivo (squashfs) y deshace lo que es solo del modo en vivo (autologin, sudo sin contraseña, hooks de archiso, caché de Firefox). La cuenta `blakzen` se sustituye por la del usuario, que entra en `wheel`; root queda bloqueada.
+  - `bzn-install --list` da los discos en JSON (sin el USB de arranque y sin los de menos de 12 GB). La app lo lanza con `sudo -n` y le pasa la contraseña por stdin.
   - Antes de particionar se borran las firmas de cada partición vieja y, después, el principio de las nuevas (`wipefs` y 16 MiB a cero); el núcleo olvida los Btrfs anteriores (`btrfs device scan --forget`) y se formatea sin TRIM (`mkfs.btrfs -K`). Así se instala encima de otra instalación sin el «Structure needs cleaning» al montar que salió en el portátil (10 dic 2026). Si el montaje falla igualmente, el error lleva las últimas líneas de `dmesg`.
   - En los campos de la cuenta, Tab, Mayús + Tab e Intro saltan de campo y seleccionan el texto del nuevo (el usuario propuesto se sustituye al escribir); el cursor empieza en «Tu nombre».
-  - Idioma (`--lang`, uno de los generados en `locale.gen`) → `/etc/locale.conf`. Teclado (`--keymap es | us/intl…`) → Hyprland del usuario (`~/.config/orbe/ajustes.json` y `hypr.lua`), la pantalla de inicio de sesión y `vconsole.conf`.
+  - Idioma (`--lang`, uno de los generados en `locale.gen`) → `/etc/locale.conf`. Teclado (`--keymap es | us/intl…`) → Hyprland del usuario (`~/.config/blakzen/ajustes.json` y `hypr.lua`), la pantalla de inicio de sesión y `vconsole.conf`.
   - Cifrado opcional (`--encrypt`): LUKS2 en la raíz con la contraseña de la cuenta, hook `encrypt` en el initramfs y `cryptdevice=` en el arranque. La contraseña se pide en la pantalla de Plymouth (texto y un punto por carácter; `Image.Text` de Plymouth solo pinta bien ASCII). Probado en QEMU de principio a fin.
   - Con cifrado se escribe la contraseña dos veces (disco e inicio de sesión); se podría entrar directo tras abrir el disco.
   - Falta: particionado manual o junto a otro sistema.
@@ -211,13 +211,13 @@ Fase 0: crear el perfil `archiso` y el script de construcción y arranque en QEM
   - **Teclado y ratón:** distribución del teclado (11 opciones), velocidad del puntero, desplazamiento natural y tocar para hacer clic.
   - **Fecha y hora:** hora automática (NTP) y zona horaria. Las dos piden la contraseña de administrador.
   - **Acerca de:** equipo, procesador, memoria, gráficos, disco y versiones. En el sistema en vivo, un botón para instalar.
-  - Lo que vive en Hyprland (teclado, ratón, pantallas) se guarda en `~/.config/orbe/ajustes.json` (`Prefs.qml`). Se traduce a `~/.config/orbe/hypr.lua`, que `hyprland.lua` carga al final, y se aplica en caliente con `hyprctl eval`.
+  - Lo que vive en Hyprland (teclado, ratón, pantallas) se guarda en `~/.config/blakzen/ajustes.json` (`Prefs.qml`). Se traduce a `~/.config/blakzen/hypr.lua`, que `hyprland.lua` carga al final, y se aplica en caliente con `hyprctl eval`.
   - Agente de polkit propio (`Auth.qml`): un diálogo pide la contraseña cuando algo necesita permisos de administrador. Los mensajes habituales están traducidos al español.
   - **Cuenta:** nombre visible (`usermod -c`) y contraseña (`chpasswd`), las dos con `pkexec`. Ajustes deja en `Ui.authHint` el motivo para que el diálogo de contraseña lo explique.
-  - **Idioma y hora** (antes «Fecha y hora»): idioma del sistema con `localectl` (11 idiomas generados en la ISO); se aplica al volver a entrar. El escritorio de Orbe solo está en español.
+  - **Idioma y hora** (antes «Fecha y hora»): idioma del sistema con `localectl` (11 idiomas generados en la ISO); se aplica al volver a entrar. El escritorio de Blakzen solo está en español.
   - **Apps por defecto:** navegador, archivos, correo, imágenes, vídeo, música, PDF y texto, con las apps instaladas que los abren (`scripts/default-apps.sh`) y `xdg-mime default`.
   - **Sistema** (antes «Acerca de»): nombre del equipo editable (`hostnamectl`) y actualizaciones (`checkupdates` de pacman-contrib para buscar, `pkexec pacman -Syu` para instalar, con la última línea como progreso; pide reiniciar si cambia el kernel u otra pieza base). No sale en el sistema en vivo.
-  - En el sistema en vivo, una regla de polkit (`49-orbe-live.rules`, la borra el instalador) deja hacer cambios de administrador sin contraseña, como ya pasaba con sudo.
+  - En el sistema en vivo, una regla de polkit (`49-blakzen-live.rules`, la borra el instalador) deja hacer cambios de administrador sin contraseña, como ya pasaba con sudo.
   - Falta: disposición de varias pantallas, foto de la cuenta, varios usuarios.
   - «Ajustes de Qt6» (qt6ct) queda oculto en el lanzador para no confundirlo con Ajustes.
 - Notificaciones (`Notifs.qml`: el propio shell es el servidor `org.freedesktop.Notifications`, sin dunst ni mako):
@@ -226,13 +226,13 @@ Fase 0: crear el perfil `archiso` y el script de construcción y arranque en QEM
   - Los urgentes llevan borde rojo, no se cierran solos y salen también con «No molestar».
   - El historial vive en el panel rápido, con «Borrar todo». La barra muestra una campana con punto si hay algo sin ver, y tachada con «No molestar».
   - Ajustes → Notificaciones: «No molestar», un aviso de prueba y silenciar cada app (se guarda en `ajustes.json`).
-  - `qs -c orbe ipc call notifs toggleDnd` · `notifs clear`. `libnotify` añade `notify-send`.
+  - `qs -c blakzen ipc call notifs toggleDnd` · `notifs clear`. `libnotify` añade `notify-send`.
   - En el panel se agrupan por app: se ve la última, «+N más de App» despliega el resto y «Borrar las N» limpia el grupo.
-  - El historial se guarda en `~/.local/state/orbe/notificaciones.json` (hasta 100, sin las pasajeras) y vuelve al entrar de nuevo, solo como texto (las acciones mueren con la app que las ofrecía). Tras recargar el shell no se duplican.
+  - El historial se guarda en `~/.local/state/blakzen/notificaciones.json` (hasta 100, sin las pasajeras) y vuelve al entrar de nuevo, solo como texto (las acciones mueren con la app que las ofrecía). Tras recargar el shell no se duplican.
   - Sonido propio (`sounds/aviso.wav`, dos notas generadas, con `pw-play`) en cada aviso que sale en pantalla. Se puede quitar en Ajustes y no suena si la app pide silencio (`suppress-sound`) o trae su propio sonido.
   - Falta: respuesta en línea.
 - Energía (`Power.qml`, `Idle.qml`, `Lock.qml`):
-  - Pantalla de bloqueo propia (ext-session-lock): reloj, usuario y contraseña comprobada con PAM (`/etc/pam.d/orbe-lock`), con botones de suspender y apagar. Mismo estilo que el login. Avisa a logind (`LockedHint`).
+  - Pantalla de bloqueo propia (ext-session-lock): reloj, usuario y contraseña comprobada con PAM (`/etc/pam.d/blakzen-lock`), con botones de suspender y apagar. Mismo estilo que el login. Avisa a logind (`LockedHint`).
   - Se bloquea con Super + L, con «Bloquear» del panel, con `loginctl lock-session`, al apagarse la pantalla por inactividad (se puede quitar) y siempre antes de suspender. Para lo último hay un bloqueo de suspensión de tipo «delay» que se suelta cuando la pantalla de bloqueo ya está puesta (cubre cerrar la tapa).
   - Si el shell se cae con la pantalla bloqueada, Hyprland la vuelve a poner al reiniciarlo (`misc.allow_session_lock_restore`).
   - Inactividad: apagar la pantalla (2–30 min, 5 por defecto) y suspender (15 min con batería, 1 h enchufado). Respeta a las apps que lo impiden (vídeo, videollamadas).
@@ -256,24 +256,24 @@ Fase 0: crear el perfil `archiso` y el script de construcción y arranque en QEM
 
 ### Coherencia de las apps (9 dic 2026)
 
-La idea: una sola forma de ventana y un solo sitio para configurar. Lo que es pequeño lo hace Orbe; lo grande (gestor de archivos, visores, navegador) se queda en GNOME/Firefox, adaptado, porque rehacerlo serían meses por app y acabaría peor.
+La idea: una sola forma de ventana y un solo sitio para configurar. Lo que es pequeño lo hace Blakzen; lo grande (gestor de archivos, visores, navegador) se queda en GNOME/Firefox, adaptado, porque rehacerlo serían meses por app y acabaría peor.
 
 - **Marco de ventana.**
-  - El plugin de barras (`orbe-hyprbars`, `packages/orbe-hyprbars/orbe.patch`) no pone barra a las apps que dibujan la suya: mira qué pidió cada app por `xdg-decoration` o por el protocolo de decoración de KDE. Así acierta también con las apps que se instalen desde la Tienda, sin listas.
-  - GTK 4 y libadwaita dibujan su propia barra, con botones que imitan los de Orbe (círculos gris y rojo; el símbolo sale al pasar por encima). El estilo está en `/usr/share/orbe/gtk/gtk4.css`, generado por `tools/gen_gtk.py`. `orbe-style` lo copia al perfil en cada inicio, así llega con las actualizaciones y lo ven también las apps de Flatpak (`flatpak override`).
-  - Las ventanas de Orbe (Ajustes, Tienda, Instalador, Monitor, Calculadora, Descomprimir) no llevan barra de Hyprland (regla en `windows.lua`). Dibujan sus propios botones y se arrastran desde arriba con `WinChrome.qml`, que usa `startSystemMove`, así que salen las zonas de colocación de siempre.
+  - El plugin de barras (`blakzen-hyprbars`, `packages/blakzen-hyprbars/blakzen.patch`) no pone barra a las apps que dibujan la suya: mira qué pidió cada app por `xdg-decoration` o por el protocolo de decoración de KDE. Así acierta también con las apps que se instalen desde la Tienda, sin listas.
+  - GTK 4 y libadwaita dibujan su propia barra, con botones que imitan los de Blakzen (círculos gris y rojo; el símbolo sale al pasar por encima). El estilo está en `/usr/share/blakzen/gtk/gtk4.css`, generado por `tools/gen_gtk.py`. `bzn-style` lo copia al perfil en cada inicio, así llega con las actualizaciones y lo ven también las apps de Flatpak (`flatpak override`).
+  - Las ventanas de Blakzen (Ajustes, Tienda, Instalador, Monitor, Calculadora, Descomprimir) no llevan barra de Hyprland (regla en `windows.lua`). Dibujan sus propios botones y se arrastran desde arriba con `WinChrome.qml`, que usa `startSystemMove`, así que salen las zonas de colocación de siempre.
   - La barra lateral es un panel redondeado dentro de la ventana, sin líneas de corte.
   - Las ventanas que aún llevan barra (terminal, Firefox) la tienen del color del fondo de la ventana.
-  - Las apps GTK 3 llevan los mismos círculos (en la paleta que `orbe-style` copia a `gtk-3.0/orbe-colors.css`). GTK 3 no deja cambiar el símbolo por CSS: el de maximizar es un cuadrado y no un +, y solo sale en el botón que tiene el ratón encima.
+  - Las apps GTK 3 llevan los mismos círculos (en la paleta que `bzn-style` copia a `gtk-3.0/blakzen-colors.css`). GTK 3 no deja cambiar el símbolo por CSS: el de maximizar es un cuadrado y no un +, y solo sale en el botón que tiene el ratón encima.
 - **Ajustes, único sitio.**
   - Impresoras dentro de Ajustes: Avahi e ipp-usb, IPP Everywhere sin controladores, predeterminada, prueba, cola y añadir por dirección. Fuera system-config-printer.
   - El lanzador encuentra las secciones de Ajustes al escribir («impresora», «wifi», «fondo»…).
-  - Las herramientas sueltas que traen los paquetes (CUPS, Qt, lstopo, Avahi…) quedan ocultas con entradas `NoDisplay` en `/usr/local/share/applications`, que van en `orbe-desktop`.
+  - Las herramientas sueltas que traen los paquetes (CUPS, Qt, lstopo, Avahi…) quedan ocultas con entradas `NoDisplay` en `/usr/local/share/applications`, que van en `blakzen-desktop`.
 - **Apps propias.**
   - Calculadora (`Calculator.qml`), que sustituye a la de GNOME.
-  - Descomprimir (`orbe-extraer` + `Extract.qml`, con bsdtar), que sustituye a File Roller. Comprimir ya lo hace Archivos.
-- **Iconos.** Visores, editor y reproductores llevan la baldosa de Orbe. Firefox conserva su logo.
-- **Firefox.** Las pestañas van en la barra de título (`browser.tabs.inTitlebar` en `policies.json`, como valor por defecto: el usuario puede cambiarlo en «Personalizar barra»). Sus botones son los círculos de Orbe, con una hoja de estilo que registra `orbe.cfg` solo para la ventana del navegador. Se arrastra desde el hueco libre de la barra de pestañas, con las zonas de colocación.
+  - Descomprimir (`bzn-extraer` + `Extract.qml`, con bsdtar), que sustituye a File Roller. Comprimir ya lo hace Archivos.
+- **Iconos.** Visores, editor y reproductores llevan la baldosa de Blakzen. Firefox conserva su logo.
+- **Firefox.** Las pestañas van en la barra de título (`browser.tabs.inTitlebar` en `policies.json`, como valor por defecto: el usuario puede cambiarlo en «Personalizar barra»). Sus botones son los círculos de Blakzen, con una hoja de estilo que registra `blakzen.cfg` solo para la ventana del navegador. Se arrastra desde el hueco libre de la barra de pestañas, con las zonas de colocación.
 - **Pendiente.**
   - Impresoras de la red: con una simulada (`ippeveprinter`) se comprobó que aparecen solas en Ajustes y que CUPS resuelve su nombre `.local` (hizo falta `nss-mdns` y quitar el mDNS de systemd-resolved, que chocaba con Avahi). Imprimir en ella no se pudo probar porque el propio simulador responde con errores; falta una impresora real en la red.
 
@@ -281,15 +281,15 @@ La idea: una sola forma de ventana y un solo sitio para configurar. Lo que es pe
 
 - **Luz nocturna** (Ajustes › Pantalla, panel rápido, lanzador): hyprsunset, siempre o con horario (21:00–7:00 de fábrica, de media en media hora) y calidez de 2500 a 5500 K, que cambia en vivo. `NightLight.qml` arranca hyprsunset y lo relanza si se cae. Necesita una gráfica que permita corregir el color (CTM): las virtuales no lo permiten y Ajustes lo dice («no disponible»). Falta verla en el portátil.
 - **Grabar la pantalla** (Super + Mayús + R, panel rápido o lanzador): wf-recorder; un clic graba la pantalla entera y arrastrar, un área (slurp). Mientras graba, la barra muestra un punto rojo y el tiempo; un clic la para. Se guarda en Vídeos/Grabaciones y avisa con un fotograma, «Abrir» y «Ver en carpeta». Sin sonido de momento.
-- **Vista rápida**: Espacio en Archivos (sushi, GTK 4, con el estilo de Orbe). En la barra cuenta como una ventana más de Archivos.
+- **Vista rápida**: Espacio en Archivos (sushi, GTK 4, con el estilo de Blakzen). En la barra cuenta como una ventana más de Archivos.
 - **Lanzador**: busca archivos hasta 6 carpetas de profundidad, sin las ocultas ni las de código (`node_modules`…), y pone primero los que empiezan por lo escrito. También encuentra «Grabar la pantalla» y «Luz nocturna».
-- **Copias de la carpeta personal** (Ajustes › Copias, al estilo de Time Machine), con `orbe-copias` y `Backup.qml`:
-  - Se elige un disco externo. Si no está preparado, Orbe lo borra (avisando antes y con contraseña) y crea un Btrfs «Copias Orbe» comprimido. Uno que ya tiene copias de Orbe se usa tal cual. Nunca ofrece el disco del sistema ni el USB de la versión en vivo, y el script lo vuelve a comprobar antes de borrar.
-  - Con el disco conectado se copia solo cada hora (rsync). Cada copia es una carpeta con su fecha en `Copias de Orbe/EQUIPO-USUARIO`, que se abre en Archivos («Ver las copias»). Lo que no cambia se enlaza con la copia anterior y no ocupa sitio dos veces.
+- **Copias de la carpeta personal** (Ajustes › Copias, al estilo de Time Machine), con `bzn-copias` y `Backup.qml`:
+  - Se elige un disco externo. Si no está preparado, Blakzen lo borra (avisando antes y con contraseña) y crea un Btrfs «Copias Blakzen» comprimido. Uno que ya tiene copias de Blakzen se usa tal cual. Nunca ofrece el disco del sistema ni el USB de la versión en vivo, y el script lo vuelve a comprobar antes de borrar.
+  - Con el disco conectado se copia solo cada hora (rsync). Cada copia es una carpeta con su fecha en `Copias de Blakzen/EQUIPO-USUARIO`, que se abre en Archivos («Ver las copias»). Lo que no cambia se enlaza con la copia anterior y no ocupa sitio dos veces.
   - Se guardan todas las del último día, una por día del último mes y una por semana de antes; si el disco pasa del 90 %, se borran las más antiguas (siempre quedan dos).
   - Sin la caché, la papelera ni las apps de Flatpak. Avisa si una copia automática falla (y espera una hora para reintentar) o si hace una semana que no se copia.
   - Probado en QEMU con una memoria USB simulada: preparar, copia completa e incremental, desconectar, dejar de usar y volver a elegir el disco sin perder las copias.
-  - Cifrado (de fábrica al preparar un disco): LUKS2 con la contraseña que se elige, y dentro el mismo Btrfs. Este equipo la guarda en `~/.local/share/orbe/copias-clave` (solo la lee el usuario), así que las copias automáticas no la piden. El disco se abre con udisks solo mientras copia y se vuelve a cerrar. Un disco cifrado de otro equipo (o de antes de reinstalar) pide su contraseña para usarlo. La contraseña nunca va en la línea de órdenes, solo por la entrada del proceso. Probado en QEMU: preparar cifrado, copiar, contraseña incorrecta y correcta, «Ver las copias».
+  - Cifrado (de fábrica al preparar un disco): LUKS2 con la contraseña que se elige, y dentro el mismo Btrfs. Este equipo la guarda en `~/.local/share/blakzen/copias-clave` (solo la lee el usuario), así que las copias automáticas no la piden. El disco se abre con udisks solo mientras copia y se vuelve a cerrar. Un disco cifrado de otro equipo (o de antes de reinstalar) pide su contraseña para usarlo. La contraseña nunca va en la línea de órdenes, solo por la entrada del proceso. Probado en QEMU: preparar cifrado, copiar, contraseña incorrecta y correcta, «Ver las copias».
   - Falta: restaurar la carpeta entera (al instalar de nuevo, por ejemplo), cambiar la contraseña del disco y ver la barra de progreso con una copia larga.
 - Apps en segundo plano (bandeja del sistema, el estándar StatusNotifierItem que ya trae Quickshell): ni una fila de iconos que crece como en Windows ni la barra de arriba de macOS. Una sola cápsula junto a la hora con los iconos apilados (tres como mucho y «+N»), que solo aparece si hay alguna. Las que piden atención van delante, con un punto de color. Un clic abre la lista «En segundo plano» con el nombre y el estado de cada una (su descripción, «Pide atención»); clic en la fila abre la app, clic derecho o «›» muestra su menú dentro de la misma lista (con submenús, casillas y opciones). Si el icono no existe en el tema, su inicial en vez del damero magenta. Probado en QEMU con apps de prueba (Python + D-Bus).
   - Ajustes › Notificaciones › «En segundo plano»: un interruptor por app para no mostrarla en la barra. Se guarda por título (las apps de Electron comparten el mismo id) en `trayHidden` de ajustes.json, con el nombre, para que una oculta siga en la lista aunque no esté abierta y se pueda volver a mostrar.
@@ -300,34 +300,34 @@ La idea: una sola forma de ventana y un solo sitio para configurar. Lo que es pe
 
 Ajustes › Accesibilidad (también desde el lanzador). `A11y.qml` lo lleva al resto del sistema.
 
-- **Tamaño del texto** (100, 115, 130 y 150 %): en Orbe, todos los tamaños de letra pasan por `Theme.px()`; en GTK y Firefox, `text-scaling-factor`. El panel rápido y los menús de la barra se ensanchan con el texto, y las filas de Ajustes con un control ancho lo ponen debajo del texto en vez de aplastarlo.
-- **Alto contraste**: en Orbe, fondos opacos, texto puro y bordes marcados (`Theme.contrast`); en GTK 4, `high-contrast` de gsettings y una paleta propia en `gtk4.css` con `@media (prefers-contrast: more)`, porque la de Orbe pisaba la de libadwaita. GTK 3 se queda como está.
-- **Menos animaciones**: Hyprland sin animaciones (`hypr.lua`), `enable-animations` en GTK y todas las duraciones de Orbe por `Theme.dur()`, que da 0.
+- **Tamaño del texto** (100, 115, 130 y 150 %): en Blakzen, todos los tamaños de letra pasan por `Theme.px()`; en GTK y Firefox, `text-scaling-factor`. El panel rápido y los menús de la barra se ensanchan con el texto, y las filas de Ajustes con un control ancho lo ponen debajo del texto en vez de aplastarlo.
+- **Alto contraste**: en Blakzen, fondos opacos, texto puro y bordes marcados (`Theme.contrast`); en GTK 4, `high-contrast` de gsettings y una paleta propia en `gtk4.css` con `@media (prefers-contrast: more)`, porque la de Blakzen pisaba la de libadwaita. GTK 3 se queda como está.
+- **Menos animaciones**: Hyprland sin animaciones (`hypr.lua`), `enable-animations` en GTK y todas las duraciones de Blakzen por `Theme.dur()`, que da 0.
 - **Lupa**: el zoom de Hyprland alrededor del puntero (`cursor:zoom_factor`). Super + Alt + 8 la enciende y la apaga, Super + Alt + «+» y «−» acercan y alejan de medio en medio. No se guarda entre sesiones; sí el último aumento.
-- **Lector de pantalla**: Orca con speech-dispatcher y espeak-ng (paquetes nuevos), Super + Alt + S o el interruptor. Lee Archivos, Firefox y las apps GTK, y también Orbe:
+- **Lector de pantalla**: Orca con speech-dispatcher y espeak-ng (paquetes nuevos), Super + Alt + S o el interruptor. Lee Archivos, Firefox y las apps GTK, y también Blakzen:
   - Ajustes se recorre con el teclado: flechas en la barra lateral (cambian de sección), Tab por los controles, Espacio o Intro para elegir, con un aro de foco visible. Los componentes (`Switch`, `Button`, `Segmented`, `Option`, `Slider`, `TimeBox`, `Field`) llevan papel y nombre para AT-SPI; el nombre sale del título de su fila (`win.rowOf`) y la explicación va como descripción.
   - El lanzador, los avisos y el indicador de volumen y brillo usan `Accessible.announce()` (Qt 6.8): lo elegido en el lanzador («Firefox, Navegador web, 1 de 7»), cada aviso al llegar y cada cambio de volumen o brillo.
   - Los botones de la barra tienen nombre («Panel rápido. Son las 09:05, 1 aviso sin ver»).
   - Si Orca ya está en marcha (la barra se ha reiniciado), se adopta con `tail --pid` en vez de relanzarlo: la voz no se corta.
-- Probado en QEMU: los cuatro tamaños, alto contraste en modo oscuro (Orbe y Archivos), menos animaciones, lupa con los atajos, Orca arrancando y mandando voz a PipeWire (no se oyó: la VM no tiene salida de sonido). Lo que dice Orca se comprobó con su registro (`orca --debug-file`, «SPEECH OUTPUT»): Ajustes con teclado, lanzador, avisos y volumen.
-- De paso: el parche de hyprbars tumbaba Hyprland al cerrarse una app de golpe con otra ventana en mosaico (leía un `xdg_toplevel` ya destruido). Arreglado en `orbe-hyprbars` 0.57.2-5.
-- Falta: llegar con el teclado al panel rápido y a la barra; el resto de ventanas de Orbe (Tienda, Monitor, instalador) con teclado y lector; teclado en pantalla; alto contraste en modo claro sin revisar a ojo; la lupa sigue al puntero pero no al foco del teclado.
+- Probado en QEMU: los cuatro tamaños, alto contraste en modo oscuro (Blakzen y Archivos), menos animaciones, lupa con los atajos, Orca arrancando y mandando voz a PipeWire (no se oyó: la VM no tiene salida de sonido). Lo que dice Orca se comprobó con su registro (`orca --debug-file`, «SPEECH OUTPUT»): Ajustes con teclado, lanzador, avisos y volumen.
+- De paso: el parche de hyprbars tumbaba Hyprland al cerrarse una app de golpe con otra ventana en mosaico (leía un `xdg_toplevel` ya destruido). Arreglado en `blakzen-hyprbars` 0.57.2-5.
+- Falta: llegar con el teclado al panel rápido y a la barra; el resto de ventanas de Blakzen (Tienda, Monitor, instalador) con teclado y lector; teclado en pantalla; alto contraste en modo claro sin revisar a ojo; la lupa sigue al puntero pero no al foco del teclado.
 
 ### Tras la prueba en el portátil: asistente, actualizaciones y dispositivos (10 dic 2026)
 
-- **Códecs**: `gst-libav`, `gst-plugins-bad` y `gst-plugins-ugly` (H.264, H.265, AAC, MP3… en el reproductor, que es GStreamer) y vídeo acelerado de Intel (`intel-media-driver`, `libva-intel-driver`; AMD ya lo trae Mesa). Van en la ISO y como dependencias de `orbe-desktop`, así llegan también a lo ya instalado. Al publicar, ojo con las patentes en algunos países: Fedora o Ubuntu los ofrecen como casilla aparte.
+- **Códecs**: `gst-libav`, `gst-plugins-bad` y `gst-plugins-ugly` (H.264, H.265, AAC, MP3… en el reproductor, que es GStreamer) y vídeo acelerado de Intel (`intel-media-driver`, `libva-intel-driver`; AMD ya lo trae Mesa). Van en la ISO y como dependencias de `blakzen-desktop`, así llegan también a lo ya instalado. Al publicar, ojo con las patentes en algunos países: Fedora o Ubuntu los ofrecen como casilla aparte.
 - **Asistente del primer inicio** (`FirstRun.qml`, por pasos): aspecto, conexión (solo si no hay), navegador, actualizaciones y controladores (`SystemStep.qml`), lo básico y listo.
-  - Navegador: Firefox (de serie), Chrome, Chromium, Brave, Edge o Vivaldi, de Flathub en la cuenta (sin clave) con `orbe-navegador instalar`. Queda por defecto (`xdg-settings` y los tipos web), en la barra en el sitio de Firefox y en Super + B (`orbe-navegador abrir`, que abre el navegador por defecto).
-- **Navegadores de Chromium y la barra de Orbe**: traen su propia barra con pestañas y botones que no se pueden retocar como los de Firefox. `orbe-navegador preparar` les activa «Usar la barra de título y los bordes del sistema» (`browser.custom_chrome_frame = false` en su `Preferences`; en Vivaldi, `use_native_decoration`) antes del primer arranque, y así Hyprland les pone la barra de Orbe. Solo si el usuario no lo ha tocado; se puede quitar en el navegador. Lo hacen el asistente y la Tienda al instalar uno.
-- **Actualizaciones** (Ajustes › Actualizaciones; `Updates.qml` y `orbe-actualizaciones`):
+  - Navegador: Firefox (de serie), Chrome, Chromium, Brave, Edge o Vivaldi, de Flathub en la cuenta (sin clave) con `bzn-navegador instalar`. Queda por defecto (`xdg-settings` y los tipos web), en la barra en el sitio de Firefox y en Super + B (`bzn-navegador abrir`, que abre el navegador por defecto).
+- **Navegadores de Chromium y la barra de Blakzen**: traen su propia barra con pestañas y botones que no se pueden retocar como los de Firefox. `bzn-navegador preparar` les activa «Usar la barra de título y los bordes del sistema» (`browser.custom_chrome_frame = false` en su `Preferences`; en Vivaldi, `use_native_decoration`) antes del primer arranque, y así Hyprland les pone la barra de Blakzen. Solo si el usuario no lo ha tocado; se puede quitar en el navegador. Lo hacen el asistente y la Tienda al instalar uno.
+- **Actualizaciones** (Ajustes › Actualizaciones; `Updates.qml` y `bzn-actualizaciones`):
   - Todo junto: sistema (pacman, con `checkupdates`, sin permisos), apps (Flatpak) y firmware (fwupd/LVFS).
   - Busca solo a los 3 minutos de entrar y cada 6 horas (si hay conexión y no está en pausa) y avisa una vez por cada lote nuevo. Nunca instala sin preguntar. Pausa de una semana.
-  - «Reiniciar y actualizar», como Windows Update: descarga ya (`pacman -Syuw`) y deja el enlace `/system-update`. Al reiniciar, systemd arranca en `system-update.target` y `orbe-actualizacion.service` instala (`pacman -Su`, sin red ni sesión), con el progreso en Plymouth, y reinicia. La marca se quita antes de empezar: si algo falla, el siguiente arranque es normal. «Actualizar ahora» sigue disponible.
-  - Antes de instalar, el hook de pacman guarda una copia del sistema (`orbe-instantanea`), como ya hacía.
+  - «Reiniciar y actualizar», como Windows Update: descarga ya (`pacman -Syuw`) y deja el enlace `/system-update`. Al reiniciar, systemd arranca en `system-update.target` y `blakzen-actualizacion.service` instala (`pacman -Su`, sin red ni sesión), con el progreso en Plymouth, y reinicia. La marca se quita antes de empezar: si algo falla, el siguiente arranque es normal. «Actualizar ahora» sigue disponible.
+  - Antes de instalar, el hook de pacman guarda una copia del sistema (`bzn-instantanea`), como ya hacía.
   - Historial desde `/var/log/pacman.log`. En el sistema en vivo solo se busca (no hay servidores de Arch configurados).
   - `qs ipc call updates check | count`.
-- **Dispositivos** (Ajustes › Dispositivos; `orbe-dispositivos`): lo que hay (PCI y USB desde `/sys`, con su controlador en uso), controladores adicionales y firmware.
-  - Adicionales, de una lista cerrada: NVIDIA (`nvidia-open`, solo de la serie GTX 16 / RTX 20 en adelante, id ≥ 0x1e00: a las anteriores las dejaría sin imagen), wifi Broadcom (`broadcom-wl`), HP (`hplip`) y lector de huellas (`fprintd`). Se instalan con `pkexec orbe-dispositivos instalar CLAVE`.
+- **Dispositivos** (Ajustes › Dispositivos; `bzn-dispositivos`): lo que hay (PCI y USB desde `/sys`, con su controlador en uso), controladores adicionales y firmware.
+  - Adicionales, de una lista cerrada: NVIDIA (`nvidia-open`, solo de la serie GTX 16 / RTX 20 en adelante, id ≥ 0x1e00: a las anteriores las dejaría sin imagen), wifi Broadcom (`broadcom-wl`), HP (`hplip`) y lector de huellas (`fprintd`). Se instalan con `pkexec bzn-dispositivos instalar CLAVE`.
   - Firmware: lo que fwupd sabe actualizar, sin los certificados del arranque seguro.
 - Probado en QEMU, sobre un sistema instalado:
   - El asistente completo, con Chrome instalado desde él. Queda por defecto, en la barra y con `custom_chrome_frame` a `false`.

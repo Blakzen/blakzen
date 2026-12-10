@@ -1,0 +1,43 @@
+#!/bin/bash
+# bzn-captura [area|ventana|pantalla]
+# Captura de pantalla: la guarda en Imágenes/Capturas, la copia al portapapeles y avisa con
+# «Abrir» y «Ver en carpeta». Área: se elige arrastrando (Esc cancela).
+set -u
+mode="${1:-area}"
+pics="$(xdg-user-dir PICTURES 2>/dev/null)"
+[ -n "$pics" ] && [ "$pics" != "$HOME" ] || pics="$HOME/Imágenes"
+dir="$pics/Capturas"
+mkdir -p "$dir"
+file="$dir/Captura $(date '+%Y-%m-%d %H.%M.%S').png"
+acc="$(cat "${XDG_CONFIG_HOME:-$HOME/.config}/blakzen/accent" 2>/dev/null || echo '#7cf5c8')"
+acc="${acc#\#}"
+
+case "$mode" in
+  area)
+    # colores de Blakzen: velo oscuro, selección con el acento
+    geom="$(slurp -d -b 0000007a -c "${acc}ff" -s "${acc}22" -w 2 -F "Inter" 2>/dev/null)" || exit 0
+    [ -n "$geom" ] || exit 0
+    sleep 0.05   # que desaparezca el velo antes de capturar
+    grim -g "$geom" "$file" || exit 1 ;;
+  ventana)
+    geom="$(hyprctl activewindow | awk '/^\tat: /{split($2,a,",")} /^\tsize: /{split($2,b,",")} END{if (b[1]) printf "%d,%d %dx%d", a[1], a[2], b[1], b[2]}')"
+    [ -n "$geom" ] || mode=pantalla
+    if [ "$mode" = ventana ]; then grim -g "$geom" "$file" || exit 1; else grim "$file" || exit 1; fi ;;
+  pantalla)
+    out="$(hyprctl monitors | awk '/^Monitor /{n=$2} /^\tfocused: yes/{print n; exit}')"
+    if [ -n "$out" ]; then grim -o "$out" "$file" || exit 1; else grim "$file" || exit 1; fi ;;
+  *) echo "uso: bzn-captura [area|ventana|pantalla]" >&2; exit 2 ;;
+esac
+
+wl-copy --type image/png < "$file"
+# el aviso espera la respuesta en segundo plano
+(
+  act="$(notify-send -a "Capturas" -i "$file" -h "string:image-path:$file" \
+        --action=open=Abrir --action=folder="Ver en carpeta" \
+        "Captura guardada" "Copiada también al portapapeles.")"
+  case "$act" in
+    open) xdg-open "$file" ;;
+    folder) nautilus --select "$file" >/dev/null 2>&1 || xdg-open "$dir" ;;
+  esac
+) >/dev/null 2>&1 &
+disown

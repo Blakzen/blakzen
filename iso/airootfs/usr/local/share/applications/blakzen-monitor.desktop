@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Monitor del sistema
+GenericName=Rendimiento y procesos
+Comment=Uso de CPU, memoria, disco y red, y procesos en marcha
+Keywords=cpu;memoria;ram;procesos;tareas;rendimiento;red;disco;administrador;
+Icon=blakzen-monitor
+Exec=qs -c blakzen ipc call monitor open
+Terminal=false
+Categories=System;Monitor;

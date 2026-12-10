@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Genera los dos temas de Firefox de Orbe (oscuro y claro) como extensiones de fábrica.
-orbe.cfg activa uno u otro según ~/.config/orbe/mode; el acento lo pone orbe.cfg encima."""
+"""Genera los dos temas de Firefox de Blakzen (oscuro y claro) como extensiones de fábrica.
+blakzen.cfg activa uno u otro según ~/.config/blakzen/mode; el acento lo pone blakzen.cfg encima."""
 import json, os, zipfile
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -26,11 +26,11 @@ def colors(p, acc, on_acc):
     }
 
 THEMES = {
-    "tema@orbe.os": ("Orbe", "dark", "#7cf5c8", "#06120d", {
+    "tema@blakzen.os": ("Blakzen", "dark", "#7cf5c8", "#06120d", {
         "frame": "#07080b", "tab": "#14161d", "toolbar": "#0b0c11", "text": "#e9ebf1", "dim": "#9ba1b1",
         "sep": "#1b1e27", "field": "#14161d", "icons": "#c9cdd8", "hover": "#1b1e27", "active": "#242833",
         "popup": "#14161d", "sidebar": "#090a0e", "ntp": "#07080b", "card": "#14161d"}),
-    "tema-claro@orbe.os": ("Orbe claro", "light", "#0b9a72", "#ffffff", {
+    "tema-claro@blakzen.os": ("Blakzen claro", "light", "#0b9a72", "#ffffff", {
         "frame": "#e6e9ef", "tab": "#ffffff", "toolbar": "#f7f8fa", "text": "#14161d", "dim": "#5c6271",
         "sep": "#dde1e8", "field": "#ffffff", "icons": "#3a3f4b", "hover": "#e6e9ef", "active": "#d8dce4",
         "popup": "#ffffff", "sidebar": "#eef0f4", "ntp": "#eef0f4", "card": "#ffffff"}),
@@ -41,7 +41,7 @@ def main():
     for tid, (name, scheme, acc, on_acc, p) in THEMES.items():
         manifest = {
             "manifest_version": 2, "name": name, "version": "1.1",
-            "description": "Paleta de Orbe OS",
+            "description": "Paleta de Blakzen OS",
             "browser_specific_settings": {"gecko": {"id": tid}},
             "theme": {"properties": {"color_scheme": scheme, "content_color_scheme": scheme},
                       "colors": colors(p, acc, on_acc)},

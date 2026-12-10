@@ -1,7 +1,0 @@
-NAME="Orbe OS"
-PRETTY_NAME="Orbe OS"
-ID=orbe
-ID_LIKE=arch
-BUILD_ID=rolling
-ANSI_COLOR="38;2;124;245;200"
-LOGO=orbe-logo

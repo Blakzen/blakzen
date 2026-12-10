@@ -13,7 +13,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, "iso/airootfs/etc/xdg/quickshell/orbe/emoji.json")
+OUT = os.path.join(ROOT, "iso/airootfs/etc/xdg/quickshell/blakzen/emoji.json")
 
 # grupos de emoji-test.txt → nombre en español
 GROUPS = {

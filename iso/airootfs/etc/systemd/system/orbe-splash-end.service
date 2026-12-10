@@ -1,7 +1,0 @@
-[Unit]
-Description=Retira la pantalla de arranque cuando el escritorio está listo
-After=greetd.service
-
-[Service]
-Type=oneshot
-ExecStart=/usr/local/bin/orbe-splash-end

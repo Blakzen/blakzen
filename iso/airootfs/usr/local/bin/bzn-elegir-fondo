@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Elige una imagen con el selector de archivos del sistema (portal de escritorio) y la copia a
+~/.local/share/blakzen/fondos, para que el fondo siga ahí aunque se borre o se mueva la original.
+Escribe la ruta de la copia; sin nada si se cancela.
+
+    bzn-elegir-fondo            abre el selector
+    bzn-elegir-fondo RUTA       copia esa imagen sin preguntar
+"""
+import os
+import shutil
+import sys
+
+import gi
+
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio, GLib  # noqa: E402
+
+DEST = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "blakzen", "fondos")
+MIMES = ["image/jpeg", "image/png", "image/webp"]
+
+
+def pick():
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+    token = "blakzen_fondo_%d" % os.getpid()
+    sender = bus.get_unique_name()[1:].replace(".", "_")
+    handle = "/org/freedesktop/portal/desktop/request/%s/%s" % (sender, token)
+    loop = GLib.MainLoop()
+    out = []
+
+    def on_response(_conn, _sender, _path, _iface, _signal, params):
+        code, results = params.unpack()
+        if code == 0:
+            out.extend(results.get("uris", []))
+        loop.quit()
+
+    # la suscripción va antes de la llamada para no perder la respuesta
+    bus.signal_subscribe("org.freedesktop.portal.Desktop", "org.freedesktop.portal.Request", "Response",
+                         handle, None, Gio.DBusSignalFlags.NONE,
+                         on_response)
+    filt = ("Imágenes", [(1, m) for m in MIMES])
+    opts = {
+        "handle_token": GLib.Variant("s", token),
+        "modal": GLib.Variant("b", True),
+        "filters": GLib.Variant("a(sa(us))", [filt]),
+        "current_filter": GLib.Variant("(sa(us))", filt),
+    }
+    pictures = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES)
+    if pictures and os.path.isdir(pictures):
+        opts["current_folder"] = GLib.Variant("ay", pictures.encode() + b"\0")
+    bus.call_sync("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
+                  "org.freedesktop.portal.FileChooser", "OpenFile",
+                  GLib.Variant("(ssa{sv})", ("", "Elige una imagen para el fondo", opts)),
+                  None, Gio.DBusCallFlags.NONE, -1, None)
+    loop.run()
+    return Gio.File.new_for_uri(out[0]).get_path() if out else None
+
+
+def copy(src):
+    os.makedirs(DEST, exist_ok=True)
+    if os.path.dirname(os.path.abspath(src)) == DEST:
+        return src
+    base, ext = os.path.splitext(os.path.basename(src))
+    dst = os.path.join(DEST, base + ext.lower())
+    n = 2
+    while os.path.exists(dst):
+        dst = os.path.join(DEST, "%s-%d%s" % (base, n, ext.lower()))
+        n += 1
+    shutil.copyfile(src, dst)
+    return dst
+
+
+def main():
+    src = sys.argv[1] if len(sys.argv) > 1 else pick()
+    if not src:
+        return 1
+    if not os.path.isfile(src):
+        print("No existe: " + src, file=sys.stderr)
+        return 2
+    print(copy(src))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

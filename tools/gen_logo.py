@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Logo de Orbe: genera la hoja de conceptos y los archivos finales (PNG de arranque y SVG del shell).
+"""Logo de Blakzen: genera la hoja de conceptos y los archivos finales (PNG de arranque y SVG del shell).
 
   tools/gen_logo.py conceptos   -> capturas/logo-conceptos.png
   tools/gen_logo.py aplicar C   -> escribe el concepto elegido en el tema de arranque, el shell y el
-                                   icono del sistema (orbe-logo en hicolor). El elegido es C, Órbita.
+                                   icono del sistema (blakzen-logo en hicolor). El elegido es C, Órbita.
 """
 import math, os, sys
 from PIL import Image, ImageChops, ImageDraw, ImageFont
@@ -22,7 +22,7 @@ def circle(n, cx, cy, r):
 
 
 def horizonte(n):
-    """Un globo que asoma tras un horizonte curvo: el mundo sobre los hombros de Orbe."""
+    """Un globo que asoma tras un horizonte curvo: el mundo sobre los hombros de Atlas."""
     disc = circle(n, 50, 50, 50)
     d, r, gap = 96, 80, 7.5
     cx, cy = 50 + d * math.sin(TILT), 50 + d * math.cos(TILT)
@@ -32,7 +32,7 @@ def horizonte(n):
 
 
 def eclipse(n):
-    """La O de Orbe como un anillo excéntrico: una esfera iluminada de lado, o un eclipse."""
+    """La O de Blakzen como un anillo excéntrico: una esfera iluminada de lado, o un eclipse."""
     off = 11
     hole = circle(n, 50 + off * math.cos(TILT), 50 - off * math.sin(TILT) * 2.2, 30)
     return ImageChops.subtract(circle(n, 50, 50, 50), hole)
@@ -88,7 +88,7 @@ def conceptos():
         # tamaños reales: barra (20 px), icono de app sobre claro y con el acento
         small = render(fn, 20)
         sheet.paste(small, (x - 150, 450), small)
-        dr.text((x - 120, 460), "orbe", fill=INK, font=font(17, True), anchor="lm")
+        dr.text((x - 120, 460), "blakzen", fill=INK, font=font(17, True), anchor="lm")
         dr.rounded_rectangle((x - 30, 430, x + 30, 490), 14, fill=(240, 241, 245))
         dark = render(fn, 40, BG)
         sheet.paste(dark, (x - 20, 440), dark)
@@ -107,16 +107,16 @@ def svg_path(fn, n=1024):
 
 def aplicar(key):
     name, fn = CONCEPTS[key]
-    theme = os.path.join(ROOT, "iso/airootfs/usr/share/plymouth/themes/orbe")
+    theme = os.path.join(ROOT, "iso/airootfs/usr/share/plymouth/themes/blakzen")
     render(fn, 120).save(os.path.join(theme, "logo.png"))
     icons = os.path.join(ROOT, "shell/icons")
     render(fn, 96).save(os.path.join(icons, "logo.png"))  # blanco: el shell lo tiñe con el acento
     render(fn, 512).save(os.path.join(ROOT, "capturas", "logo.png"))
-    # logo del sistema (LOGO=orbe-logo en os-release): menta, visible sobre claro y oscuro
+    # logo del sistema (LOGO=blakzen-logo en os-release): menta, visible sobre claro y oscuro
     for size in (16, 24, 32, 48, 64, 128, 256):
         d = os.path.join(ROOT, f"iso/airootfs/usr/share/icons/hicolor/{size}x{size}/apps")
         os.makedirs(d, exist_ok=True)
-        render(fn, size, (124, 245, 200)).save(os.path.join(d, "orbe-logo.png"))
+        render(fn, size, (124, 245, 200)).save(os.path.join(d, "blakzen-logo.png"))
     print("aplicado:", key, name)
 
 

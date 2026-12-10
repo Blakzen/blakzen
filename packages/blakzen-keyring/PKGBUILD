@@ -1,0 +1,33 @@
+# Blakzen OS: la clave con la que se firma el repositorio [blakzen], el servidor de donde se descarga y
+# bzn-repositorio, que añade [blakzen] a pacman.conf. Se construye solo si existe blakzen.asc
+# (tools/crear-clave.sh); el servidor sale de distribucion.conf (BLAKZEN_SERVIDOR), y sin él la lista
+# de servidores queda vacía y bzn-repositorio no activa nada.
+pkgname=blakzen-keyring
+pkgver=${BLAKZEN_VER:-0}
+pkgrel=1
+pkgdesc="Clave de firma y servidor del repositorio de Blakzen OS"
+arch=(any)
+url="https://blakzen.invalid"
+license=(GPL-3.0-or-later)
+depends=(pacman gawk)
+install=blakzen-keyring.install
+
+package() {
+    install -Dm644 "$startdir/blakzen.asc" "$pkgdir/usr/share/pacman/keyrings/blakzen.gpg"
+    # blakzen-trusted: la huella de la clave principal con confianza total (formato de pacman-key)
+    local tmp; tmp=$(mktemp -d)
+    gpg --homedir "$tmp" --with-colons --import-options show-only --import "$startdir/blakzen.asc" 2>/dev/null |
+        awk -F: '/^pub/ {p=1} /^fpr/ && p {print $10 ":4:"; p=0}' > "$pkgdir/usr/share/pacman/keyrings/blakzen-trusted"
+    rm -rf "$tmp"
+    [[ -s "$pkgdir/usr/share/pacman/keyrings/blakzen-trusted" ]] || { echo "blakzen.asc no contiene ninguna clave" >&2; return 1; }
+    : > "$pkgdir/usr/share/pacman/keyrings/blakzen-revoked"
+
+    install -d "$pkgdir/etc/pacman.d"
+    {
+        echo "# Servidores del repositorio de Blakzen OS (lo instala blakzen-keyring; no lo edites a mano)."
+        if [[ -n "${BLAKZEN_SERVIDOR:-}" ]]; then echo "Server = ${BLAKZEN_SERVIDOR%/}/repo/\$arch"
+        else echo "# (sin servidor todavía: el repositorio [blakzen] no se activa)"; fi
+    } > "$pkgdir/etc/pacman.d/blakzen-mirrorlist"
+
+    install -Dm755 "$startdir/bzn-repositorio" "$pkgdir/usr/bin/bzn-repositorio"
+}

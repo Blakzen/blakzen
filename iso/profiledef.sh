@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034
 
-iso_name="orbe"
-iso_label="ORBE_$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y%m)"
-iso_publisher="Orbe OS"
-iso_application="Orbe OS"
+iso_name="blakzen"
+iso_label="BLAKZEN_$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y%m)"
+iso_publisher="Blakzen OS"
+iso_application="Blakzen OS"
 iso_version="$(date --date="@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y.%m.%d)"
-install_dir="orbe"
+install_dir="blakzen"
 bootmodes=('bios.syslinux'
            'uefi.grub')
 pacman_conf="pacman.conf"
@@ -19,5 +19,5 @@ file_permissions=(
   ["/etc/gshadow"]="0:0:400"
   ["/usr/local/bin/"]="0:0:755"
   ["/etc/sudoers.d/10-live"]="0:0:440"
-  ["/home/orbe/"]="1000:1000:750"
+  ["/home/blakzen/"]="1000:1000:750"
 )

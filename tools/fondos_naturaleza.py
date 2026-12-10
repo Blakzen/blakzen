@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Descarga las fotos de naturaleza de los fondos de Orbe desde Wikimedia Commons, las recorta a
+"""Descarga las fotos de naturaleza de los fondos de Blakzen desde Wikimedia Commons, las recorta a
 16:10 (3840×2400), hace sus miniaturas y escribe los créditos:
 
-    iso/airootfs/usr/share/backgrounds/orbe/naturaleza/<clave>.jpg  y  <clave>.thumb.jpg
-    iso/airootfs/usr/share/backgrounds/orbe/naturaleza/CREDITOS.txt
+    iso/airootfs/usr/share/backgrounds/blakzen/naturaleza/<clave>.jpg  y  <clave>.thumb.jpg
+    iso/airootfs/usr/share/backgrounds/blakzen/naturaleza/CREDITOS.txt
 
 Solo fotos con licencia que permite redistribuirlas (dominio público, CC0, CC BY, CC BY-SA); el
 script comprueba la licencia en Commons antes de bajarlas. Al añadir o quitar fotos aquí hay que
-tocar también la lista «nature» de etc/xdg/quickshell/orbe/Fondos.qml (el script la imprime).
+tocar también la lista «nature» de etc/xdg/quickshell/blakzen/Fondos.qml (el script la imprime).
 
 Necesita pillow; sin él en el sistema:  tools/gen_wallpapers.sh --naturaleza
 """
@@ -24,9 +24,9 @@ import urllib.request
 from PIL import Image, ImageOps
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, "iso/airootfs/usr/share/backgrounds/orbe/naturaleza")
+OUT = os.path.join(ROOT, "iso/airootfs/usr/share/backgrounds/blakzen/naturaleza")
 W, H = 3840, 2400
-UA = {"User-Agent": "OrbeWallpapers/1.0 (fondos de un sistema libre)"}
+UA = {"User-Agent": "BlakzenWallpapers/1.0 (fondos de un sistema libre)"}
 LICENSES = re.compile(r"^(CC0|Public domain|PD\b|CC BY(-SA)? (2\.0|2\.5|3\.0|4\.0))", re.I)
 
 # sección → [(clave, nombre, archivo en Commons, encuadre vertical 0 arriba … 1 abajo)]
@@ -104,7 +104,7 @@ def fit(im, focus):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    credits = ["Fotos de naturaleza de los fondos de Orbe, de Wikimedia Commons.",
+    credits = ["Fotos de naturaleza de los fondos de Blakzen, de Wikimedia Commons.",
                "Recortadas a 16:10; por lo demás, sin cambios. Cada una conserva su licencia.", ""]
     qml = []
     for section, items in FOTOS:

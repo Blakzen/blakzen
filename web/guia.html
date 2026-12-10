@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Guía de Orbe OS</title>
-<meta name="description" content="Cómo grabar, probar e instalar Orbe OS, manejar las ventanas, instalar apps, actualizar y volver atrás.">
+<title>Guía de Blakzen OS</title>
+<meta name="description" content="Cómo grabar, probar e instalar Blakzen OS, manejar las ventanas, instalar apps, actualizar y volver atrás.">
 <link rel="icon" href="img/logo.png">
 <link rel="stylesheet" href="estilo.css">
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="./"><img src="img/logo.png" alt="">Orbe OS</a>
+    <a class="brand" href="./"><img src="img/logo.png" alt="">Blakzen OS</a>
     <nav>
       <a href="./#que-es">Qué es</a>
       <a href="guia.html" aria-current="page">Guía</a>
@@ -34,7 +34,7 @@
   </aside>
 
   <article>
-    <h1>Guía de Orbe</h1>
+    <h1>Guía de Blakzen</h1>
     <p>Todo lo necesario para empezar, de grabar el USB a recuperar el sistema si una actualización sale mal.</p>
 
     <h2 id="grabar">Grabar el USB</h2>
@@ -44,16 +44,16 @@
       <li><strong>Ventoy:</strong> copia la ISO al USB como un archivo más.</li>
       <li><strong>Linux:</strong> mira el nombre del USB con <code>lsblk</code> y grábala (cambia <code>sdX</code> por el tuyo):</li>
     </ul>
-<pre>sudo dd if=orbe-*.iso of=/dev/sdX bs=4M status=progress oflag=sync</pre>
+<pre>sudo dd if=blakzen-*.iso of=/dev/sdX bs=4M status=progress oflag=sync</pre>
 
     <h2 id="probar">Probar e instalar</h2>
-    <p>Enciende el equipo con el USB puesto y elígelo en el menú de arranque (suele salir con <kbd>F12</kbd>, <kbd>F11</kbd>, <kbd>F8</kbd> o <kbd>Esc</kbd> al encender). Orbe arranca solo y te da a elegir:</p>
+    <p>Enciende el equipo con el USB puesto y elígelo en el menú de arranque (suele salir con <kbd>F12</kbd>, <kbd>F11</kbd>, <kbd>F8</kbd> o <kbd>Esc</kbd> al encender). Blakzen arranca solo y te da a elegir:</p>
     <ul>
-      <li><strong>Probar Orbe:</strong> lo usas tal cual. No se escribe nada en el disco y lo que hagas se pierde al apagar.</li>
-      <li><strong>Instalar Orbe:</strong> abre el instalador. Eliges idioma, teclado, zona horaria, disco y tu cuenta. Si quieres, cifra el disco.</li>
+      <li><strong>Probar Blakzen:</strong> lo usas tal cual. No se escribe nada en el disco y lo que hagas se pierde al apagar.</li>
+      <li><strong>Instalar Blakzen:</strong> abre el instalador. Eliges idioma, teclado, zona horaria, disco y tu cuenta. Si quieres, cifra el disco.</li>
     </ul>
-    <p class="note">El instalador usa el disco entero: <strong>borra lo que haya en él</strong>. Si quieres conservar Windows u otro sistema, instala Orbe en otro disco.</p>
-    <p>Si empiezas probando, el botón «Instalar Orbe» de la barra abre el instalador cuando quieras.</p>
+    <p class="note">El instalador usa el disco entero: <strong>borra lo que haya en él</strong>. Si quieres conservar Windows u otro sistema, instala Blakzen en otro disco.</p>
+    <p>Si empiezas probando, el botón «Instalar Blakzen» de la barra abre el instalador cuando quieras.</p>
 
     <h2 id="ventanas">Ventanas</h2>
     <p>Las ventanas se reparten la pantalla en mosaico: cada una nueva hace hueco junto a las demás.</p>
@@ -84,10 +84,10 @@
     <p>Para fijar una app en la barra, ábrela y haz clic derecho en su icono → «Anclar a la barra».</p>
 
     <h2 id="actualizar">Actualizar</h2>
-    <p>En <strong>Ajustes → Sistema → Actualizaciones</strong>, pulsa «Buscar» y después «Actualizar». Orbe se actualiza entero de una vez: sistema, controladores y apps del sistema. Si se ha actualizado el núcleo, te pedirá reiniciar.</p>
+    <p>En <strong>Ajustes → Sistema → Actualizaciones</strong>, pulsa «Buscar» y después «Actualizar». Blakzen se actualiza entero de una vez: sistema, controladores y apps del sistema. Si se ha actualizado el núcleo, te pedirá reiniciar.</p>
 
     <h2 id="volver">Volver atrás</h2>
-    <p>Antes de cada actualización, Orbe guarda una <strong>copia del sistema</strong> (programas y ajustes del sistema; no tus archivos, que están aparte). Si después de actualizar algo deja de ir bien:</p>
+    <p>Antes de cada actualización, Blakzen guarda una <strong>copia del sistema</strong> (programas y ajustes del sistema; no tus archivos, que están aparte). Si después de actualizar algo deja de ir bien:</p>
     <ol>
       <li>Abre <strong>Ajustes → Sistema → Copias del sistema</strong>.</li>
       <li>Elige la copia de antes de la actualización y pulsa «Volver aquí» y después «Volver».</li>
@@ -103,15 +103,15 @@
     <h2 id="errores">Si algo falla</h2>
     <p>En <strong>Ajustes → Sistema → Informe de errores</strong>, «Crear informe» reúne en un archivo de texto lo necesario para entender el fallo: versiones, hardware y los últimos errores del sistema. No incluye tus archivos ni tu nombre, y <strong>no se envía nada solo</strong>: el archivo queda en Documentos para que lo leas y decidas si lo adjuntas al avisarnos.</p>
     <p>Si tras una actualización no llegas al escritorio, pulsa <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>F2</kbd>, entra con tu usuario y contraseña, y vuelve a la última copia desde la consola:</p>
-<pre>orbe-instantanea lista
-sudo orbe-instantanea volver NOMBRE   # el nombre es la primera columna de la lista
+<pre>bzn-instantanea lista
+sudo bzn-instantanea volver NOMBRE   # el nombre es la primera columna de la lista
 sudo reboot</pre>
   </article>
 </div>
 
 <footer>
   <div class="wrap">
-    <span>Orbe OS · software libre basado en Arch Linux, Hyprland y Quickshell</span>
+    <span>Blakzen OS · software libre basado en Arch Linux, Hyprland y Quickshell</span>
     <span><a href="./">Inicio</a> · <a href="./#descargar">Descargar</a></span>
   </div>
 </footer>

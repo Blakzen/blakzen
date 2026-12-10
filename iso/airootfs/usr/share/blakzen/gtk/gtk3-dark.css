@@ -1,0 +1,43 @@
+@define-color window_bg_color #0b0c11;
+@define-color window_fg_color #e9ebf1;
+@define-color view_bg_color #0e1016;
+@define-color view_fg_color #e9ebf1;
+@define-color headerbar_bg_color #0b0c11;
+@define-color headerbar_fg_color #e9ebf1;
+@define-color headerbar_backdrop_color #0b0c11;
+@define-color headerbar_border_color rgba(255, 255, 255, 0.12);
+@define-color headerbar_shade_color rgba(0, 0, 0, 0.36);
+@define-color sidebar_bg_color #090a0e;
+@define-color sidebar_fg_color #e9ebf1;
+@define-color sidebar_backdrop_color #090a0e;
+@define-color sidebar_shade_color rgba(0, 0, 0, 0.36);
+@define-color secondary_sidebar_bg_color #0b0c11;
+@define-color secondary_sidebar_fg_color #e9ebf1;
+@define-color card_bg_color rgba(255, 255, 255, 0.05);
+@define-color card_fg_color #e9ebf1;
+@define-color card_shade_color rgba(0, 0, 0, 0.36);
+@define-color dialog_bg_color #111319;
+@define-color dialog_fg_color #e9ebf1;
+@define-color popover_bg_color #14161d;
+@define-color popover_fg_color #e9ebf1;
+@define-color shade_color rgba(0, 0, 0, 0.36);
+@define-color scrollbar_outline_color rgba(0, 0, 0, 0.5);
+
+/* Botones de la ventana como los del resto de Blakzen: círculos gris y rojo. GTK 3 no pasa el «encima» a la
+   barra, así que el símbolo sale solo en el botón que tiene el ratón encima. */
+button.titlebutton,
+button.titlebutton:hover,
+button.titlebutton:active,
+button.titlebutton:backdrop {
+  min-width: 13px; min-height: 13px; padding: 0; margin: 0 2px;
+  border: none; border-radius: 50%; box-shadow: none; outline: none;
+  background-image: none; background-color: #6f7686;
+  color: transparent; -gtk-icon-shadow: none;
+}
+button.titlebutton.close { background-color: #ff6b6b; }
+button.titlebutton.minimize { min-width: 0; min-height: 0; margin: 0; padding: 0; opacity: 0; }
+button.titlebutton:hover { background-color: shade(#6f7686, 1.12); }
+button.titlebutton.close:hover { background-color: shade(#ff6b6b, 1.08); }
+button.titlebutton image { margin: -2px; -gtk-icon-transform: scale(0.62); }
+button.titlebutton:hover { color: #0b0d12; }
+button.titlebutton.close:hover { color: #2a0d0d; }

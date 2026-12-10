@@ -1,0 +1,7 @@
+NAME="Blakzen OS"
+PRETTY_NAME="Blakzen OS"
+ID=blakzen
+ID_LIKE=arch
+BUILD_ID=rolling
+ANSI_COLOR="38;2;124;245;200"
+LOGO=blakzen-logo

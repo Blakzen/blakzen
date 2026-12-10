@@ -1,0 +1,69 @@
+# Pantalla de arranque de Blakzen: logo centrado y una barra fina, sobre el negro del escritorio.
+
+Window.SetBackgroundTopColor(0.027, 0.031, 0.043);
+Window.SetBackgroundBottomColor(0.027, 0.031, 0.043);
+
+cx = Window.GetX() + Window.GetWidth() / 2;
+cy = Window.GetY() + Window.GetHeight() / 2;
+
+logo.image = Image("logo.png");
+logo.sprite = Sprite(logo.image);
+logo.sprite.SetPosition(cx - logo.image.GetWidth() / 2, cy - logo.image.GetHeight() / 2 - 30, 1);
+
+track.image = Image("track.png");
+track.sprite = Sprite(track.image);
+bar.x = cx - track.image.GetWidth() / 2;
+bar.y = cy + logo.image.GetHeight() / 2 + 34;
+track.sprite.SetPosition(bar.x, bar.y, 1);
+
+bar.full = Image("fill.png");
+bar.sprite = Sprite();
+bar.sprite.SetPosition(bar.x, bar.y, 2);
+bar.progress = 0;
+
+# El arranque dura pocos segundos y su progreso real llega a saltos:
+# la barra avanza suave hacia el final en vez de seguirlo.
+fun refresh() {
+    bar.progress += (1 - bar.progress) * 0.02;
+    width = Math.Int(bar.full.GetWidth() * bar.progress);
+    if (width < 5) width = 5;
+    bar.sprite.SetImage(bar.full.Scale(width, bar.full.GetHeight()));
+}
+Plymouth.SetRefreshFunction(refresh);
+
+# Al apagar no hay nada que medir: solo el logo.
+if (Plymouth.GetMode() != "boot") {
+    track.sprite.SetOpacity(0);
+    bar.sprite.SetOpacity(0);
+}
+
+# Disco cifrado: el initramfs pide la contraseña aquí. Un texto y un punto por carácter.
+# (Image.Text de Plymouth no pinta bien fuera de ASCII: el texto va sin tildes ni eñes.)
+dot.image = Image("dot.png");
+prompt.sprite = Sprite();
+for (i = 0; i < 32; i++) dots[i] = Sprite(dot.image);
+fun hide_dots(from) { for (i = from; i < 32; i++) dots[i].SetOpacity(0); }
+hide_dots(0);
+fun hide_prompt() {
+    prompt.sprite.SetOpacity(0);
+    hide_dots(0);
+    if (Plymouth.GetMode() == "boot") { track.sprite.SetOpacity(1); bar.sprite.SetOpacity(1); }
+}
+fun show_password(text, count) {
+    track.sprite.SetOpacity(0);
+    bar.sprite.SetOpacity(0);
+    prompt.image = Image.Text("Escribe tu clave para abrir el disco", 0.62, 0.66, 0.72, 1, "Inter 13");
+    prompt.sprite.SetImage(prompt.image);
+    prompt.sprite.SetPosition(cx - prompt.image.GetWidth() / 2, bar.y - 6, 3);
+    prompt.sprite.SetOpacity(1);
+    n = count; if (n > 32) n = 32;
+    step = 18;
+    x0 = cx - (n * step - (step - dot.image.GetWidth())) / 2;
+    for (i = 0; i < n; i++) {
+        dots[i].SetPosition(x0 + i * step, bar.y + 36, 3);
+        dots[i].SetOpacity(1);
+    }
+    hide_dots(n);
+}
+Plymouth.SetDisplayPasswordFunction(show_password);
+Plymouth.SetDisplayNormalFunction(hide_prompt);
