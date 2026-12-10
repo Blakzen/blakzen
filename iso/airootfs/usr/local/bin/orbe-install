@@ -307,27 +307,44 @@ root_uuid=$(blkid -s UUID -o value "$ROOTDEV")
 ROOTPARAM="root=UUID=$root_uuid"
 (( ENCRYPT )) && ROOTPARAM="cryptdevice=UUID=$(blkid -s UUID -o value "$P2"):orbe-root root=/dev/mapper/orbe-root"
 ROOTPARAM="$ROOTPARAM rootflags=subvol=@ $RESUME"
+# Se instalan los dos arranques, UEFI (systemd-boot) y BIOS (syslinux), comparten la partición de
+# arranque: el disco arranca aunque el firmware lo haga en otro modo que el USB (muchos portátiles
+# arrancan el USB en modo heredado y el disco en UEFI, o al revés).
+# systemd-boot va también en la ruta de respaldo EFI/BOOT/BOOTX64.EFI, la única que miran algunos
+# firmwares (ignoran las entradas de la NVRAM o las borran).
 if (( UEFI )); then
-    arch-chroot "$MNT" bootctl --esp-path=/boot install >/dev/null 2>&1 || die "No se pudo instalar systemd-boot"
-    mkdir -p "$MNT/boot/loader/entries"
-    cat > "$MNT/boot/loader/loader.conf" <<'EOF'
+    out=$(arch-chroot "$MNT" bootctl --esp-path=/boot install 2>&1) || {
+        log "aviso: bootctl no pudo registrar la entrada de arranque: ${out//$'\n'/ }"
+        out=$(arch-chroot "$MNT" bootctl --esp-path=/boot --no-variables install 2>&1) \
+            || die "No se pudo instalar systemd-boot: ${out//$'\n'/ }"
+    }
+else
+    out=$(arch-chroot "$MNT" bootctl --esp-path=/boot --no-variables install 2>&1) \
+        || log "aviso: no se pudo instalar el arranque UEFI: ${out//$'\n'/ }"
+fi
+# por si bootctl no dejó la ruta de respaldo (p. ej. ya había otra)
+if [[ -f "$MNT/boot/EFI/systemd/systemd-bootx64.efi" && ! -f "$MNT/boot/EFI/BOOT/BOOTX64.EFI" ]]; then
+    mkdir -p "$MNT/boot/EFI/BOOT"
+    cp "$MNT/boot/EFI/systemd/systemd-bootx64.efi" "$MNT/boot/EFI/BOOT/BOOTX64.EFI"
+fi
+(( UEFI )) && [[ ! -f "$MNT/boot/EFI/BOOT/BOOTX64.EFI" ]] && die "No se pudo instalar el arranque UEFI"
+mkdir -p "$MNT/boot/loader/entries"
+cat > "$MNT/boot/loader/loader.conf" <<'EOF'
 default orbe.conf
 timeout 0
 console-mode keep
 editor no
 EOF
-    cat > "$MNT/boot/loader/entries/orbe.conf" <<EOF
+cat > "$MNT/boot/loader/entries/orbe.conf" <<EOF
 title   Orbe OS
 linux   /vmlinuz-linux
 initrd  /initramfs-linux.img
 options $ROOTPARAM rw $KPARAMS
 EOF
-else
-    mkdir -p "$MNT/boot/syslinux"
-    cp /usr/lib/syslinux/bios/*.c32 "$MNT/boot/syslinux/"
-    extlinux --install "$MNT/boot/syslinux" >/dev/null 2>&1 || die "No se pudo instalar syslinux"
-    dd bs=440 count=1 conv=notrunc if=/usr/lib/syslinux/bios/gptmbr.bin of="$DISK" status=none || die "No se pudo escribir el arranque del disco"
-    cat > "$MNT/boot/syslinux/syslinux.cfg" <<EOF
+
+mkdir -p "$MNT/boot/syslinux"
+cp /usr/lib/syslinux/bios/*.c32 "$MNT/boot/syslinux/"
+cat > "$MNT/boot/syslinux/syslinux.cfg" <<EOF
 DEFAULT orbe
 PROMPT 0
 TIMEOUT 0
@@ -336,6 +353,10 @@ LABEL orbe
     INITRD ../initramfs-linux.img
     APPEND $ROOTPARAM rw $KPARAMS
 EOF
+if extlinux --install "$MNT/boot/syslinux" >/dev/null 2>&1 \
+   && dd bs=440 count=1 conv=notrunc if=/usr/lib/syslinux/bios/gptmbr.bin of="$DISK" status=none; then :
+else
+    (( UEFI )) && log "aviso: no se pudo instalar el arranque BIOS" || die "No se pudo instalar syslinux"
 fi
 
 # primera copia del sistema: el recién instalado (manual, no se borra sola). Antes se quitan las
