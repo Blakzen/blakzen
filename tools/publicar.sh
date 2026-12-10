@@ -27,16 +27,18 @@ cp "$root"/repo/*.pkg.tar.zst "$out/repo/x86_64/"
 for p in "$out"/repo/x86_64/*.pkg.tar.zst; do
     gpg --batch --yes -u "$key" --detach-sign --no-armor "$p"
 done
-# repo-add no está en todas partes: se usa el contenedor de Arch, con la clave importada solo ahí
-gpg --batch --export-secret-keys "$key" > "$out/.k" && chmod 600 "$out/.k"
-trap 'shred -u "$out/.k" 2>/dev/null || rm -f "$out/.k"' EXIT
+# repo-add no está en todas partes: se usa el contenedor de Arch, pero sin la clave. La base se firma
+# aquí, como los paquetes, para que la parte secreta no salga del llavero y gpg pueda pedir la frase de paso
 docker run --rm -v "$out:/out" archlinux:latest bash -c '
     set -e
-    gpg --batch --import /out/.k 2>/dev/null
     cd /out/repo/x86_64
-    repo-add -q -s -k "'"$key"'" blakzen.db.tar.gz *.pkg.tar.zst
+    repo-add -q blakzen.db.tar.gz *.pkg.tar.zst
     chown -R '"$(id -u):$(id -g)"' /out/repo'
 rm -f "$out"/repo/x86_64/*.old*
+for db in blakzen.db blakzen.files; do
+    gpg --batch --yes -u "$key" --detach-sign --no-armor "$out/repo/x86_64/$db.tar.gz"
+    ln -sf "$db.tar.gz.sig" "$out/repo/x86_64/$db.sig"
+done
 
 # ISO
 iso=$(ls -t "$root"/out/*.iso 2>/dev/null | head -1 || true)
