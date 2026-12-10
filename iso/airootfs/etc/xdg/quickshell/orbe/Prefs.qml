@@ -76,6 +76,9 @@ Singleton {
             property bool reduceMotion: false
             property bool screenReader: false
             property real zoomLevel: 2              // último aumento de la lupa
+            // panel rápido: qué casillas y barras se ven, en orden (Ajustes → Panel rápido)
+            property var quickTiles: ["wifi", "bt", "dnd", "mute", "light", "night", "tiling", "awake", "record", "monitor"]
+            property var quickRows: ["volume", "brightness", "accent"]
         }
     }
 
@@ -106,6 +109,44 @@ Singleton {
         luaFile.setText(text);
         // sin la línea de comentario: hyprctl tomaría el «--» inicial por una opción
         Quickshell.execDetached(["hyprctl", "eval", text.split("\n").filter(l => !l.startsWith("--")).join("\n")]);
+    }
+
+    // ── panel rápido ──────────────────────────────────────────
+    // todo lo que puede ir en el panel; lo que se ve y su orden está en data.quickTiles/quickRows
+    readonly property var quickCatalog: ({
+        tiles: [
+            { key: "wifi", name: "Wi-Fi o red" }, { key: "bt", name: "Bluetooth" },
+            { key: "dnd", name: "No molestar" }, { key: "mute", name: "Silencio" },
+            { key: "mic", name: "Micrófono" }, { key: "light", name: "Modo claro" },
+            { key: "night", name: "Luz nocturna" }, { key: "tiling", name: "Ordenar ventanas" },
+            { key: "awake", name: "No suspender" }, { key: "record", name: "Grabar pantalla" },
+            { key: "monitor", name: "Monitor" }, { key: "zoom", name: "Lupa" }
+        ],
+        rows: [
+            { key: "volume", name: "Volumen" }, { key: "brightness", name: "Brillo" },
+            { key: "mic", name: "Micrófono" }, { key: "accent", name: "Color de acento" }
+        ]
+    })
+    // lo que se ve, sin claves desconocidas (de versiones futuras o borradas)
+    function quickShown(kind) {
+        const known = quickCatalog[kind].map(x => x.key);
+        const list = kind === "tiles" ? adapter.quickTiles : adapter.quickRows;
+        return (list || []).filter((k, i, a) => known.indexOf(k) >= 0 && a.indexOf(k) === i);
+    }
+    function setQuickShown(kind, key, on) {
+        let list = quickShown(kind).filter(k => k !== key);
+        if (on) list.push(key);
+        if (kind === "tiles") adapter.quickTiles = list; else adapter.quickRows = list;
+    }
+    function moveQuick(kind, key, d) {
+        const list = quickShown(kind), i = list.indexOf(key), j = i + d;
+        if (i < 0 || j < 0 || j >= list.length) return;
+        list.splice(i, 1); list.splice(j, 0, key);
+        if (kind === "tiles") adapter.quickTiles = list; else adapter.quickRows = list;
+    }
+    function resetQuick() {
+        adapter.quickTiles = ["wifi", "bt", "dnd", "mute", "light", "night", "tiling", "awake", "record", "monitor"];
+        adapter.quickRows = ["volume", "brightness", "accent"];
     }
 
     // apps de la bandeja: la clave es el título (las apps de Electron comparten el mismo id)

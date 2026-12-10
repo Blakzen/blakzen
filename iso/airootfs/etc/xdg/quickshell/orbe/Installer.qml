@@ -18,6 +18,8 @@ FloatingWindow {
 
     readonly property var steps: ["Bienvenida", "Disco", "Tu cuenta", "Región", "Resumen", "Instalación"]
     property int step: 0
+    // en la cuenta, el cursor empieza en el nombre
+    onStepChanged: if (step === 2) Qt.callLater(() => fName.input.forceActiveFocus())
 
     // ── datos del asistente ──────────────────────────────────
     property var disks: []
@@ -187,6 +189,7 @@ FloatingWindow {
         id: fld
         property string label
         property alias text: input.text
+        property alias input: input
         property bool secret: false
         property string placeholder: ""
         signal edited()
@@ -206,6 +209,20 @@ FloatingWindow {
                 color: Theme.text; selectionColor: Theme.alpha(Theme.accent, 0.4)
                 font { family: Theme.ui; pixelSize: Theme.px(15) }
                 clip: true
+                activeFocusOnTab: true
+                Accessible.name: fld.label
+                // Tab, Mayús + Tab e Intro saltan de campo y seleccionan lo que haya en el nuevo (el usuario
+                // propuesto, por ejemplo), así escribir lo sustituye; con un clic, el cursor va donde se pincha
+                function jump(fwd) {
+                    const n = nextItemInFocusChain(fwd);
+                    if (!n) return;
+                    n.forceActiveFocus(fwd ? Qt.TabFocusReason : Qt.BacktabFocusReason);
+                    if (n.selectAll) n.selectAll();
+                }
+                Keys.onTabPressed: jump(true)
+                Keys.onBacktabPressed: jump(false)
+                Keys.onReturnPressed: jump(true)
+                Keys.onEnterPressed: jump(true)
                 onTextEdited: fld.edited()
                 Text { visible: !parent.text; anchors.verticalCenter: parent.verticalCenter; text: fld.placeholder; color: Theme.alpha(Theme.dim, 0.7); font: parent.font }
             }

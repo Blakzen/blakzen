@@ -5,7 +5,8 @@ import Quickshell.Services.Pipewire
 import QtQuick
 import QtQuick.Effects
 
-// Panel rápido: fecha, ajustes, wifi, notificaciones, volumen, color de acento y energía.
+// Panel rápido: fecha, casillas, wifi, notificaciones, barras (volumen, brillo…) y energía.
+// Qué casillas y barras salen, y en qué orden, se elige en Ajustes → Panel rápido (Prefs.quickShown).
 PanelWindow {
     id: panel
     required property var bar
@@ -27,7 +28,7 @@ PanelWindow {
     PwObjectTracker { objects: [panel.sink] }
     SystemClock { id: clock; precision: SystemClock.Minutes }
     property var openGroups: []         // apps con su grupo de notificaciones desplegado
-    onVisibleChanged: if (visible) { Notifs.unread = 0; Notifs.popups = []; } else { list = ""; openGroups = []; }
+    onVisibleChanged: if (visible) { Notifs.unread = 0; Notifs.popups = []; Brightness.read(); } else { list = ""; openGroups = []; }
 
     // un clic fuera del panel o de la barra lo cierra
     HyprlandFocusGrab {
@@ -39,6 +40,124 @@ PanelWindow {
     component Label: Text {
         color: Theme.dim
         font { family: Theme.mono; pixelSize: Theme.px(11); weight: Font.Medium; letterSpacing: 1.2; capitalization: Font.AllUppercase }
+    }
+
+    // ── casillas: qué muestra y qué hace cada una ─────────────
+    readonly property var source: Pipewire.defaultAudioSource
+    PwObjectTracker { objects: [panel.source] }
+    function tile(key) {
+        switch (key) {
+        case "wifi": return { title: Net.wifi ? "Wi-Fi" : "Red",
+                              subtitle: !Net.wifi ? Net.summary : Net.active ? Net.active.name : Net.wifiOn ? "sin conectar" : "apagada",
+                              on: Net.wifi ? Net.wifiOn : Net.online, list: Net.wifi ? "wifi" : "" };
+        case "bt": return { title: "Bluetooth", subtitle: Bt.summary, on: Bt.on, list: Bt.available ? "bt" : "" };
+        case "dnd": return { title: "No molestar", on: Notifs.dnd };
+        case "mute": return { title: "Silencio", on: panel.sink?.audio?.muted ?? false };
+        case "mic": return panel.source?.audio ? { title: "Micrófono", subtitle: panel.source.audio.muted ? "apagado" : "encendido",
+                                                   on: !panel.source.audio.muted } : null;
+        case "light": return { title: "Modo claro", on: Theme.light };
+        case "night": return { title: "Luz nocturna", subtitle: NightLight.summary, on: NightLight.enabled };
+        case "tiling": return { title: "Ordenar ventanas", subtitle: Ui.tiling ? "mosaico" : "libres", on: Ui.tiling };
+        case "awake": return { title: "No suspender", subtitle: Ui.keepAwake ? "pantalla encendida" : "apagado", on: Ui.keepAwake };
+        case "record": return { title: "Grabar pantalla", subtitle: Recorder.recording ? "grabando · " + Recorder.elapsed : "clic o arrastrar",
+                                on: Recorder.recording };
+        case "monitor": return { title: "Monitor", subtitle: "rendimiento", on: Ui.monitorOpen };
+        case "zoom": return { title: "Lupa", subtitle: A11y.zoomOn ? Math.round(A11y.zoom * 100) + " %" : "apagada", on: A11y.zoomOn };
+        }
+        return null;
+    }
+    function toggleTile(key) {
+        switch (key) {
+        case "wifi": if (Net.wifi) Net.setWifi(!Net.wifiOn); break;
+        case "bt": Bt.setOn(!Bt.on); break;
+        case "dnd": Notifs.setDnd(!Notifs.dnd); break;
+        case "mute": if (panel.sink?.audio) panel.sink.audio.muted = !panel.sink.audio.muted; break;
+        case "mic": if (panel.source?.audio) panel.source.audio.muted = !panel.source.audio.muted; break;
+        case "light": Theme.mode = Theme.light ? "dark" : "light"; break;
+        case "night": NightLight.setEnabled(!NightLight.enabled); break;
+        case "tiling": Ui.setTiling(!Ui.tiling); break;
+        case "awake": Ui.keepAwake = !Ui.keepAwake; break;
+        case "record": Ui.panelOpen = false; Recorder.toggle(); break;
+        case "monitor": Ui.monitorOpen = !Ui.monitorOpen; Ui.panelOpen = false; break;
+        case "zoom": A11y.toggleZoom(); break;
+        }
+    }
+
+    // barra con nombre a la izquierda; value de 0 a 1
+    component SliderRow: Row {
+        id: sr
+        property string label
+        property real value: 0
+        signal moved(real v)
+        width: column.width
+        spacing: 14
+        Label { text: sr.label; width: Theme.px(70); anchors.verticalCenter: parent.verticalCenter }
+        Item {
+            width: parent.width - Theme.px(70) - 14
+            height: 22
+            anchors.verticalCenter: parent.verticalCenter
+            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 5; radius: 3; color: Theme.line }
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width * Math.min(1, sr.value); height: 5; radius: 3
+                color: Theme.accent
+            }
+            Rectangle {
+                x: (parent.width - width) * Math.min(1, sr.value)
+                anchors.verticalCenter: parent.verticalCenter
+                width: 16; height: 16; radius: 8
+                color: Theme.accent
+            }
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                function set(mx) { sr.moved(Math.max(0, Math.min(1, mx / width))); }
+                onPressed: mouse => set(mouse.x)
+                onPositionChanged: mouse => { if (pressed) set(mouse.x); }
+            }
+        }
+    }
+    Component {
+        id: volumeRow
+        SliderRow { label: "Volumen"; value: panel.sink?.audio?.volume ?? 0
+                    onMoved: v => { if (panel.sink?.audio) panel.sink.audio.volume = v; } }
+    }
+    Component {
+        id: micRow
+        SliderRow { label: "Micrófono"; value: panel.source?.audio?.volume ?? 0
+                    onMoved: v => { if (panel.source?.audio) panel.source.audio.volume = v; } }
+    }
+    Component {
+        id: brightnessRow
+        SliderRow { label: "Brillo"; value: Brightness.percent; onMoved: v => Brightness.set(Brightness.max * v) }
+    }
+    Component {
+        id: accentRow
+        Row {
+            width: column.width
+            spacing: 14
+            Label { text: "Acento"; width: Theme.px(70); anchors.verticalCenter: parent.verticalCenter }
+            Row {
+                spacing: 12
+                Repeater {
+                    model: Theme.accents
+                    Rectangle {
+                        required property color modelData
+                        required property int index
+                        width: 22; height: 22; radius: 11
+                        color: modelData
+                        Rectangle {
+                            visible: Theme.accentIndex === parent.index
+                            anchors { fill: parent; margins: -4 }
+                            radius: width / 2
+                            color: "transparent"
+                            border { width: 1.5; color: parent.modelData }
+                        }
+                        MouseArea { anchors { fill: parent; margins: -4 } cursorShape: Qt.PointingHandCursor; onClicked: Theme.accentIndex = parent.index }
+                    }
+                }
+            }
+        }
     }
 
     component Tile: Rectangle {
@@ -145,54 +264,22 @@ PanelWindow {
                 }
             }
 
+            // casillas: las que se eligen en Ajustes → Panel rápido, en su orden
             Grid {
                 columns: 2
                 spacing: 8
-                Tile {
-                    title: Net.wifi ? "Wi-Fi" : "Red"
-                    subtitle: !Net.wifi ? Net.summary : Net.active ? Net.active.name : Net.wifiOn ? "sin conectar" : "apagada"
-                    on: Net.wifi ? Net.wifiOn : Net.online
-                    list: Net.wifi ? "wifi" : ""
-                    onToggled: if (Net.wifi) Net.setWifi(!Net.wifiOn)
-                }
-                Tile {
-                    title: "Bluetooth"
-                    subtitle: Bt.summary
-                    on: Bt.on
-                    list: Bt.available ? "bt" : ""
-                    onToggled: Bt.setOn(!Bt.on)
-                }
-                Tile { title: "No molestar"; on: Notifs.dnd; onToggled: Notifs.setDnd(!Notifs.dnd) }
-                Tile {
-                    title: "Silencio"
-                    on: panel.sink?.audio?.muted ?? false
-                    onToggled: if (panel.sink?.audio) panel.sink.audio.muted = !panel.sink.audio.muted
-                }
-                Tile { title: "Modo claro"; on: Theme.light; onToggled: Theme.mode = Theme.light ? "dark" : "light" }
-                Tile { title: "Luz nocturna"; subtitle: NightLight.summary; on: NightLight.enabled; onToggled: NightLight.setEnabled(!NightLight.enabled) }
-                Tile {
-                    title: "Ordenar ventanas"
-                    subtitle: Ui.tiling ? "mosaico" : "libres"
-                    on: Ui.tiling
-                    onToggled: Ui.setTiling(!Ui.tiling)
-                }
-                Tile {
-                    title: "No suspender"
-                    subtitle: Ui.keepAwake ? "pantalla encendida" : "apagado"
-                    on: Ui.keepAwake
-                    onToggled: Ui.keepAwake = !Ui.keepAwake
-                }
-                Tile {
-                    title: "Grabar pantalla"
-                    subtitle: Recorder.recording ? "grabando · " + Recorder.elapsed : "clic o arrastrar"
-                    on: Recorder.recording
-                    onToggled: { Ui.panelOpen = false; Recorder.toggle(); }
-                }
-                Tile {
-                    title: "Monitor"
-                    subtitle: "rendimiento"
-                    on: Ui.monitorOpen
-                    onToggled: { Ui.monitorOpen = !Ui.monitorOpen; Ui.panelOpen = false }
+                Repeater {
+                    model: Prefs.quickShown("tiles")
+                    Tile {
+                        required property string modelData
+                        readonly property var info: panel.tile(modelData)
+                        visible: info !== null
+                        title: info ? info.title : ""
+                        subtitle: info && info.subtitle !== undefined ? info.subtitle : (on ? "activado" : "apagado")
+                        on: info ? info.on : false
+                        list: info && info.list ? info.list : ""
+                        onToggled: panel.toggleTile(modelData)
+                    }
                 }
             }
 
@@ -291,63 +378,18 @@ PanelWindow {
                 }
             }
 
-            // volumen
-            Row {
-                width: parent.width
-                spacing: 14
-                Label { text: "Volumen"; width: Theme.px(70); anchors.verticalCenter: parent.verticalCenter }
-                Item {
-                    id: slider
-                    readonly property real value: panel.sink?.audio?.volume ?? 0
-                    width: parent.width - Theme.px(70) - 14
-                    height: 22
-                    anchors.verticalCenter: parent.verticalCenter
-                    Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 5; radius: 3; color: Theme.line }
-                    Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width * Math.min(1, slider.value); height: 5; radius: 3
-                        color: Theme.accent
-                    }
-                    Rectangle {
-                        x: (parent.width - width) * Math.min(1, slider.value)
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 16; height: 16; radius: 8
-                        color: Theme.accent
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        function set(mx) { if (panel.sink?.audio) panel.sink.audio.volume = Math.max(0, Math.min(1, mx / width)); }
-                        onPressed: mouse => set(mouse.x)
-                        onPositionChanged: mouse => { if (pressed) set(mouse.x); }
-                    }
-                }
-            }
-
-            // acento
-            Row {
-                width: parent.width
-                spacing: 14
-                Label { text: "Acento"; width: Theme.px(70); anchors.verticalCenter: parent.verticalCenter }
-                Row {
-                    spacing: 12
-                    Repeater {
-                        model: Theme.accents
-                        Rectangle {
-                            required property color modelData
-                            required property int index
-                            width: 22; height: 22; radius: 11
-                            color: modelData
-                            Rectangle {
-                                visible: Theme.accentIndex === parent.index
-                                anchors { fill: parent; margins: -4 }
-                                radius: width / 2
-                                color: "transparent"
-                                border { width: 1.5; color: parent.modelData }
-                            }
-                            MouseArea { anchors { fill: parent; margins: -4 } cursorShape: Qt.PointingHandCursor; onClicked: Theme.accentIndex = parent.index }
-                        }
-                    }
+            // barras: volumen, brillo, micrófono y acento, las elegidas y en su orden
+            Repeater {
+                model: Prefs.quickShown("rows")
+                Loader {
+                    required property string modelData
+                    width: column.width
+                    active: modelData === "brightness" ? Brightness.available
+                          : modelData === "mic" ? !!panel.source?.audio : true
+                    visible: active
+                    sourceComponent: modelData === "accent" ? accentRow
+                                   : modelData === "brightness" ? brightnessRow
+                                   : modelData === "mic" ? micRow : volumeRow
                 }
             }
 

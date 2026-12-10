@@ -128,13 +128,22 @@ step 2 "Preparando el disco"
 umount -R "$MNT" 2>/dev/null || true
 cryptsetup close orbe-root 2>/dev/null || true
 for p in $(lsblk -n -l -o PATH "$DISK" | tail -n +2); do umount "$p" 2>/dev/null; swapoff "$p" 2>/dev/null; done
-wipefs -a -q "$DISK" || die "No se pudo borrar el disco"
+# borrar también las firmas de cada partición vieja (Btrfs guarda copias del superbloque a 64 KiB,
+# 64 MiB y 256 GiB): si no, las particiones nuevas, que empiezan en el mismo sitio, las heredan
+for p in $(lsblk -n -l -o PATH "$DISK" | tail -n +2); do wipefs -a -q "$p" 2>/dev/null; done
+btrfs device scan --forget 2>/dev/null || true
+wipefs -a -q "$DISK" 2>/dev/null || die "No se pudo borrar el disco"
 parted -s "$DISK" mklabel gpt \
     mkpart ORBE_BOOT fat32 1MiB 1025MiB set 1 esp on set 1 legacy_boot on \
     mkpart orbe btrfs 1025MiB 100% || die "No se pudo particionar el disco"
 udevadm settle
 for _ in 1 2 3 4 5 6 7 8 9 10; do [[ -b "$P2" ]] && break; sleep 0.3; done
 [[ -b "$P1" && -b "$P2" ]] || die "No aparecen las particiones nuevas"
+for p in "$P1" "$P2"; do
+    wipefs -a -q "$p" 2>/dev/null
+    dd if=/dev/zero of="$p" bs=1M count=16 oflag=direct conv=fsync status=none 2>/dev/null
+done
+blockdev --flushbufs "$P1" "$P2" 2>/dev/null || true
 
 step 5 "Formateando"
 mkfs.fat -F 32 -n ORBE_BOOT "$P1" >/dev/null || die "No se pudo formatear la partición de arranque"
@@ -149,9 +158,15 @@ fi
 # Btrfs con subvolúmenes: @ es el sistema (lo que guardan las copias de orbe-instantanea),
 # @home tus archivos (volver atrás no los toca), @snapshots las copias, @cache los paquetes
 # descargados y @swap el archivo de intercambio para hibernar (ninguno entra en las copias)
-mkfs.btrfs -q -f -L orbe "$ROOTDEV" || die "No se pudo formatear la partición del sistema"
+# sin TRIM al formatear: hay SSD que, tras un TRIM, devuelven datos viejos en vez de ceros
+btrfs device scan --forget 2>/dev/null || true
+mkfs.btrfs -q -f -K -L orbe "$ROOTDEV" || die "No se pudo formatear la partición del sistema"
+sync; udevadm settle
 mkdir -p "$MNT"
-mount "$ROOTDEV" "$MNT" || die "No se pudo montar el disco"
+if ! mount "$ROOTDEV" "$MNT"; then
+    sleep 2; udevadm settle
+    mount "$ROOTDEV" "$MNT" || { dmesg | tail -n 12 | sed 's/^/  /'; die "No se pudo montar el disco"; }
+fi
 for sv in @ @home @snapshots @cache @swap; do
     btrfs subvolume create "$MNT/$sv" >/dev/null || die "No se pudo preparar el disco"
 done

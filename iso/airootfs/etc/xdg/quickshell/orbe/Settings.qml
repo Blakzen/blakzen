@@ -34,6 +34,7 @@ FloatingWindow {
         { key: "notificaciones", name: "Notificaciones", icon: "bell" },
         { key: "energia", name: "Energía", icon: "bolt" },
         { key: "apariencia", name: "Apariencia", icon: "palette" },
+        { key: "panel", name: "Panel rápido", icon: "toggles" },
         { key: "accesibilidad", name: "Accesibilidad", icon: "accessibility" },
         { key: "ventanas", name: "Ventanas", icon: "windows" },
         { key: "teclado", name: "Teclado y ratón", icon: "keyboard" },
@@ -438,6 +439,42 @@ FloatingWindow {
                 MouseArea { id: segArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: seg.picked(modelData.value) }
             }
         }
+    }
+
+    // flecha para subir o bajar una fila del panel rápido
+    component QuickMove: Rectangle {
+        id: mv
+        property var item
+        property bool up
+        property bool can
+        width: 30; height: 30; radius: 9
+        opacity: can ? 1 : 0.3
+        color: mvArea.containsMouse && can ? Theme.hover : "transparent"
+        activeFocusOnTab: can && visible
+        Accessible.role: Accessible.Button
+        Accessible.name: (up ? "Subir " : "Bajar ") + (item ? item.title : "")
+        Accessible.focusable: true
+        Accessible.onPressAction: go()
+        Keys.onSpacePressed: go()
+        Keys.onReturnPressed: go()
+        FocusRing {}
+        function go() { if (can) Prefs.moveQuick(item.kind, item.key, up ? -1 : 1); }
+        Icon { anchors.centerIn: parent; source: Qt.resolvedUrl("icons/chevron.svg"); width: 16; height: 16; rotation: mv.up ? -90 : 90; tint: Theme.dim }
+        MouseArea { id: mvArea; anchors.fill: parent; hoverEnabled: true; cursorShape: mv.can ? Qt.PointingHandCursor : Qt.ArrowCursor; onClicked: mv.go() }
+    }
+
+    // fila del panel rápido: interruptor para que salga y flechas para subirla o bajarla
+    component QuickItem: Setting {
+        id: qi
+        property string kind
+        property string key
+        property bool shown
+        property bool canUp
+        property bool canDown
+        QuickMove { visible: qi.shown; item: qi; up: true; can: qi.canUp; anchors.verticalCenter: parent.verticalCenter }
+        QuickMove { visible: qi.shown; item: qi; up: false; can: qi.canDown; anchors.verticalCenter: parent.verticalCenter }
+        Switch { checked: qi.shown; label: qi.title; anchors.verticalCenter: parent.verticalCenter
+                 onToggled: Prefs.setQuickShown(qi.kind, qi.key, !qi.shown) }
     }
 
     component Button: Rectangle {
@@ -1712,6 +1749,45 @@ FloatingWindow {
                             Button { text: "Suspender"; onClicked: Power.suspend() }
                         }
                     }
+                }
+
+                // ── panel rápido ──
+                Column {
+                    visible: win.section === "panel"
+                    width: parent.width; spacing: 12
+                    Title { title: "Panel rápido"; subtitle: "Lo que sale al pulsar la hora en la barra. Elige qué casillas y barras ves y en qué orden; lo que quites sigue en Ajustes." }
+                    Repeater {
+                        model: [{ kind: "tiles", name: "Casillas", note: "Van de dos en dos, de izquierda a derecha." },
+                                { kind: "rows", name: "Barras", note: "Debajo de las notificaciones. El brillo solo sale en pantallas que lo permiten, como la de un portátil." }]
+                        Column {
+                            id: qgroup
+                            required property var modelData
+                            readonly property var shown: Prefs.quickShown(modelData.kind)
+                            // primero las que se ven, en su orden; después el resto, en el del catálogo
+                            readonly property var items: shown.map(k => Prefs.quickCatalog[modelData.kind].find(x => x.key === k))
+                                .concat(Prefs.quickCatalog[modelData.kind].filter(x => shown.indexOf(x.key) < 0))
+                            width: parent.width; spacing: 12
+                            Label { text: qgroup.modelData.name; topPadding: 4 }
+                            Card {
+                                Repeater {
+                                    model: qgroup.items
+                                    QuickItem {
+                                        required property var modelData
+                                        required property int index
+                                        first: index === 0
+                                        kind: qgroup.modelData.kind
+                                        key: modelData.key
+                                        title: modelData.name
+                                        shown: index < qgroup.shown.length
+                                        canUp: index > 0
+                                        canDown: index < qgroup.shown.length - 1
+                                    }
+                                }
+                            }
+                            Text { width: parent.width; text: qgroup.modelData.note; wrapMode: Text.WordWrap; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) } }
+                        }
+                    }
+                    Button { text: "Volver a lo de siempre"; onClicked: Prefs.resetQuick() }
                 }
 
                 // ── accesibilidad ──

@@ -83,6 +83,7 @@ Scope {
         { key: "notificaciones", name: "Notificaciones", words: "notificaciones avisos no molestar" },
         { key: "energia", name: "Energía", words: "energía batería suspender hibernar ahorro rendimiento" },
         { key: "apariencia", name: "Apariencia", words: "apariencia fondo fondos tema oscuro claro color acento" },
+        { key: "panel", name: "Panel rápido", words: "panel rápido casillas barras brillo volumen micrófono ordenar personalizar quitar añadir" },
         { key: "ventanas", name: "Ventanas", words: "ventanas mosaico" },
         { key: "teclado", name: "Teclado y ratón", words: "teclado ratón touchpad distribución idioma del teclado atajos" },
         { key: "fecha", name: "Idioma y hora", words: "idioma hora fecha zona horaria reloj" },
