@@ -1,8 +1,8 @@
 diff --git a/hyprbars/barDeco.cpp b/hyprbars/barDeco.cpp
-index 218b809..7cd054b 100644
+index 218b809..9f6fea7 100644
 --- a/hyprbars/barDeco.cpp
 +++ b/hyprbars/barDeco.cpp
-@@ -26,6 +26,14 @@
+@@ -26,10 +26,20 @@
  #include <hyprland/src/render/OpenGL.hpp>
  #include <hyprland/src/state/MonitorState.hpp>
  
@@ -17,7 +17,13 @@ index 218b809..7cd054b 100644
  #include "globals.hpp"
  #include "BarPassElement.hpp"
  
-@@ -311,6 +319,13 @@ void CHyprBar::handleUpEvent(Event::SCallbackInfo& info) {
+ #include <climits>
++#include <string_view>
++#include <unordered_set>
+ 
+ using namespace Render::GL;
+ 
+@@ -311,6 +321,13 @@ void CHyprBar::handleUpEvent(Event::SCallbackInfo& info) {
  
      m_bCancelledDown = false;
  
@@ -31,7 +37,7 @@ index 218b809..7cd054b 100644
      if (m_bDraggingThis) {
          g_layoutManager->endDragTarget();
          m_bDraggingThis = false;
-@@ -326,6 +341,11 @@ void CHyprBar::handleUpEvent(Event::SCallbackInfo& info) {
+@@ -326,6 +343,11 @@ void CHyprBar::handleUpEvent(Event::SCallbackInfo& info) {
  }
  
  void CHyprBar::handleMovement() {
@@ -43,7 +49,7 @@ index 218b809..7cd054b 100644
      g_layoutManager->beginDragTarget(m_pWindow.lock()->layoutTarget(), MBIND_MOVE);
      m_bDraggingThis = true;
      LOG(Log::DEBUG, "[hyprbars] Dragging initiated on {:x}", (uintptr_t)m_pWindow.lock().get());
-@@ -353,6 +373,7 @@ bool CHyprBar::doButtonPress(Config::INTEGER barPadding, Config::INTEGER barButt
+@@ -353,6 +375,7 @@ bool CHyprBar::doButtonPress(Config::INTEGER barPadding, Config::INTEGER barButt
  
  void CHyprBar::renderBarTitle(const Vector2D& bufferSize, const float scale) {
      const auto COLORVAL         = g_pGlobalState->config.textColor->value();
@@ -51,7 +57,7 @@ index 218b809..7cd054b 100644
      const auto SIZE             = g_pGlobalState->config.barTextSize->value();
      const auto WEIGHT           = g_pGlobalState->config.barTextWeight->value();
      const auto FONT             = g_pGlobalState->config.barTextFont->value();
-@@ -616,7 +637,8 @@ void CHyprBar::renderPass(Render::CRenderContext& ctx, PHLMONITOR pMonitor, cons
+@@ -616,7 +639,8 @@ void CHyprBar::renderPass(Render::CRenderContext& ctx, PHLMONITOR pMonitor, cons
      const int  SCALEDTEXTSIZE = std::round(g_pGlobalState->config.barTextSize->value() * pMonitor->m_scale);
      const auto TITLE          = m_forcedTitle.value_or(PWINDOW->metadata().title());
      if (ENABLETITLE &&
@@ -61,7 +67,7 @@ index 218b809..7cd054b 100644
          m_szLastTitle = TITLE;
          renderBarTitle(BARBUF, pMonitor->m_scale);
          m_iLastScaledTextSize = SCALEDTEXTSIZE;
-@@ -725,6 +747,33 @@ void CHyprBar::setTitle(std::optional<std::string> title) {
+@@ -725,6 +749,48 @@ void CHyprBar::setTitle(std::optional<std::string> title) {
      damageEntire();
  }
  
@@ -76,7 +82,22 @@ index 218b809..7cd054b 100644
 +        return false;
 +
 +    if (PROTO::xdgDecoration) {
++        // Las claves del mapa son los xdg_toplevel de cada decoración, y pueden quedar colgando:
++        // si una app se cierra de golpe, su toplevel se destruye antes que su decoración, y leerlo
++        // tumbaba Hyprland. Solo se miran los xdg_toplevel vivos del cliente de esta ventana.
++        std::unordered_set<wl_resource*> live;
++        if (const auto CL = SURF->client())
++            wl_client_for_each_resource(
++                CL,
++                [](wl_resource* r, void* data) {
++                    if (std::string_view{wl_resource_get_class(r)} == "xdg_toplevel")
++                        static_cast<std::unordered_set<wl_resource*>*>(data)->insert(r);
++                    return WL_ITERATOR_CONTINUE;
++                },
++                &live);
 +        for (const auto& [res, deco] : PROTO::xdgDecoration->m_decorations) {
++            if (!live.contains(res) || !deco)
++                continue;
 +            const auto TL = CXDGToplevelResource::fromResource(res);
 +            if (!TL || !TL->m_owner || TL->m_owner->m_surface.lock() != SURF)
 +                continue;
@@ -95,7 +116,7 @@ index 218b809..7cd054b 100644
  void CHyprBar::updateRules() {
      const auto PWINDOW              = m_pWindow.lock();
      auto       prevHidden           = m_hidden;
-@@ -741,6 +790,10 @@ void CHyprBar::updateRules() {
+@@ -741,6 +807,10 @@ void CHyprBar::updateRules() {
      if (PWINDOW->m_ruleApplicator->m_otherProps.props.contains(g_pGlobalState->titleColorRuleIdx))
          m_bForcedTitleColor = CHyprColor(Config::ParserUtils::parseColor(PWINDOW->m_ruleApplicator->m_otherProps.props.at(g_pGlobalState->titleColorRuleIdx)->effect).value_or(0));
  
