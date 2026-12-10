@@ -40,7 +40,7 @@ ShellRoot {
     // órdenes externas: qs -c orbe ipc call panel toggle
     IpcHandler {
         target: "panel"
-        function toggle(): void { Ui.panelOpen = !Ui.panelOpen }
+        function toggle(): void { Ui.togglePanel("") }
     }
     IpcHandler {
         target: "theme"

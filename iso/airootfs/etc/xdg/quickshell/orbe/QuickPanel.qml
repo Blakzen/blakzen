@@ -11,7 +11,9 @@ PanelWindow {
     id: panel
     required property var bar
 
-    visible: Ui.panelOpen
+    // solo en una pantalla (Ui.panelScreen); si esa ya no está, en la primera
+    visible: Ui.panelOpen && (screen?.name === Ui.panelScreen
+                              || !Quickshell.screens.some(s => s.name === Ui.panelScreen) && screen === Quickshell.screens[0])
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "orbe-panel"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand      // para escribir la contraseña de la wifi

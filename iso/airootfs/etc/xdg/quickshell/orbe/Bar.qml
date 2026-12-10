@@ -18,7 +18,7 @@ PanelWindow {
     IdleInhibitor { window: bar; enabled: Ui.keepAwake }
 
     property bool hovering: false
-    readonly property bool revealed: !Ui.barHidden || hovering || Ui.panelOpen || Ui.launcherOpen || menu.visible || trayPop.visible
+    readonly property bool revealed: !Ui.barHidden || hovering || Ui.panelOpen && Ui.panelScreen === bar.screen.name || Ui.launcherOpen || menu.visible || trayPop.visible
 
     // apps en segundo plano (bandeja del sistema): las que piden atención, primero
     readonly property var trayItems: SystemTray.items.values
@@ -671,11 +671,11 @@ PanelWindow {
             id: statusButton
             anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
             width: status.implicitWidth + 24
-            active: Ui.panelOpen
+            active: Ui.panelOpen && Ui.panelScreen === bar.screen.name
             label: "Panel rápido. Son las " + Qt.formatDateTime(clock.date, "HH:mm")
                    + (Power.hasBattery ? ", batería al " + Power.percent + " %" : "")
                    + (Notifs.unread > 0 ? ", " + Notifs.unread + (Notifs.unread === 1 ? " aviso sin ver" : " avisos sin ver") : "")
-            onClicked: Ui.panelOpen = !Ui.panelOpen
+            onClicked: Ui.togglePanel(bar.screen.name)
             Row {
                 id: status
                 anchors.centerIn: parent

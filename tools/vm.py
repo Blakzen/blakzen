@@ -5,6 +5,7 @@ y permite ejecutar órdenes dentro y sacar capturas de pantalla.
   tools/vm.py start [--uefi]     arranca y espera a la consola
        [--disk]                  añade un disco virtual de 24 GB (.cache/vm/disk.qcow2) para el instalador
        [--new-disk]              lo mismo, pero vacío (borra el anterior)
+       [--dual]                  dos salidas de vídeo (para probar con dos pantallas)
        [--hdd]                   arranca el sistema instalado en ese disco, sin la ISO (no espera a la
                                  consola: comprobar con `dump`)
   tools/vm.py sh '<orden>'       ejecuta una orden como root dentro de la VM
@@ -121,7 +122,7 @@ def vnc_dump(path):
 DISK = os.path.join(RUN, "disk.qcow2")
 
 
-def start(uefi, flat=False, disk=False, new_disk=False, hdd=False):
+def start(uefi, flat=False, disk=False, new_disk=False, hdd=False, dual=False):
     isos = sorted(glob.glob(os.path.join(ROOT, "out", "*.iso")), key=os.path.getmtime)
     if not isos:
         sys.exit("No hay ISO en out/. Ejecuta ./build.sh primero.")
@@ -137,7 +138,7 @@ def start(uefi, flat=False, disk=False, new_disk=False, hdd=False):
     cmd = ["qemu-system-x86_64", "-enable-kvm", "-cpu", "host", "-smp", "4", "-m", "4G",
            *media,
            *(["-device", "virtio-vga,xres=1600,yres=1000"] if flat else
-             ["-device", "virtio-vga-gl,xres=1600,yres=1000", "-display", "egl-headless"]),
+             ["-device", "virtio-vga-gl,xres=1600,yres=1000" + (",max_outputs=2" if dual else ""), "-display", "egl-headless"]),
            "-vga", "none",
            "-serial", f"unix:{SERIAL},server,nowait", "-monitor", f"unix:{MONITOR},server,nowait",
            "-virtfs", f"local,path={SHELL_DIR},mount_tag=shell,security_model=none,readonly=on",
@@ -184,7 +185,7 @@ def main():
         sys.exit(__doc__)
     op, args = sys.argv[1], sys.argv[2:]
     if op == "start":
-        start("--uefi" in args, "--2d" in args, "--disk" in args, "--new-disk" in args, "--hdd" in args)
+        start("--uefi" in args, "--2d" in args, "--disk" in args, "--new-disk" in args, "--hdd" in args, "--dual" in args)
     elif op == "stop":
         stop()
     elif op == "sh":

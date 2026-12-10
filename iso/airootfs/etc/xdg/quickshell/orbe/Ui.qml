@@ -2,6 +2,7 @@ pragma Singleton
 
 import Quickshell
 import Quickshell.Io
+import Quickshell.Hyprland
 import QtQuick
 
 // Estado compartido del shell.
@@ -9,6 +10,16 @@ Singleton {
     id: ui
     property bool barHidden: false
     property bool panelOpen: false
+    // pantalla en la que está abierto: con varias, solo se abre en una (cada panel lleva su
+    // HyprlandFocusGrab y Hyprland solo admite uno; con dos se anulaban y el panel se cerraba al abrirse)
+    property string panelScreen: ""
+    // desde la barra de una pantalla, o sin pantalla (atajo, ipc): la que tiene el foco
+    function togglePanel(screenName) {
+        const s = screenName || Hyprland.focusedMonitor?.name || "";
+        if (panelOpen && panelScreen === s) { panelOpen = false; return; }
+        panelScreen = s;
+        panelOpen = true;
+    }
     property bool launcherOpen: false
     property bool monitorOpen: false
     property string monitorTab: "perf"        // perf | procs
