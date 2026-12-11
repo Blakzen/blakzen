@@ -9,5 +9,16 @@ _plymouth() {
     echo "==> Tema de arranque nuevo: regenerando el initramfs"
     mkinitcpio -P >/dev/null 2>&1 && { mkdir -p "${state%/*}"; echo "$sum" > "$state"; }
 }
-post_install() { _plymouth; }
-post_upgrade() { _plymouth; }
+# El llavero (gnome-keyring) se abre al entrar con la contraseña de la cuenta: pam_gnome_keyring en el
+# PAM de greetd (el archivo es del paquete greetd; solo se añaden las dos líneas si faltan).
+_llavero() {
+    local f=/etc/pam.d/greetd
+    [ -f "$f" ] || return 0
+    grep -q pam_gnome_keyring "$f" && return 0
+    awk '{ print }
+         /^auth[ \t]+include[ \t]+system-local-login/    { print "auth       optional     pam_gnome_keyring.so" }
+         /^session[ \t]+include[ \t]+system-local-login/ { print "session    optional     pam_gnome_keyring.so auto_start" }' "$f" > "$f.bzn" \
+        && cat "$f.bzn" > "$f"; rm -f "$f.bzn"
+}
+post_install() { _plymouth; _llavero; }
+post_upgrade() { _plymouth; _llavero; }

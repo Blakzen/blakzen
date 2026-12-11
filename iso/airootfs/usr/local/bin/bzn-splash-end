@@ -1,5 +1,7 @@
 #!/bin/sh
 # Espera (máx. 15 s) a que Hyprland esté en marcha y entonces cierra Plymouth dejando su imagen.
+# Sin plymouth en marcha (p. ej. con una NVIDIA en nouveau, ver el hook bzn-pantalla) no hay nada que hacer.
+plymouth --ping 2>/dev/null || exit 0
 i=0
 while [ $i -lt 150 ]; do
     ls /run/user/*/hypr/*/.socket.sock >/dev/null 2>&1 && break

@@ -124,12 +124,18 @@ case "${1:-}" in
         key=${2:-}; pk=${PKGS[$key]:-}
         [ -n "$pk" ] || { echo "LINEA Controlador desconocido"; exit 1; }
         echo "LINEA Instalando $pk…"
-        # sin -y: con la lista de paquetes recién descargada y el sistema sin actualizar, instalar uno
-        # solo deja el sistema a medias (lo nuevo pide versiones de lo demás que aún no están)
+        # -Syu: un sistema recién instalado no tiene la lista de paquetes (pacman -S no encontraría nada)
+        # y bajarla sin actualizar lo demás deja el sistema a medias (lo nuevo pide versiones que aún no
+        # están; con NVIDIA, el módulo tiene que ser del mismo núcleo que el instalado)
         # shellcheck disable=SC2086
-        pacman -S --needed --noconfirm --noprogressbar $pk 2>&1 | while IFS= read -r l; do [ -n "$l" ] && echo "LINEA $l"; done
+        pacman -Syu --needed --noconfirm --noprogressbar $pk 2>&1 | while IFS= read -r l; do [ -n "$l" ] && echo "LINEA $l"; done
         rc=${PIPESTATUS[0]}
         [ "$rc" = 0 ] && [ "$key" = huella ] && systemctl enable --now fprintd 2>/dev/null
+        # NVIDIA: el initramfs se rehace para que deje fuera nouveau (lo bloquea nvidia-utils)
+        if [ "$rc" = 0 ] && [ "$key" = nvidia ] && [ -f /etc/mkinitcpio.conf.d/blakzen.conf ]; then
+            echo "LINEA Preparando el arranque…"
+            mkinitcpio -P >/dev/null 2>&1 || rc=1
+        fi
         exit "$rc" ;;
     *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
