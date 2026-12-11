@@ -107,13 +107,13 @@ PanelWindow {
         }
     }
 
-    // ── modo avión: en muchos portátiles lo hace el propio firmware (la wifi se corta sola) y el
-    // escritorio solo se entera de que la radio está bloqueada. Al principio no se avisa.
+    // ── modo avión: la tecla la atiende el kernel (bloquea las radios) y el escritorio no la ve;
+    // Net avisa cuando la wifi y el Bluetooth cambian a la vez. Al principio no se avisa.
     property bool netReady: false
     Timer { interval: 6000; running: true; onTriggered: osd.netReady = true }
     Connections {
         target: Net
-        function onAirplaneChanged() {
+        function onAirplaneToggled() {
             if (osd.netReady) osd.show(Net.airplane ? "airplane" : "wifi-3", -1, Net.airplane ? "Modo avión activado" : "Modo avión desactivado");
         }
     }

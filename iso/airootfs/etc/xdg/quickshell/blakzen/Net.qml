@@ -15,8 +15,46 @@ Singleton {
         ?? devices.find(d => d.type === DeviceType.Wifi) ?? null
     readonly property var wired: devices.find(d => d.type === DeviceType.Wired && d.connected) ?? null
     readonly property bool wifiOn: Networking.wifiEnabled && Networking.wifiHardwareEnabled
-    // modo avión: la radio bloqueada por el interruptor (la tecla de avión del portátil)
-    readonly property bool airplane: !!wifi && !Networking.wifiHardwareEnabled
+    // ── modo avión ──
+    // La tecla de avión de los portátiles bloquea todas las radios en el kernel (rfkill), unas veces
+    // por software (la mayoría, también este ASUS) y otras por el firmware. Es modo avión si la wifi
+    // queda bloqueada y el Bluetooth también (o no hay); apagar solo la wifi desde el panel no lo es.
+    // «rfkill event» avisa de cada cambio (el usuario de la sesión puede leer /dev/rfkill).
+    property bool airplane: false
+    signal airplaneToggled()          // por la tecla: wifi y Bluetooth cambian a la vez
+    property var radios: ({})         // { wlan: [bloqueada…], bluetooth: […] }
+    Process {
+        id: rfEvents
+        running: true
+        command: ["rfkill", "event"]
+        stdout: SplitParser { onRead: rfDebounce.restart() }
+        onExited: rfRestart.start()   // si se cae, vuelve en un rato
+    }
+    Timer { id: rfRestart; interval: 5000; onTriggered: rfEvents.running = true }
+    Timer { id: rfDebounce; interval: 250; onTriggered: rfRead.running = true }
+    Process {
+        id: rfRead
+        command: ["env", "LC_ALL=C", "rfkill", "-rn", "-o", "TYPE,SOFT,HARD"]   // «blocked», sin traducir
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const r = {};
+                for (const l of text.trim().split("\n")) {
+                    const p = l.split(/\s+/);
+                    if (p.length < 3) continue;
+                    (r[p[0]] = r[p[0]] || []).push(p[1] === "blocked" || p[2] === "blocked");
+                }
+                const all = k => !!r[k] && r[k].length > 0 && r[k].every(b => b);
+                const was = net.radios;
+                const changed = k => JSON.stringify(r[k] || []) !== JSON.stringify(was[k] || []);
+                const air = all("wlan") && (all("bluetooth") || !r.bluetooth);
+                net.radios = r;
+                if (air !== net.airplane) {
+                    net.airplane = air;
+                    if (changed("wlan") && (changed("bluetooth") || !r.bluetooth)) net.airplaneToggled();
+                }
+            }
+        }
+    }
 
     // redes wifi: la conectada primero, después por intensidad; sin nombre fuera, sin repetidos
     readonly property var networks: {
@@ -30,8 +68,8 @@ Singleton {
 
     // icono de la barra: cable, wifi por intensidad, o apagado
     readonly property string icon: wired ? "ethernet"
-        : active ? "wifi-" + bars(active.signalStrength)
         : airplane ? "airplane"
+        : active ? "wifi-" + bars(active.signalStrength)
         : wifi && wifiOn ? "wifi-0"
         : wifi ? "wifi-off" : "ethernet"
     readonly property bool online: !!wired || !!active
