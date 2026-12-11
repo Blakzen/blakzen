@@ -952,6 +952,8 @@ FloatingWindow {
     }
     function longDate(ms) { return Qt.locale("es_ES").toString(new Date(ms), "d 'de' MMMM, HH:mm"); }
     property bool updAll: false        // lista del sistema entera o solo el principio
+    // si alguna actualización del sistema toca lo que arranca o está en uso, se instala al reiniciar
+    readonly property bool updNeedsReboot: Updates.system.some(u => Updates.critical.test(u.name))
 
     // ── datos: dispositivos (bzn-dispositivos) ──────────────
     property var devices: []           // [{ type, name, driver, ok }]
@@ -1831,6 +1833,11 @@ FloatingWindow {
                     width: parent.width; spacing: 12
                     Title { title: "Actualizaciones"; subtitle: "Sistema, apps y firmware de los dispositivos. Antes de cada actualización del sistema se guarda una copia para poder volver atrás." }
                     Text {
+                        visible: Updates.version !== ""
+                        text: "Tienes Blakzen " + Updates.version + "."
+                        color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.Medium }
+                    }
+                    Text {
                         visible: Ui.live
                         width: parent.width; wrapMode: Text.WordWrap
                         text: "En el sistema en vivo no se actualiza: los cambios se perderían al apagar. Instala Blakzen para tenerlo siempre al día."
@@ -1883,6 +1890,11 @@ FloatingWindow {
                                         : Updates.state === "net" ? "Conéctate a internet y vuelve a buscar."
                                         : Updates.state === "error" ? Updates.error
                                         : Updates.paused ? "En pausa hasta el " + win.longDate(Prefs.data.updatesPausedUntil) + "."
+                                        // un solo botón, y aquí se dice qué hará
+                                        : Updates.system.length > 0 && !Ui.live
+                                            ? (win.updNeedsReboot ? "Cambian partes del sistema que están en uso: se instalan al reiniciar, antes de entrar y sin nada abierto."
+                                                                  : "Se instalan ahora, sin reiniciar ni cerrar nada.")
+                                              + " Antes se guarda una copia del sistema."
                                         : "Última comprobación: " + win.ago(Updates.lastCheck) + "."
                                     color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
                                 }
@@ -1913,15 +1925,12 @@ FloatingWindow {
                                     text: "Reiniciar ahora"; primary: true
                                     onClicked: Power.reboot()
                                 }
+                                // núcleo, systemd, gráficos…: al reiniciar (sin nada en uso); el resto, en el momento
                                 Button {
                                     visible: !Ui.live && !Updates.pending && Updates.system.length > 0
-                                    text: "Reiniciar y actualizar"; primary: !Updates.rebootNeeded
-                                    onClicked: Updates.prepareReboot()
-                                }
-                                Button {
-                                    visible: !Ui.live && !Updates.pending && Updates.system.length > 0
-                                    text: "Actualizar ahora"
-                                    onClicked: Updates.installNow()
+                                    text: win.updNeedsReboot ? "Reiniciar y actualizar" : "Actualizar"
+                                    primary: !Updates.rebootNeeded
+                                    onClicked: win.updNeedsReboot ? Updates.prepareReboot() : Updates.installNow()
                                 }
                                 Button {
                                     visible: Updates.pending
@@ -2824,7 +2833,7 @@ FloatingWindow {
                             spacing: 4
                             Text { text: win.about.os || "Blakzen OS"; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(26); weight: Font.Bold } }
                             Text {
-                                text: win.about.live ? "Sistema en vivo" : "Versión " + (win.about.ver || "rolling")
+                                text: (win.about.live ? "Sistema en vivo · " : "") + "Versión " + (Updates.version || win.about.ver || "—")
                                 color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(14) }
                             }
                         }

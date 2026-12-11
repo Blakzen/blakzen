@@ -168,7 +168,7 @@ Scope {
                 if (r !== "") out.push({ name: "= " + r, detail: "Intro copia el resultado", icon: "accessories-calculator", run: () => root.copy(r) });
                 const match = e => (e.name + " " + (e.genericName ?? "") + " " + (e.keywords ?? []).join(" ")).toLowerCase().includes(q);
                 for (const e of DesktopEntries.applications.values.filter(e => !e.noDisplay && match(e))
-                        .sort((a, b) => a.name.localeCompare(b.name)).slice(0, q ? 6 : 7))
+                        .sort((a, b) => a.name.localeCompare(b.name)).slice(0, q ? 6 : 1000))
                     out.push({ name: e.name, detail: e.genericName ?? "", icon: e.icon, run: () => e.execute() });
                 if (q.length >= 3) {
                     const pq = root.plain(q);
@@ -308,55 +308,82 @@ Scope {
 
                 Item { width: 1; height: 6 }
 
-                // Apps y Portapapeles
-                Repeater {
-                    model: root.mode === "emoji" ? [] : win.results
-                    Item {
-                        id: row
-                        required property var modelData
-                        required property int index
+                // Apps y Portapapeles. Sin buscar salen todas las apps: la lista se desplaza y sigue a la
+                // selección del teclado
+                Item {
+                    width: column.width
+                    height: resultList.height
+                    visible: root.mode !== "emoji"
+                    ListView {
+                        id: resultList
                         width: column.width
-                        height: 48
-                        Rectangle {
-                            anchors { fill: parent; leftMargin: 6; rightMargin: 6 }
-                            radius: 10
-                            color: row.index === win.selected ? Theme.alpha(Theme.accent, 0.14) : "transparent"
-                            IconImage {
-                                id: icon
-                                anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
-                                implicitSize: 24
-                                source: Quickshell.iconPath(row.modelData.icon, "text-x-generic")
-                            }
-                            Text {
-                                id: rowName
-                                anchors { left: icon.right; leftMargin: 14; verticalCenter: parent.verticalCenter }
-                                width: Math.min(implicitWidth, parent.width - 14 - 24 - 14 - 16 - Math.min(rowDetail.implicitWidth, parent.width * 0.4) - 16)
-                                elide: Text.ElideRight
-                                text: row.modelData.name
-                                color: Theme.text
-                                font { family: Theme.ui; pixelSize: Theme.px(15); weight: Font.Medium }
-                            }
-                            Text {
-                                id: rowDetail
-                                anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
-                                width: Math.min(implicitWidth, parent.width * 0.4)
-                                elide: Text.ElideLeft
-                                horizontalAlignment: Text.AlignRight
-                                text: row.modelData.detail
-                                color: Theme.dim
-                                font { family: Theme.ui; pixelSize: Theme.px(13) }
-                            }
-                            MouseArea {
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                // solo al mover el ratón: que el puntero esté encima al abrir no cambia la selección
-                                onPositionChanged: win.selected = row.index
-                                onClicked: { win.selected = row.index; win.activate(); }
+                        height: Math.min(contentHeight, 48 * 8)
+                        visible: root.mode !== "emoji"
+                        clip: true
+                        interactive: contentHeight > height
+                        boundsBehavior: Flickable.StopAtBounds
+                        model: root.mode === "emoji" ? [] : win.results
+                        Connections {
+                            target: win
+                            function onSelectedChanged() { resultList.positionViewAtIndex(win.selected, ListView.Contain) }
+                        }
+                        onModelChanged: positionViewAtBeginning()
+                        delegate: Item {
+                            id: row
+                            required property var modelData
+                            required property int index
+                            width: column.width
+                            height: 48
+                            Rectangle {
+                                anchors { fill: parent; leftMargin: 6; rightMargin: 6 }
+                                radius: 10
+                                color: row.index === win.selected ? Theme.alpha(Theme.accent, 0.14) : "transparent"
+                                IconImage {
+                                    id: icon
+                                    anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
+                                    implicitSize: 24
+                                    source: Quickshell.iconPath(row.modelData.icon, "text-x-generic")
+                                }
+                                Text {
+                                    id: rowName
+                                    anchors { left: icon.right; leftMargin: 14; verticalCenter: parent.verticalCenter }
+                                    width: Math.min(implicitWidth, parent.width - 14 - 24 - 14 - 16 - Math.min(rowDetail.implicitWidth, parent.width * 0.4) - 16)
+                                    elide: Text.ElideRight
+                                    text: row.modelData.name
+                                    color: Theme.text
+                                    font { family: Theme.ui; pixelSize: Theme.px(15); weight: Font.Medium }
+                                }
+                                Text {
+                                    id: rowDetail
+                                    anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
+                                    width: Math.min(implicitWidth, parent.width * 0.4)
+                                    elide: Text.ElideLeft
+                                    horizontalAlignment: Text.AlignRight
+                                    text: row.modelData.detail
+                                    color: Theme.dim
+                                    font { family: Theme.ui; pixelSize: Theme.px(13) }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    // solo al mover el ratón: que el puntero esté encima al abrir no cambia la selección
+                                    onPositionChanged: win.selected = row.index
+                                    onClicked: { win.selected = row.index; win.activate(); }
+                                }
                             }
                         }
                     }
-                }
 
+                    // barra de desplazamiento fina, solo si hay más de lo que cabe
+                    Rectangle {
+                        visible: resultList.interactive
+                        x: parent.width - 6
+                        width: 3; radius: 1.5
+                        color: Theme.alpha(Theme.text, 0.25)
+                        y: resultList.visibleArea.yPosition * resultList.height
+                        height: resultList.visibleArea.heightRatio * resultList.height
+                    }
+                }
                 // Emojis
                 Grid {
                     visible: root.mode === "emoji"

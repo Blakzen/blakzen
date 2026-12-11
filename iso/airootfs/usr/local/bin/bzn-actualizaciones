@@ -9,6 +9,7 @@
 #                y al final ESTADO ok | ESTADO red (sin conexión) | ESTADO error texto
 #   historial    las últimas actualizaciones del sistema: fecha (epoch)|nº de paquetes|paquetes
 #   pendiente    sale con 0 si hay una actualización preparada para el próximo reinicio
+#   fallo        «fecha (epoch)|motivo» si el último arranque de actualización no pudo instalar
 #
 # Como administrador (pkexec), con «LINEA texto» y «PROGRESO n» para la barra de Ajustes:
 #   ahora        instala ya las del sistema (pacman -Syu)
@@ -22,6 +23,7 @@ set -uo pipefail
 export LC_ALL=C.UTF-8
 MARK=/system-update                 # si existe, systemd arranca en system-update.target
 LOG=/var/log/blakzen-actualizacion.log
+FAIL=/var/lib/blakzen/fallo-actualizacion   # «fecha|motivo» del último intento al reiniciar que falló
 
 line() { printf 'LINEA %s\n' "$*"; }
 need_root() { [ "$(id -u)" = 0 ] || { echo "LINEA Hace falta ser administrador"; exit 126; }; }
@@ -64,6 +66,8 @@ for dev in d.get("Devices", []):
     # checkupdates: 0 hay, 2 no hay, 1 error
     if [ "$rc" = 0 ] || [ "$rc" = 2 ]; then echo "ESTADO ok"
     elif grep -qiE "resolve|connect|timed out|Could not|failed retrieving|download" "$err"; then echo "ESTADO red"
+    elif grep -q "Cannot fetch updates" "$err"; then
+        echo "ESTADO error No se pudo leer la lista de actualizaciones de los servidores. Prueba otra vez en un rato; si sigue, crea un informe en Ajustes › Sistema › Informe de errores."
     else echo "ESTADO error $(tail -1 "$err" | sed 's/^==> ERROR: //')"; fi
     rm -f "$err" ;;
 historial)
@@ -81,6 +85,10 @@ ahora)
     need_root
     line "Buscando lo último…"
     pacman_run -Syu; rc=$?
+    # pacman no fuerza la escritura: si se va la luz justo después, en btrfs pueden quedar archivos
+    # vacíos (pasó en la VM con /etc/pacman.d/blakzen-arch y dejó de poder actualizar)
+    sync
+    [ $rc = 0 ] && rm -f "$FAIL"
     [ $rc = 0 ] && line "Actualizado" || line "La actualización no terminó (código $rc)"
     exit $rc ;;
 reiniciar)
@@ -89,6 +97,7 @@ reiniciar)
     pacman_run -Syuw; rc=$?
     [ $rc = 0 ] || { line "No se pudieron descargar"; exit $rc; }
     mkdir -p /var/lib/blakzen
+    rm -f "$FAIL"
     ln -sfn /var/lib/blakzen /system-update
     line "Listo: se instalarán al reiniciar" ;;
 cancelar)
@@ -114,8 +123,27 @@ offline)
             "LINEA "*) echo "${l#LINEA }" >> "$LOG" ;;
         esac
     done
-    msg "Actualizaciones instaladas. Reiniciando…"
-    sync ;;   # el reinicio lo hace systemd (SuccessAction= en blakzen-actualizacion.service)
+    rc=${PIPESTATUS[0]}
+    if [ "$rc" = 0 ]; then
+        rm -f "$FAIL"
+        msg "Actualizaciones instaladas. Reiniciando…"
+    else
+        # Ajustes lo enseña («La actualización no terminó») en vez de darla por hecha
+        why=$(tac "$LOG" | sed '/^── /q' | grep -i "error" | head -1 | sed 's/^error: //')
+        case "$why" in
+            *"conflicting files"*) why="Hay archivos del sistema que chocan con los de la actualización." ;;
+            *"invalid or corrupted"*|*"signature"*) why="Un paquete no pasó la comprobación de firma." ;;
+            *"not enough free disk space"*|*"No space"*) why="No hay espacio libre suficiente en el disco." ;;
+            "") why="pacman terminó con el código $rc." ;;
+        esac
+        mkdir -p "${FAIL%/*}"
+        echo "$(date +%s)|$why" > "$FAIL"
+        msg "No se pudieron instalar las actualizaciones. Reiniciando…"
+    fi
+    sync
+    exit "$rc" ;;   # el reinicio lo hace systemd (SuccessAction=/FailureAction= en blakzen-actualizacion.service)
+fallo)
+    [ -s "$FAIL" ] && cat "$FAIL" ;;
 *)
     sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

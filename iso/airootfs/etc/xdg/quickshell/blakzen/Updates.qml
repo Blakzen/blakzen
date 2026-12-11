@@ -25,6 +25,15 @@ Singleton {
     property string job: ""
     property string line: ""
     property int progress: -1
+    // versión de Blakzen: la del paquete del escritorio (fecha y hora de construcción), que es lo que
+    // cambia con cada actualización; os-release es de la ISO y no se mueve
+    property string version: ""
+    Process {
+        id: verProc
+        running: true
+        command: ["sh", "-c", "pacman -Q blakzen-desktop 2>/dev/null | awk '{ sub(/-[0-9.]+$/, \"\", $2); print $2 }'"]
+        stdout: StdioCollector { onStreamFinished: upd.version = text.trim() }
+    }
 
     readonly property bool paused: (Prefs.data.updatesPausedUntil || 0) > Date.now()
     // paquetes que solo se usan de verdad tras reiniciar
@@ -131,7 +140,22 @@ Singleton {
     }
 
     // ── historial y estado guardado ──
-    function readHistory() { hist.running = true; pend.running = true; }
+    function readHistory() { hist.running = true; pend.running = true; verProc.running = true; failed.running = true; }
+    // el último «Reiniciar y actualizar» no pudo instalar: se dice, con el motivo
+    Process {
+        id: failed
+        command: ["bzn-actualizaciones", "fallo"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (!/^\d+\|/.test(text.trim()) || upd.job) return;
+                const p = text.trim().split("|");
+                const d = new Date(parseInt(p[0]) * 1000);
+                upd.state = "failed";
+                upd.line = "Al reiniciar el " + d.toLocaleDateString(Qt.locale("es_ES"), "d 'de' MMMM") + " no se pudieron instalar: "
+                    + p.slice(1).join("|") + " El sistema sigue como estaba. Vuelve a buscar para intentarlo otra vez.";
+            }
+        }
+    }
     Process {
         id: hist
         command: ["bzn-actualizaciones", "historial"]
