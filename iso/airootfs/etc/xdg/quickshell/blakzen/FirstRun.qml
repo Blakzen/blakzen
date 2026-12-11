@@ -1,4 +1,5 @@
 import Quickshell
+import Quickshell.Networking
 import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
@@ -109,9 +110,17 @@ PanelWindow {
         command: ["test", "-e", first.mark]
         onExited: code => { if (code !== 0) first.open = true; }
     }
+    // terminado o «No volver a mostrar»: no sale más al iniciar sesión (sigue en el lanzador,
+    // «Primeros pasos»)
     function done() {
         open = false;
         Quickshell.execDetached(["sh", "-c", "mkdir -p \"$(dirname \"$1\")\" && touch \"$1\"", "sh", mark]);
+    }
+    // «Más tarde» o Esc: se cierra sin marcarlo, así que vuelve a salir en el próximo inicio de sesión
+    function later() {
+        open = false;
+        Quickshell.execDetached(["notify-send", "-a", "Blakzen", "-i", "blakzen-welcome", "Primeros pasos",
+            "Volverá a salir al iniciar sesión. También lo tienes en el lanzador: «Primeros pasos»."]);
     }
 
     // los de Blakzen y una foto de cada sección; el resto, en Ajustes → Apariencia
@@ -153,7 +162,7 @@ PanelWindow {
     Item {
         anchors.fill: parent
         focus: first.open
-        Keys.onEscapePressed: first.done()
+        Keys.onEscapePressed: first.later()
         Keys.onRightPressed: if (first.page < first.pages - 1 && first.browserProgress < 0) first.next()
         Keys.onLeftPressed: if (first.page > 0 && first.browserProgress < 0) first.page--
 
@@ -237,11 +246,38 @@ PanelWindow {
                 Heading { title: "Conéctate a internet"; subtitle: Net.online ? "Ya estás conectado." : "Para instalar un navegador, actualizaciones y controladores. Puedes saltarlo y hacerlo luego." }
                 Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: 460; height: Math.min(360, wl.implicitHeight + 24); radius: 18
+                    width: 460; height: Math.min(360, Math.max(wl.implicitHeight, noNets.visible ? noNets.implicitHeight : 0) + 24); radius: 18
                     color: Theme.alpha(Theme.text, 0.05)
                     border { width: 1; color: Theme.border }
                     clip: true
-                    WifiList { id: wl; x: 12; y: 12; width: parent.width - 24; active: first.step === "red" }
+                    WifiList { id: wl; x: 12; y: 12; width: parent.width - 24; active: first.step === "red"; scan: first.step === "red" && first.visible }
+                    // sin redes en la lista: se dice por qué (sin tarjeta, wifi apagada o aún buscando)
+                    Column {
+                        id: noNets
+                        x: 12; y: 12; width: parent.width - 24
+                        visible: wl.shown.length === 0
+                        spacing: 10
+                        topPadding: 8; bottomPadding: 8
+                        Text {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.WordWrap
+                            text: !Net.wifi ? "No hay tarjeta wifi. Conecta un cable de red, o sigue sin conexión."
+                                : !Networking.wifiHardwareEnabled ? "La wifi está apagada con el interruptor o la tecla del equipo."
+                                : !Net.wifiOn ? "La wifi está apagada."
+                                : "Buscando redes…"
+                            color: Theme.dim
+                            font { family: Theme.ui; pixelSize: Theme.px(14) }
+                        }
+                        Rectangle {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            visible: Net.wifi !== null && Networking.wifiHardwareEnabled && !Net.wifiOn
+                            width: onText.implicitWidth + 32; height: 34; radius: 17
+                            color: onArea.containsMouse ? Qt.lighter(Theme.accent, 1.08) : Theme.accent
+                            Text { id: onText; anchors.centerIn: parent; text: "Encender la wifi"; color: Theme.onAccent; font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.Medium } }
+                            MouseArea { id: onArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Net.setWifi(true) }
+                        }
+                    }
                 }
             }
 
@@ -387,12 +423,22 @@ PanelWindow {
             // navegación
             Item {
                 width: parent.width; height: 40
-                Text {
+                Row {
                     anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                     visible: first.browserProgress < 0
-                    text: "Saltar"; color: skipArea.containsMouse ? Theme.text : Theme.dim
-                    font { family: Theme.ui; pixelSize: Theme.px(14) }
-                    MouseArea { id: skipArea; anchors { fill: parent; margins: -8 } hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: first.done() }
+                    spacing: 10
+                    Text {
+                        text: "Más tarde"; color: laterArea.containsMouse ? Theme.text : Theme.dim
+                        font { family: Theme.ui; pixelSize: Theme.px(14) }
+                        MouseArea { id: laterArea; anchors { fill: parent; margins: -8 } hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: first.later() }
+                    }
+                    Text { visible: first.step !== "listo"; text: "·"; color: Theme.second; font { family: Theme.ui; pixelSize: Theme.px(14) } }
+                    Text {
+                        visible: first.step !== "listo"
+                        text: "No volver a mostrar"; color: neverArea.containsMouse ? Theme.text : Theme.second
+                        font { family: Theme.ui; pixelSize: Theme.px(14) }
+                        MouseArea { id: neverArea; anchors { fill: parent; margins: -8 } hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: first.done() }
+                    }
                 }
                 Row {
                     anchors.centerIn: parent

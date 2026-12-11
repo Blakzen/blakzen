@@ -56,6 +56,7 @@ APPS = {
     # apps de Blakzen
     "blakzen-calculator": f'<rect {S} x="40" y="30" width="48" height="68" rx="9"/><path {S} d="M50 46h28"/>'
                        + "".join(f'<circle {F} cx="{x}" cy="{y}" r="4"/>' for y in (64, 76, 88) for x in (52, 64, 76)),
+    "blakzen-welcome": f'<path {S} d="M64 30c3 18 9 24 27 27-18 3-24 9-27 27-3-18-9-24-27-27 18-3 24-9 27-27z"/><circle fill="{ACC}" cx="92" cy="88" r="6"/>',
     "blakzen-archive": f'<rect {S} x="32" y="36" width="64" height="16" rx="5"/><path {S} d="M38 52v34a6 6 0 0 0 6 6h40a6 6 0 0 0 6-6V52"/><path {S} d="M56 66h16"/>',
     # apps de GNOME que lleva Blakzen, con la misma baldosa que el resto
     "org.gnome.Loupe": f'<rect {S} x="32" y="38" width="64" height="52" rx="9"/><path {S} d="M38 84l17-17 12 12 8-8 15 15"/><circle {F} cx="79" cy="55" r="5.5"/>',

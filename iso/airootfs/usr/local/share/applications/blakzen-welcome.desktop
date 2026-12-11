@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Primeros pasos
+GenericName=Asistente de bienvenida
+Comment=Aspecto, conexión, navegador, actualizaciones y atajos de Blakzen
+Keywords=bienvenida;asistente;inicio;primeros;pasos;configurar;navegador;tutorial;ayuda;
+Icon=blakzen-welcome
+Exec=qs -c blakzen ipc call firstrun open
+Terminal=false
+Categories=System;Settings;

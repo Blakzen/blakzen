@@ -8,6 +8,11 @@ Column {
     id: list
     property int limit: 6
     property bool active: true          // al desactivarse se pliega lo desplegado
+    // pide a Net que busque redes mientras está a true (donde no lo cubren el panel ni Ajustes)
+    property bool scan: false
+    onScanChanged: Net.scanUsers += scan ? 1 : -1
+    Component.onCompleted: if (scan) Net.scanUsers++
+    Component.onDestruction: if (scan) Net.scanUsers--
 
     // red desplegada (contraseña u opciones) y la última que falló
     property string expanded: ""

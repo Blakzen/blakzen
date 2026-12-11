@@ -145,6 +145,8 @@ Singleton {
         hiddenCmd.running = true;
     }
 
-    // buscar redes solo mientras alguien las está mirando (panel rápido o Ajustes › Red)
-    Binding { when: net.wifi !== null; target: net.wifi; property: "scannerEnabled"; value: Ui.panelOpen || Ui.settingsOpen && Ui.settingsSection === "red" }
+    // buscar redes solo mientras alguien las está mirando: panel rápido, Ajustes › Red o una lista
+    // con «scan» (el paso de red del asistente de primer inicio)
+    property int scanUsers: 0
+    Binding { when: net.wifi !== null; target: net.wifi; property: "scannerEnabled"; value: Ui.panelOpen || Ui.settingsOpen && Ui.settingsSection === "red" || net.scanUsers > 0 }
 }
