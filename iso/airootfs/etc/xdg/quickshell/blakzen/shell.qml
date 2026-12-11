@@ -45,8 +45,8 @@ ShellRoot {
     IpcHandler {
         target: "theme"
         function accent(index: int): void { Theme.accentIndex = Math.max(0, Math.min(Theme.accentsDark.length - 1, index)) }
-        function mode(name: string): void { if (name === "light" || name === "dark") Theme.mode = name }
-        function toggleMode(): void { Theme.mode = Theme.light ? "dark" : "light" }
+        function mode(name: string): void { if (name === "light" || name === "dark") Theme.setMode(name); else if (name === "auto") Theme.setAuto() }
+        function toggleMode(): void { Theme.setMode(Theme.light ? "dark" : "light") }
     }
     IpcHandler {
         target: "monitor"

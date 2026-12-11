@@ -34,6 +34,7 @@ Singleton {
         printErrors: false
         onAdapterUpdated: writeAdapter()
         onLoadFailed: error => { if (error === FileViewError.FileNotFound) writeAdapter(); }
+        onLoaded: prefs.migrate()
 
         JsonAdapter {
             id: adapter
@@ -77,8 +78,14 @@ Singleton {
             property bool screenReader: false
             property real zoomLevel: 2              // último aumento de la lupa
             // panel rápido: qué casillas y barras se ven, en orden (Ajustes → Panel rápido)
-            property var quickTiles: ["wifi", "bt", "dnd", "mute", "light", "night", "tiling", "awake", "record", "monitor"]
+            property var quickTiles: prefs.defaultTiles
             property var quickRows: ["volume", "brightness", "accent"]
+            // versión de quickTiles: al subirla se añade lo nuevo a quien ya tenía su lista guardada
+            property int quickTilesVersion: 0
+            // barra oculta (asoma al acercar el ratón al borde)
+            property bool barHidden: false
+            // modo claro u oscuro según la salida y la puesta del sol (Theme y Sun)
+            property bool themeAuto: false
             // actualizaciones: buscar solas, en pausa hasta (ms) y lo último que se avisó
             property bool updatesAuto: true
             property real updatesPausedUntil: 0
@@ -116,6 +123,8 @@ Singleton {
     }
 
     // ── panel rápido ──────────────────────────────────────────
+    // el Monitor se abre con clic derecho en la barra; su hueco es para «Ocultar la barra»
+    readonly property var defaultTiles: ["wifi", "bt", "dnd", "mute", "light", "night", "tiling", "awake", "record", "bar"]
     // todo lo que puede ir en el panel; lo que se ve y su orden está en data.quickTiles/quickRows
     readonly property var quickCatalog: ({
         tiles: [
@@ -124,7 +133,8 @@ Singleton {
             { key: "mic", name: "Micrófono" }, { key: "light", name: "Modo claro" },
             { key: "night", name: "Luz nocturna" }, { key: "tiling", name: "Ordenar ventanas" },
             { key: "awake", name: "No suspender" }, { key: "record", name: "Grabar pantalla" },
-            { key: "monitor", name: "Monitor" }, { key: "zoom", name: "Lupa" }
+            { key: "monitor", name: "Monitor" }, { key: "zoom", name: "Lupa" },
+            { key: "bar", name: "Ocultar la barra" }
         ],
         rows: [
             { key: "volume", name: "Volumen" }, { key: "brightness", name: "Brillo" },
@@ -148,8 +158,19 @@ Singleton {
         list.splice(i, 1); list.splice(j, 0, key);
         if (kind === "tiles") adapter.quickTiles = list; else adapter.quickRows = list;
     }
+    // listas del panel guardadas con versiones anteriores: «Ocultar la barra» ocupa el sitio del Monitor
+    function migrate() {
+        if (adapter.quickTilesVersion >= 2) return;
+        const list = (adapter.quickTiles || []).slice();
+        if (list.indexOf("bar") < 0) {
+            const i = list.indexOf("monitor");
+            if (i >= 0) list[i] = "bar"; else list.push("bar");
+            adapter.quickTiles = list;
+        }
+        adapter.quickTilesVersion = 2;
+    }
     function resetQuick() {
-        adapter.quickTiles = ["wifi", "bt", "dnd", "mute", "light", "night", "tiling", "awake", "record", "monitor"];
+        adapter.quickTiles = defaultTiles;
         adapter.quickRows = ["volume", "brightness", "accent"];
     }
 

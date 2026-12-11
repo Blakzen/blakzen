@@ -11,6 +11,17 @@ Singleton {
 
     property string mode: "dark"
     readonly property bool light: mode === "light"
+    // automático: claro de día y oscuro de noche (Sun); elegir uno a mano lo quita
+    readonly property bool auto: !greeter && Prefs.data.themeAuto
+    function setMode(m) { Prefs.data.themeAuto = false; mode = m; }
+    function setAuto() { Prefs.data.themeAuto = true; syncSun(); }
+    function syncSun() { if (auto && Sun.ready) mode = Sun.day ? "light" : "dark"; }
+    onAutoChanged: syncSun()
+    Connections {
+        target: theme.auto ? Sun : null
+        function onDayChanged() { theme.syncSun() }
+        function onReadyChanged() { theme.syncSun() }
+    }
     property int accentIndex: 0
 
     // Cada acento tiene dos tonos: el claro luce sobre fondo oscuro y el profundo sobre fondo claro.
@@ -82,6 +93,7 @@ Singleton {
             onStreamFinished: {
                 const [m, i] = text.trim().split(" ");
                 if (m === "light" || m === "dark") theme.mode = m;
+                theme.syncSun();
                 const n = parseInt(i);
                 if (n >= 0 && n < theme.accentsDark.length) theme.accentIndex = n;
                 theme.loaded = true;

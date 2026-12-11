@@ -185,15 +185,15 @@ PanelWindow {
                     anchors.horizontalCenter: parent.horizontalCenter
                     spacing: 12
                     Repeater {
-                        model: [{ key: "dark", name: "Oscuro" }, { key: "light", name: "Claro" }]
+                        model: [{ key: "dark", name: "Oscuro" }, { key: "light", name: "Claro" }, { key: "auto", name: "Automático" }]
                         Rectangle {
                             required property var modelData
-                            readonly property bool on: Theme.mode === modelData.key
+                            readonly property bool on: modelData.key === "auto" ? Theme.auto : !Theme.auto && Theme.mode === modelData.key
                             width: 130; height: 40; radius: 12
                             color: on ? Theme.alpha(Theme.accent, 0.16) : Theme.alpha(Theme.text, 0.06)
                             border { width: 1; color: on ? Theme.alpha(Theme.accent, 0.6) : "transparent" }
                             Text { anchors.centerIn: parent; text: parent.modelData.name; color: parent.on ? Theme.accent : Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.Medium } }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Theme.mode = parent.modelData.key }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: parent.modelData.key === "auto" ? Theme.setAuto() : Theme.setMode(parent.modelData.key) }
                         }
                     }
                     Item { width: 18; height: 1 }

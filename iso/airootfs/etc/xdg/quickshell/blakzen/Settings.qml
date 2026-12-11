@@ -2236,18 +2236,30 @@ FloatingWindow {
                     Row {
                         spacing: 14
                         Repeater {
-                            model: [{ key: "dark", name: "Oscuro" }, { key: "light", name: "Claro" }]
+                            model: [{ key: "dark", name: "Oscuro" }, { key: "light", name: "Claro" }, { key: "auto", name: "Automático" }]
                             Column {
                                 required property var modelData
-                                readonly property bool on: Theme.mode === modelData.key
+                                readonly property bool isAuto: modelData.key === "auto"
+                                readonly property bool on: isAuto ? Theme.auto : !Theme.auto && Theme.mode === modelData.key
                                 readonly property bool dark: modelData.key === "dark"
                                 spacing: 8
                                 Rectangle {
                                     width: 200; height: 124; radius: 14
                                     color: dark ? "#0b0c11" : "#eef0f4"
+                                    // automático: mitad noche, mitad día
+                                    gradient: isAuto ? autoGrad : null
+                                    Gradient {
+                                        id: autoGrad
+                                        orientation: Gradient.Horizontal
+                                        GradientStop { position: 0.5; color: "#0b0c11" }
+                                        GradientStop { position: 0.501; color: "#eef0f4" }
+                                    }
                                     border { width: on ? 2 : 1; color: on ? Theme.accent : Theme.alpha(Theme.text, 0.12) }
+                                    Icon { visible: isAuto; x: 50 - width / 2; anchors.verticalCenter: parent.verticalCenter; width: 34; height: 34; sourceSize { width: 68; height: 68 } source: Qt.resolvedUrl("icons/moon.svg"); tint: "#e9ebf1" }
+                                    Icon { visible: isAuto; x: 150 - width / 2; anchors.verticalCenter: parent.verticalCenter; width: 34; height: 34; sourceSize { width: 68; height: 68 } source: Qt.resolvedUrl("icons/sun.svg"); tint: "#14161d" }
                                     // miniatura: una ventana y la barra
                                     Rectangle {
+                                        visible: !isAuto
                                         x: 18; y: 16; width: 120; height: 70; radius: 8
                                         color: dark ? "#161821" : "#ffffff"
                                         Rectangle { x: 10; y: 12; width: 60; height: 6; radius: 3; color: dark ? "#e9ebf1" : "#14161d"; opacity: 0.8 }
@@ -2256,15 +2268,24 @@ FloatingWindow {
                                         Rectangle { x: 10; y: 52; width: 30; height: 10; radius: 5; color: dark ? Theme.accentsDark[Theme.accentIndex] : Theme.accentsLight[Theme.accentIndex] }
                                     }
                                     Rectangle {
+                                        visible: !isAuto
                                         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 8 }
                                         height: 16; radius: 6
                                         color: dark ? "#1a1c25" : "#ffffff"
                                     }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Theme.mode = modelData.key }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: isAuto ? Theme.setAuto() : Theme.setMode(modelData.key) }
                                 }
                                 Text { text: modelData.name; color: on ? Theme.accent : Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14); weight: on ? Font.DemiBold : Font.Normal } }
                             }
                         }
+                    }
+                    Text {
+                        visible: Theme.auto
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: !Sun.ready ? "No sé cuándo anochece en tu zona horaria (" + (Sun.zone || "sin zona") + "), así que se queda como está. Elige la zona en Ajustes › Fecha y hora."
+                            : Sun.rise < 0 || Sun.set < 0 ? (Sun.polarDay ? "Hoy no se pone el sol donde estás: modo claro todo el día." : "Hoy no sale el sol donde estás: modo oscuro todo el día.")
+                            : "Claro desde las " + Sun.clock(Sun.rise) + " y oscuro desde las " + Sun.clock(Sun.set) + ", con la salida y la puesta del sol de hoy en tu zona horaria (" + Sun.city + "). No se usa tu ubicación."
+                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
                     }
                     Label { text: "Color de acento" }
                     Card {
@@ -2290,6 +2311,15 @@ FloatingWindow {
                                     MouseArea { anchors { fill: parent; margins: -4 } cursorShape: Qt.PointingHandCursor; onClicked: Theme.accentIndex = parent.index }
                                 }
                             }
+                        }
+                    }
+                    Label { text: "Barra" }
+                    Card {
+                        Setting {
+                            first: true
+                            title: "Ocultar la barra"
+                            subtitle: "Deja toda la pantalla para las ventanas: la barra asoma al llevar el ratón al borde de abajo. También está en el panel rápido."
+                            Switch { checked: Ui.barHidden; onToggled: Ui.barHidden = !Ui.barHidden }
                         }
                     }
                     Label { text: "Fondo de pantalla" }
@@ -2384,15 +2414,6 @@ FloatingWindow {
                             + "Las fotos que añades se guardan aparte, así que puedes borrar o mover la original; también salen aquí las últimas de tu carpeta Imágenes."
                         color: Theme.dim
                         font { family: Theme.ui; pixelSize: Theme.px(13) }
-                    }
-                    Label { text: "Barra" }
-                    Card {
-                        Setting {
-                            first: true
-                            title: "Ocultar la barra"
-                            subtitle: "Deja toda la pantalla para las ventanas."
-                            Switch { checked: Ui.barHidden; onToggled: Ui.barHidden = !Ui.barHidden }
-                        }
                     }
                 }
 

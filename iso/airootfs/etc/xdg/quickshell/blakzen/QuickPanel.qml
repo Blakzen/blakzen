@@ -64,6 +64,7 @@ PanelWindow {
         case "record": return { title: "Grabar pantalla", subtitle: Recorder.recording ? "grabando · " + Recorder.elapsed : "clic o arrastrar",
                                 on: Recorder.recording };
         case "monitor": return { title: "Monitor", subtitle: "rendimiento", on: Ui.monitorOpen };
+        case "bar": return { title: "Ocultar la barra", subtitle: Ui.barHidden ? "asoma en el borde" : "siempre visible", on: Ui.barHidden };
         case "zoom": return { title: "Lupa", subtitle: A11y.zoomOn ? Math.round(A11y.zoom * 100) + " %" : "apagada", on: A11y.zoomOn };
         }
         return null;
@@ -75,13 +76,14 @@ PanelWindow {
         case "dnd": Notifs.setDnd(!Notifs.dnd); break;
         case "mute": if (panel.sink?.audio) panel.sink.audio.muted = !panel.sink.audio.muted; break;
         case "mic": if (panel.source?.audio) panel.source.audio.muted = !panel.source.audio.muted; break;
-        case "light": Theme.mode = Theme.light ? "dark" : "light"; break;
+        case "light": Theme.setMode(Theme.light ? "dark" : "light"); break;
         case "night": NightLight.setEnabled(!NightLight.enabled); break;
         case "tiling": Ui.setTiling(!Ui.tiling); break;
         case "awake": Ui.keepAwake = !Ui.keepAwake; break;
         case "record": Ui.panelOpen = false; Recorder.toggle(); break;
         case "monitor": Ui.monitorOpen = !Ui.monitorOpen; Ui.panelOpen = false; break;
         case "zoom": A11y.toggleZoom(); break;
+        case "bar": Ui.barHidden = !Ui.barHidden; break;
         }
     }
 

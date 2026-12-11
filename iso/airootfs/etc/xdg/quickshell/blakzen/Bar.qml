@@ -298,19 +298,21 @@ PanelWindow {
     exclusiveZone: revealed ? Theme.barHeight + Theme.gap : 0
     color: "transparent"
 
-    // menú de una app de la barra (clic derecho)
+    // menú del clic derecho: el de una app («app») o el de la propia barra (app vacía), donde se pinchó
     PopupWindow {
         id: menu
         property string app: ""
         property Item source: null
+        property real atX: -1
         visible: false
         anchor.item: source
-        anchor.rect.x: source ? source.width / 2 - width / 2 : 0
+        anchor.rect.x: !source ? 0 : atX >= 0 ? atX - width / 2 : source.width / 2 - width / 2
         anchor.rect.y: -height - 10
         implicitWidth: Math.round(220 * Theme.textScale)
         implicitHeight: menuCol.implicitHeight + 12
         color: "transparent"
-        function show(app, item) { menu.app = app; menu.source = item; menu.visible = true; }
+        function show(app, item) { menu.app = app; menu.source = item; menu.atX = -1; menu.visible = true; }
+        function showBar(item, x) { menu.app = ""; menu.source = item; menu.atX = x; menu.visible = true; }
         readonly property int count: (Dock.windows[app] || []).length
         // se cierra al pinchar fuera
         HyprlandFocusGrab { active: menu.visible; windows: [menu]; onCleared: menu.visible = false }
@@ -324,11 +326,14 @@ PanelWindow {
                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: 6 }
                 Text {
                     width: parent.width; leftPadding: 10; topPadding: 6; bottomPadding: 6
-                    text: Dock.name(menu.app); elide: Text.ElideRight
+                    text: menu.app ? Dock.name(menu.app) : "Barra"; elide: Text.ElideRight
                     color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.DemiBold }
                 }
                 Repeater {
-                    model: [
+                    model: !menu.app ? [
+                        { text: "Monitor del sistema", run: () => Ui.monitorOpen = true },
+                        { text: "Ajustes de la barra", run: () => { Ui.settingsSection = "apariencia"; Ui.settingsOpen = true; } }
+                    ] : [
                         { text: "Nueva ventana", show: menu.count > 0 && !(Dock.known[menu.app] && Dock.known[menu.app].open), run: () => Dock.launch(menu.app) },
                         { text: Dock.isPinned(menu.app) ? "Quitar de la barra" : "Anclar a la barra", show: true, run: () => Dock.setPinned(menu.app, !Dock.isPinned(menu.app)) },
                         { text: menu.count > 1 ? "Cerrar " + menu.count + " ventanas" : "Cerrar", show: menu.count > 0, run: () => Dock.closeAll(menu.app) }
@@ -442,6 +447,13 @@ PanelWindow {
         opacity: bar.revealed ? 1 : 0
         transform: Translate { y: bar.revealed ? 0 : 14; Behavior on y { NumberAnimation { duration: Theme.dur(180); easing.type: Easing.OutCubic } } }
         Behavior on opacity { NumberAnimation { duration: Theme.dur(180) } }
+
+        // clic derecho en un hueco de la barra: su menú (los botones con menú propio lo atienden ellos)
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.RightButton
+            onClicked: mouse => menu.showBar(body, mouse.x)
+        }
 
         // izquierda: lanzador y espacios de trabajo
         Row {
