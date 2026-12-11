@@ -26,6 +26,19 @@ ShellRoot {
     property bool responded: false
     property string prompt: "Contraseña"
     property var failures: ({})         // fallos seguidos por usuario (pam_faillock bloquea tras 3)
+    // contraseña enviada y PAM comprobándola (tras un fallo tarda ~2 s): no se acepta otra mientras
+    property bool checking: false
+    // al fallar, Quickshell cancela por su cuenta la sesión que greetd ya ha cerrado y llega un
+    // error («Connection refused») que no significa nada: se ignora durante un momento
+    property bool quietErrors: false
+    Timer { id: quiet; interval: 1500; onTriggered: root.quietErrors = false }
+
+    CapsLock { id: caps }
+
+    // cursor dibujado por Hyprland y no por la gráfica: en algunos portátiles el cursor por hardware no
+    // aparece en esta pantalla (arranca justo cuando se retira la de carga). Va aquí y no en
+    // greeter/hyprland.lua porque ese archivo lo edita el instalador y las actualizaciones no lo tocan.
+    Component.onCompleted: Quickshell.execDetached(["hyprctl", "eval", "hl.config({ cursor = { no_hardware_cursors = 1 } })"])
 
     Process {
         running: true
@@ -47,21 +60,25 @@ ShellRoot {
         }
     }
 
+    // devuelve false si no se ha podido enviar (el texto se queda en el campo)
     function submit(text) {
-        if (!user || phase === "launching") return;
+        if (!user || phase === "launching" || checking) return false;
+        if (!text.length && phase === "idle") return false;
         message = ""; isError = false;
         if (phase === "idle") {
             pending = text; responded = false; phase = "auth";
             Greetd.createSession(user.login);
         } else if (phase === "auth") {
             // segunda pregunta de PAM (p. ej. un código): se responde con lo escrito ahora
+            checking = true;
             Greetd.respond(text);
         }
+        return true;
     }
 
     // tras un fallo de autenticación greetd ya ha cerrado la sesión: cancelarla otra vez da error
     function fail(text, cancel) {
-        message = text; isError = true;
+        message = text; isError = true; checking = false;
         phase = "idle"; pending = ""; prompt = "Contraseña";
         if (cancel && Greetd.state !== GreetdState.Inactive) Greetd.cancelSession();
         shake.restart();
@@ -70,8 +87,9 @@ ShellRoot {
     Connections {
         target: Greetd
         function onAuthMessage(msg, error, responseRequired, echoResponse) {
+            root.checking = false;
             if (responseRequired && !root.responded) {
-                root.responded = true;
+                root.responded = true; root.checking = true;
                 Greetd.respond(root.pending);
                 root.pending = "";
             } else if (responseRequired) {
@@ -85,10 +103,12 @@ ShellRoot {
         function onAuthFailure(msg) {
             const f = root.failures, n = (f[root.user.login] || 0) + 1;
             f[root.user.login] = n; root.failures = f;
+            root.quietErrors = true; quiet.restart();
             root.fail(n >= 3 ? "Demasiados intentos: la cuenta se bloquea unos minutos" : "Contraseña incorrecta", false);
         }
         function onError(err) {
             console.warn("greetd:", err);
+            if (root.quietErrors) return;
             if (root.phase !== "idle") root.fail("No se pudo iniciar sesión", true);
         }
         function onReadyToLaunch() {
@@ -215,9 +235,10 @@ ShellRoot {
                         selectionColor: Theme.alpha(Theme.accent, 0.4)
                         font { family: Theme.ui; pixelSize: Theme.px(16); letterSpacing: 2 }
                         clip: true
-                        onAccepted: { const t = text; clear(); root.submit(t) }
+                        onAccepted: if (root.submit(text)) clear()
                         onTextChanged: if (text.length) root.isError = false
                         Keys.onPressed: (e) => {
+                            if (e.key === Qt.Key_CapsLock) caps.check();
                             if (e.key === Qt.Key_Escape) { clear(); e.accepted = true }
                             else if ((e.key === Qt.Key_Left || e.key === Qt.Key_Right) && text.length === 0 && root.users.length > 1) {
                                 root.current = (root.current + (e.key === Qt.Key_Right ? 1 : root.users.length - 1)) % root.users.length;
@@ -227,7 +248,7 @@ ShellRoot {
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: !field.text.length
-                            text: root.phase === "auth" && root.responded ? "Comprobando…" : root.phase === "launching" ? "Entrando…" : root.prompt
+                            text: root.checking ? "Comprobando…" : root.phase === "launching" ? "Entrando…" : root.prompt
                             color: Theme.dim
                             font { family: Theme.ui; pixelSize: Theme.px(15) }
                         }
@@ -239,7 +260,7 @@ ShellRoot {
                         anchors { right: parent.right; verticalCenter: parent.verticalCenter; rightMargin: 6 }
                         width: 36; height: 36; radius: 18
                         color: goArea.containsMouse ? Qt.lighter(Theme.accent, 1.08) : Theme.accent
-                        opacity: root.phase === "idle" ? 1 : 0.5
+                        opacity: root.phase === "launching" || root.checking ? 0.5 : 1
                         Text {
                             anchors.centerIn: parent
                             text: "→"
@@ -251,17 +272,36 @@ ShellRoot {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: { const t = field.text; field.clear(); root.submit(t); field.forceActiveFocus() }
+                            onClicked: { if (root.submit(field.text)) field.clear(); field.forceActiveFocus() }
                         }
                     }
                 }
 
-                Text {
+                // aviso bajo el campo; Bloq Mayús se añade a lo que haya (también a un error). Va sobre
+                // una pastilla oscura: el fondo de pantalla puede ser claro justo ahí
+                Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    height: 18
-                    text: root.message
-                    color: root.isError ? "#ff8a8a" : Theme.dim
-                    font { family: Theme.ui; pixelSize: Theme.px(13) }
+                    width: notice.implicitWidth + 24; height: 26; radius: 13
+                    color: Theme.alpha(Theme.surfaceSolid, 0.75)
+                    opacity: notice.visibleChildren.length ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: Theme.dur(120) } }
+                Row {
+                    id: notice
+                    anchors.centerIn: parent
+                    spacing: 8
+                    Text {
+                        visible: root.message.length > 0
+                        text: root.message
+                        color: root.isError ? "#ff8a8a" : Theme.dim
+                        font { family: Theme.ui; pixelSize: Theme.px(13) }
+                    }
+                    Text {
+                        visible: caps.on
+                        text: (root.message.length ? "· " : "") + "⇪ Bloq Mayús activado"
+                        color: "#ffc46b"
+                        font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.Medium }
+                    }
+                }
                 }
 
                 // otros usuarios (solo si hay más de uno)

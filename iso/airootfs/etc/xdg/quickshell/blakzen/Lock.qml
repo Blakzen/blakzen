@@ -20,6 +20,8 @@ Singleton {
     property bool isError: false
     signal failed()
 
+    CapsLock { id: caps; active: root.locked }
+
     // logind sabe así si la sesión está bloqueada (loginctl show-session -p LockedHint)
     onLockedChanged: Quickshell.execDetached(["busctl", "--system", "call", "org.freedesktop.login1", "/org/freedesktop/login1/session/auto",
                                               "org.freedesktop.login1.Session", "SetLockedHint", "b", locked ? "true" : "false"])
@@ -173,6 +175,7 @@ Singleton {
                             onTextChanged: { if (text !== root.password) root.password = text; if (text.length) root.isError = false; }
                             onAccepted: root.submit()
                             Keys.onEscapePressed: root.password = ""
+                            Keys.onPressed: (e) => { if (e.key === Qt.Key_CapsLock) caps.check() }
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: !field.text.length
@@ -195,12 +198,22 @@ Singleton {
                         }
                     }
 
-                    Text {
+                    Row {
                         anchors.horizontalCenter: parent.horizontalCenter
                         height: 18
-                        text: root.busy ? "" : root.message
-                        color: root.isError ? "#ff8a8a" : Theme.dim
-                        font { family: Theme.ui; pixelSize: Theme.px(13) }
+                        spacing: 8
+                        Text {
+                            visible: text.length > 0
+                            text: root.busy ? "" : root.message
+                            color: root.isError ? "#ff8a8a" : Theme.dim
+                            font { family: Theme.ui; pixelSize: Theme.px(13) }
+                        }
+                        Text {
+                            visible: caps.on
+                            text: (!root.busy && root.message.length ? "· " : "") + "⇪ Bloq Mayús activado"
+                            color: "#ffc46b"
+                            font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.Medium }
+                        }
                     }
                 }
 
