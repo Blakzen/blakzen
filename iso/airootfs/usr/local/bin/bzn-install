@@ -223,7 +223,7 @@ chmod 440 "$MNT/etc/sudoers.d/10-wheel"
 cat > "$MNT/etc/mkinitcpio.conf.d/blakzen.conf" <<'EOF'
 # Blakzen OS: arranque silencioso con la pantalla de Plymouth desde el initramfs
 MODULES=(btrfs)
-HOOKS=(base udev plymouth autodetect microcode modconf kms keyboard keymap consolefont block resume filesystems)
+HOOKS=(base udev bzn-pantalla plymouth autodetect microcode modconf kms keyboard keymap consolefont block resume filesystems)
 EOF
 # con cifrado, «encrypt» pide la contraseña (en la pantalla de Plymouth) antes de montar la raíz
 (( ENCRYPT )) && sed -i 's/ block resume/ block encrypt resume/' "$MNT/etc/mkinitcpio.conf.d/blakzen.conf"

@@ -1,0 +1,27 @@
+#!/usr/bin/ash
+# bzn-pantalla · antes de plymouth: con una gráfica NVIDIA en nouveau, espera a que el controlador
+# haya puesto el modo de vídeo en las pantallas conectadas.
+#
+# Con las RTX 40 (AD104), si plymouth hace su primer cambio de modo mientras nouveau aún prepara
+# la consola, el cambio sale con «dotclock = 0», el firmware (GSP) lo rechaza, el enlace DisplayPort
+# no se establece y la salida de imagen se queda colgada todo el arranque: pantalla negra aunque el
+# sistema funcione (visto en un ASUS TUF Z790 con RTX 4070 SUPER, una de cada dos o tres veces).
+# Con las demás gráficas no hace nada.
+
+run_hook() {
+    [ -d /sys/module/nouveau ] || return 0
+    local i=0 pend c
+    # hasta 5 s: cada pantalla conectada tiene que estar ya «enabled» (con su modo puesto)
+    while [ "$i" -lt 50 ]; do
+        pend=0
+        for c in /sys/class/drm/card*-*; do
+            [ "$(cat "$c/status" 2>/dev/null)" = connected ] || continue
+            [ "$(cat "$c/enabled" 2>/dev/null)" = enabled ] || pend=1
+        done
+        [ "$pend" = 0 ] && break
+        sleep 0.1
+        i=$((i + 1))
+    done
+    # y un margen: el primer cambio de modo de nouveau termina después de marcarse
+    sleep 1
+}

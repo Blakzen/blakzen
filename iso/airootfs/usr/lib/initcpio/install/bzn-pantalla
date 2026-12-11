@@ -1,0 +1,12 @@
+#!/bin/bash
+
+build() {
+    add_runscript
+}
+
+help() {
+    cat <<HELPEOF
+Blakzen: con una gráfica NVIDIA en nouveau, espera a que el modo de vídeo esté puesto antes de
+plymouth (evita la pantalla negra de las RTX 40). Va entre «kms»/«udev» y «plymouth».
+HELPEOF
+}
