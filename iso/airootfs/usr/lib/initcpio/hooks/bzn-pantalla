@@ -1,27 +1,51 @@
 #!/usr/bin/ash
-# bzn-pantalla · antes de plymouth: con una gráfica NVIDIA en nouveau, espera a que el controlador
-# haya puesto el modo de vídeo en las pantallas conectadas.
+# bzn-pantalla · antes de plymouth: si una gráfica NVIDIA con nouveau maneja una pantalla conectada,
+# no se arranca plymouth (ni aquí ni después, en el sistema).
 #
-# Con las RTX 40 (AD104), si plymouth hace su primer cambio de modo mientras nouveau aún prepara
-# la consola, el cambio sale con «dotclock = 0», el firmware (GSP) lo rechaza, el enlace DisplayPort
-# no se establece y la salida de imagen se queda colgada todo el arranque: pantalla negra aunque el
-# sistema funcione (visto en un ASUS TUF Z790 con RTX 4070 SUPER, una de cada dos o tres veces).
-# Con las demás gráficas no hace nada.
+# Con las RTX 40 (AD104), el primer cambio de modo que hace plymouth sale con «crtc: Can't calculate
+# constants, dotclock = 0», el firmware (GSP) lo rechaza, el enlace DisplayPort no se establece y la
+# salida de imagen se queda colgada todo el arranque: pantalla negra aunque el sistema funcione (visto
+# en un ASUS TUF Z790 con RTX 4070 SUPER, casi siempre). Esperar a que nouveau acabe no lo evita.
+# Sin plymouth, el primero que pone el modo es Hyprland, que sí lo hace bien.
+#
+# Los hooks se ejecutan en la misma shell, uno tras otro: las funciones de aquí sustituyen a las
+# órdenes plymouth y plymouthd en el hook plymouth. La marca de /run (que pasa al sistema) desactiva
+# plymouth-start.service (plymouth-start.service.d/bzn-nouveau.conf).
+
+bzn_nouveau_con_pantalla() {
+    local card drv c
+    for card in /sys/class/drm/card[0-9] /sys/class/drm/card[0-9][0-9]; do
+        [ -e "$card/device/driver" ] || continue
+        drv=$(readlink "$card/device/driver")
+        [ "${drv##*/}" = nouveau ] || continue
+        for c in "$card"-*; do
+            [ "$(cat "$c/status" 2>/dev/null)" = connected ] && return 0
+        done
+    done
+    return 1
+}
+
+bzn_nouveau_registrada() {
+    local card
+    for card in /sys/class/drm/card[0-9] /sys/class/drm/card[0-9][0-9]; do
+        [ -e "$card/device/driver" ] \
+            && case "$(readlink "$card/device/driver")" in */nouveau) return 0 ;; esac
+    done
+    return 1
+}
 
 run_hook() {
     [ -d /sys/module/nouveau ] || return 0
-    local i=0 pend c
-    # hasta 5 s: cada pantalla conectada tiene que estar ya «enabled» (con su modo puesto)
-    while [ "$i" -lt 50 ]; do
-        pend=0
-        for c in /sys/class/drm/card*-*; do
-            [ "$(cat "$c/status" 2>/dev/null)" = connected ] || continue
-            [ "$(cat "$c/enabled" 2>/dev/null)" = enabled ] || pend=1
-        done
-        [ "$pend" = 0 ] && break
+    # nouveau registra la gráfica y sus salidas a la vez; puede tardar un poco: hasta 3 s
+    local i=0
+    while [ "$i" -lt 30 ] && ! bzn_nouveau_registrada; do
         sleep 0.1
         i=$((i + 1))
     done
-    # y un margen: el primer cambio de modo de nouveau termina después de marcarse
-    sleep 1
+    bzn_nouveau_con_pantalla || return 0
+    echo "bzn-pantalla: NVIDIA con nouveau en una pantalla: sin plymouth en este arranque" 2>/dev/null >/dev/kmsg
+    # (touch y no «: >»: en ash, si falla la redirección de «:» se acaba la shell entera)
+    touch /run/bzn-sin-plymouth 2>/dev/null
+    plymouthd() { :; }
+    plymouth() { :; }
 }
