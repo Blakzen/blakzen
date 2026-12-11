@@ -1,0 +1,97 @@
+#!/bin/bash
+# bzn-claude · Claude Desktop (la app de Anthropic) en Blakzen.
+#
+# Anthropic la publica solo como .deb para Debian y Ubuntu. Blakzen no la redistribuye: la descarga
+# del servidor de Anthropic en cada equipo, comprueba la cadena de firmas (Release firmado con la
+# clave de Anthropic → suma de la lista de paquetes → suma del .deb) y la convierte en un paquete de
+# pacman (claude-desktop), para que se pueda quitar y actualizar limpio.
+#
+#   bzn-claude version    la instalada (nada si no está)
+#   bzn-claude ultima     la última publicada: «versión|archivo|sha256|tamaño» (sale con 2 sin red,
+#                         con 3 si la firma no cuadra)
+#   bzn-claude instalar   (administrador) instala o actualiza a la última, con «LINEA texto» y
+#                         «PROGRESO n» para la barra de la Tienda y de Ajustes
+#   bzn-claude quitar     (administrador) la desinstala (tus conversaciones se quedan en tu carpeta)
+set -uo pipefail
+export LC_ALL=C.UTF-8
+BASE=https://downloads.claude.ai/claude-desktop/apt/stable
+KEY=/usr/share/blakzen/claude/anthropic.gpg      # clave pública de firma de Anthropic
+line() { echo "LINEA $*"; }
+
+ultima() {
+    local t; t=$(mktemp -d); trap 'rm -rf "$t"' RETURN
+    curl -fsS --max-time 30 -o "$t/Release" "$BASE/dists/stable/Release" \
+        && curl -fsS --max-time 30 -o "$t/Release.gpg" "$BASE/dists/stable/Release.gpg" \
+        && curl -fsS --max-time 60 -o "$t/Packages" "$BASE/dists/stable/main/binary-amd64/Packages" || return 2
+    gpgv --keyring "$KEY" "$t/Release.gpg" "$t/Release" >/dev/null 2>&1 || return 3
+    local want; want=$(awk '/^SHA256:/{s=1; next} /^[^ ]/{s=0} s && $3 == "main/binary-amd64/Packages" { print $1 }' "$t/Release")
+    [ -n "$want" ] && [ "$(sha256sum "$t/Packages" | cut -d' ' -f1)" = "$want" ] || return 3
+    awk '/^Package:/{p=$2} /^Version:/{v=$2} /^Filename:/{f=$2} /^Size:/{z=$2}
+         /^SHA256:/{ if (p == "claude-desktop") print v "|" f "|" $2 "|" z }' "$t/Packages" | sort -t'|' -k1,1V | tail -1
+}
+
+case "${1:-}" in
+version)
+    pacman -Q claude-desktop 2>/dev/null | awk '{ sub(/-[0-9]+$/, "", $2); print $2 }' ;;
+ultima)
+    ultima ;;
+instalar)
+    [ "$(id -u)" = 0 ] || { line "Hace falta ser administrador"; exit 126; }
+    line "Buscando la última versión…"
+    info=$(ultima); rc=$?
+    [ "$rc" = 2 ] && { line "No hay conexión con el servidor de Anthropic."; exit 1; }
+    [ "$rc" != 0 ] || [ -z "$info" ] && { line "La lista de versiones de Anthropic no pasó la comprobación de firma."; exit 1; }
+    IFS='|' read -r ver file sha size <<<"$info"
+    [[ "$ver" =~ ^[0-9][0-9A-Za-z.+~]*$ ]] || { line "Versión desconocida: $ver"; exit 1; }
+    work=$(mktemp -d /var/tmp/bzn-claude.XXXXXX); trap 'rm -rf "$work"' EXIT
+    chown nobody: "$work"
+    line "Descargando Claude $ver…"
+    # el porcentaje de curl, para la barra
+    curl -fL --max-time 1800 -o "$work/claude.deb" "$BASE/$file" --progress-bar 2>&1 \
+        | stdbuf -oL tr '\r' '\n' | grep --line-buffered -oE '[0-9]+(\.[0-9])?%' \
+        | while read -r p; do echo "PROGRESO ${p%%.*}"; done
+    [ -s "$work/claude.deb" ] || { line "No se pudo descargar."; exit 1; }
+    [ "$(sha256sum "$work/claude.deb" | cut -d' ' -f1)" = "$sha" ] || { line "La descarga no coincide con la firmada por Anthropic."; exit 1; }
+    line "Preparando el paquete…"
+    # versión de pacman: sin «-» ni «:»
+    pv=${ver//[-:]/_}
+    cat > "$work/PKGBUILD" <<EOF
+pkgname=claude-desktop
+pkgver=$pv
+pkgrel=1
+pkgdesc="Claude Desktop, de Anthropic (descargada de su servidor por bzn-claude)"
+arch=(x86_64)
+url=https://claude.ai
+license=(LicenseRef-Anthropic)
+depends=(gtk3 libnotify nss xdg-utils at-spi2-core libdrm mesa libxcb libsecret glib2 libxtst
+         util-linux-libs pipewire xdg-desktop-portal xdg-desktop-portal-gtk)
+options=(!strip !debug !lto)
+source=("claude.deb")
+noextract=("claude.deb")
+sha256sums=("$sha")
+package() {
+    bsdtar -xOf claude.deb 'data.tar.*' | bsdtar -xf - -C "\$pkgdir"
+    rm -rf "\$pkgdir/usr/share/doc" "\$pkgdir/usr/share/lintian"
+    # el sandbox de Chromium: setuid, como en el .deb
+    chmod 4755 "\$pkgdir/usr/lib/claude-desktop/chrome-sandbox"
+}
+EOF
+    chown nobody: "$work/PKGBUILD" "$work/claude.deb"
+    out=$(cd "$work" && runuser -u nobody -- env HOME="$work" PKGDEST="$work" SRCDEST="$work" BUILDDIR="$work/b" \
+          makepkg --nodeps --noconfirm --skipinteg 2>&1) || { line "No se pudo preparar el paquete: $(echo "$out" | tail -1)"; exit 1; }
+    pkg=$(ls "$work"/claude-desktop-*.pkg.tar.* 2>/dev/null | head -1)
+    [ -n "$pkg" ] || { line "No se pudo preparar el paquete."; exit 1; }
+    line "Instalando…"
+    pacman -U --noconfirm --needed --noprogressbar "$pkg" 2>&1 | while IFS= read -r l; do
+        case "$l" in *error*|*"error:"*) line "$l" ;; esac
+    done
+    rc=${PIPESTATUS[0]}
+    [ "$rc" = 0 ] && line "Claude $ver instalada"
+    exit "$rc" ;;
+quitar)
+    [ "$(id -u)" = 0 ] || { line "Hace falta ser administrador"; exit 126; }
+    pacman -R --noconfirm claude-desktop 2>&1 | while IFS= read -r l; do line "$l"; done
+    exit "${PIPESTATUS[0]}" ;;
+*)
+    sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac

@@ -95,6 +95,11 @@ buscar)
     checkupdates 2>"$err" | awk '{ print "SISTEMA|" $1 "|" $2 "|" $4 }'
     rc=${PIPESTATUS[0]}
     flatpak remote-ls --updates --columns=application,name,version 2>/dev/null | awk -F'\t' 'NF { print "APP|" $1 "|" $2 "|" $3 }'
+    # Claude Desktop (bzn-claude): no viene de Flathub ni del repositorio, se mira en el servidor de Anthropic
+    if v=$(bzn-claude version 2>/dev/null) && [ -n "$v" ]; then
+        u=$(bzn-claude ultima 2>/dev/null | cut -d'|' -f1)
+        [ -n "$u" ] && [ "$u" != "$v" ] && [ "$(printf '%s\n%s\n' "$v" "$u" | sort -V | tail -1)" = "$u" ] && echo "APP|claude-desktop|Claude|$u"
+    fi
     if command -v fwupdmgr >/dev/null; then
         fwupdmgr refresh >/dev/null 2>&1
         fw_lista

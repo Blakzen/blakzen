@@ -45,6 +45,19 @@ FloatingWindow {
     property bool netError: false
     property int token: 0          // las respuestas de peticiones viejas se descartan
 
+    // Apps que no están en Flathub y Blakzen instala de su fabricante (con su propio script, que comprueba
+    // la firma): se ven y se manejan como las demás. id = paquete de pacman = icono del tema.
+    readonly property var nativeApps: [{
+        id: "claude-desktop", name: "Claude", native: true, verified: true, dev: "Anthropic", installs: 0,
+        summary: "El asistente de IA de Anthropic: chat, documentos y Claude Code",
+        icon: "https://claude.ai/apple-touch-icon.png", cats: ["development", "office", "utility"],
+        script: "/usr/local/bin/bzn-claude",
+        info: { project_license: "Propietaria (Anthropic)", screenshots: [], description:
+            "<p>La app de escritorio de Claude, el asistente de IA de Anthropic. Conversa, trabaja con tus documentos e imágenes y usa Claude Code para programar en las carpetas de tu equipo.</p>"
+            + "<p>Anthropic la publica para Debian y Ubuntu: Blakzen la descarga de su servidor (downloads.claude.ai), comprueba que está firmada por Anthropic y la instala para todo el equipo. Se actualiza con las demás apps. Hace falta una cuenta de Claude.</p>" } }]
+    function nativeApp(id) { return nativeApps.find(a => a.id === id); }
+    function nativeMatch(q) { q = q.toLowerCase(); return nativeApps.filter(a => (a.name + " " + a.dev + " " + a.summary).toLowerCase().includes(q)); }
+
     property var detail: null      // app abierta (lo que viene en las listas)
     property var info: null        // su ficha completa (appstream)
 
@@ -89,7 +102,7 @@ FloatingWindow {
             });
         } else if (categories.some(c => c.key === key)) {
             list = [];
-            request("GET", api + "/collection/category/" + key + "?page=1&per_page=48&locale=" + lang, null, d => store.list = apps(d.hits));
+            request("GET", api + "/collection/category/" + key + "?page=1&per_page=48&locale=" + lang, null, d => store.list = nativeApps.filter(a => a.cats.includes(key)).concat(apps(d.hits)));
         } else if (key === "actualizaciones") {
             checkUpdates();
         }
@@ -106,13 +119,15 @@ FloatingWindow {
         detail = null;
         if (query === "") { loadSection(section); return; }
         list = [];
-        request("POST", api + "/search?locale=" + lang, { query: query, filters: [], hl: lang }, d => store.list = apps(d.hits));
+        const nat = nativeMatch(query);
+        request("POST", api + "/search?locale=" + lang, { query: query, filters: [], hl: lang }, d => store.list = nat.concat(apps(d.hits)));
     }
     Timer { id: searchLater; interval: 350; onTriggered: store.search(searchField.text) }
 
     function open(app) {
         detail = app;
         info = null;
+        if (app.native || nativeApp(app.id)) { info = (app.native ? app : nativeApp(app.id)).info; if (!app.native) detail = nativeApp(app.id); return; }
         const x = new XMLHttpRequest();
         const id = app.id;
         x.onreadystatechange = () => {
@@ -157,16 +172,46 @@ FloatingWindow {
                     const f = l.split("\t");
                     if (f.length >= 4 && f[0]) m[f[0]] = { name: f[1], version: f[2], system: f[3] !== "user" };
                 }
+                for (const k in store.nativeInstalled) m[k] = store.nativeInstalled[k];
                 store.installed = m;
             }
         }
     }
-    function refreshInstalled() { listProc.running = true; }
+    // versión instalada de cada nativa: «id versión» por línea
+    property var nativeInstalled: ({})
+    Process {
+        id: nativeProc
+        command: ["sh", "-c", "for s in \"$@\"; do v=$(\"$s\" version 2>/dev/null); [ -n \"$v\" ] && echo \"$s $v\"; done; true", "sh"].concat(store.nativeApps.map(a => a.script))
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const m = {};
+                for (const l of text.split("\n")) {
+                    const f = l.split(" ");
+                    const a = store.nativeApps.find(n => n.script === f[0]);
+                    if (a && f[1]) m[a.id] = { name: a.name, version: f[1], system: true, native: true };
+                }
+                store.nativeInstalled = m;
+                listProc.running = true;
+            }
+        }
+    }
+    function refreshInstalled() { nativeProc.running = true; }
 
     Process {
         id: updProc
-        command: ["sh", "-c", "flatpak remote-ls --updates --app --columns=application 2>/dev/null"]
-        stdout: StdioCollector { onStreamFinished: { store.updates = text.split("\n").filter(l => l.length); store.checkingUpdates = false; } }
+        // las nativas instaladas: «NATIVA id última» si el fabricante tiene una más nueva
+        command: ["sh", "-c", "flatpak remote-ls --updates --app --columns=application 2>/dev/null; "
+            + "for s in \"$@\"; do v=$(\"$s\" version 2>/dev/null); [ -n \"$v\" ] || continue; "
+            + "u=$(\"$s\" ultima 2>/dev/null | cut -d'|' -f1); [ -n \"$u\" ] && [ \"$u\" != \"$v\" ] "
+            + "&& [ \"$(printf '%s\\n%s\\n' \"$v\" \"$u\" | sort -V | tail -1)\" = \"$u\" ] && echo \"NATIVA $s $u\"; done; true", "sh"]
+            .concat(store.nativeApps.map(a => a.script))
+        stdout: StdioCollector { onStreamFinished: {
+            store.updates = text.split("\n").filter(l => l.length).map(l => {
+                if (!l.startsWith("NATIVA ")) return l;
+                const a = store.nativeApps.find(n => n.script === l.split(" ")[1]);
+                return a ? a.id : "";
+            }).filter(l => l);
+            store.checkingUpdates = false; } }
     }
     function checkUpdates() { checkingUpdates = true; updProc.running = true; }
 
@@ -185,6 +230,16 @@ FloatingWindow {
         const sys = installed[id] && installed[id].system;
         // los id de Flatpak solo llevan letras, números, «.», «_» y «-»: van tal cual en la orden
         if (id !== "*" && !/^[A-Za-z0-9._-]+$/.test(id)) { current = null; next(); return; }
+        const nat = nativeApp(id);
+        if (nat) {
+            jobOut = "";
+            Ui.authHint = current.op === "remove" ? "Para quitar " + nat.name + "." : "Para instalar " + nat.name + ".";
+            // por una terminal falsa, como Flatpak: así cada línea acaba en «\r» y la barra avanza
+            job.command = ["sh", "-c", "LC_ALL=C.UTF-8 exec script -qfec \"$1\" /dev/null", "sh",
+                "pkexec " + nat.script + " " + (current.op === "remove" ? "quitar" : "instalar")];
+            job.running = true;
+            return;
+        }
         const where = sys ? "--system" : "--user";
         let cmd;
         if (current.op === "install") cmd = "flatpak install --user -y flathub " + id;
@@ -204,13 +259,19 @@ FloatingWindow {
             splitMarker: "\r"
             onRead: line => {
                 store.jobOut = (store.jobOut + line).slice(-3000);
-                const m = line.match(/(\d{1,3})%/g);
-                if (m) store.progress = Math.min(100, parseInt(m[m.length - 1]));
+                const m = line.match(/(\d{1,3})%/g) || (line.match(/PROGRESO \d+/g) || []).map(x => x.slice(9) + "%");
+                if (m.length) store.progress = Math.min(100, parseInt(m[m.length - 1]));
             }
         }
         onExited: code => {
             const c = store.current;
-            if (code !== 0 && c) {
+            const nat = c && store.nativeApp(c.id);
+            if (code !== 0 && c && nat) {
+                // el script dice qué pasó en su última «LINEA»
+                const ls = store.jobOut.split("\n").filter(l => l.startsWith("LINEA ")).map(l => l.slice(6));
+                store.jobError = code === 126 || code === 127 ? "No se autorizó."
+                    : (c.op === "remove" ? "No se pudo quitar " : "No se pudo instalar ") + nat.name + (ls.length ? ": " + ls[ls.length - 1] : ".");
+            } else if (code !== 0 && c) {
                 const e = store.jobOut;
                 store.jobError = (c.op === "install" ? "No se pudo instalar " : c.op === "remove" ? "No se pudo quitar " : "No se pudo actualizar ")
                     + (c.id === "*" ? "las apps" : c.name)
@@ -228,7 +289,7 @@ FloatingWindow {
             store.next();
         }
     }
-    function launch(id) { Quickshell.execDetached(["flatpak", "run", id]); }
+    function launch(id) { Quickshell.execDetached(nativeApp(id) ? [id] : ["flatpak", "run", id]); }
 
     // ── piezas ──────────────────────────────────────────────
     component Btn: Rectangle {
@@ -513,6 +574,12 @@ FloatingWindow {
                     visible: !store.detail
                     width: parent.width; spacing: 14
 
+                    Heading { visible: store.query === "" && store.section === "inicio"; text: "Destacadas" }
+                    Flow {
+                        visible: store.query === "" && store.section === "inicio"
+                        width: parent.width; spacing: 14
+                        Repeater { model: parent.visible ? store.nativeApps : []; Card {} }
+                    }
                     Heading {
                         text: store.query !== "" ? "Resultados de «" + store.query + "»"
                             : store.section === "inicio" ? "Populares"
@@ -560,7 +627,10 @@ FloatingWindow {
                         visible: store.query === "" && store.section === "actualizaciones"
                         spacing: 12
                         Btn { text: store.checkingUpdates ? "Buscando…" : "Buscar de nuevo"; onClicked: store.checkUpdates() }
-                        Btn { visible: store.updates.length > 0; primary: true; text: "Actualizar todo"; onClicked: store.enqueue("update", "*", "todo") }
+                        Btn { visible: store.updates.length > 0; primary: true; text: "Actualizar todo"; onClicked: {
+                            store.enqueue("update", "*", "todo");
+                            for (const id of store.updates) { const a = store.nativeApp(id); if (a) store.enqueue("update", id, a.name); }
+                        } }
                     }
                     Text {
                         visible: store.query === "" && (store.section === "instaladas" && Object.keys(store.installed).length === 0
@@ -574,14 +644,14 @@ FloatingWindow {
                         Rectangle {
                             id: row
                             required property string modelData
-                            readonly property var app: ({ id: modelData, name: (store.installed[modelData] || {}).name || modelData, summary: "", icon: "", dev: "", verified: false })
+                            readonly property var app: store.nativeApp(modelData) || ({ id: modelData, name: (store.installed[modelData] || {}).name || modelData, summary: "", icon: "", dev: "", verified: false })
                             width: content.width; height: 64; radius: 12
                             color: Theme.alpha(Theme.text, 0.04)
-                            AppIcon { id: rowIcon; x: 14; anchors.verticalCenter: parent.verticalCenter; width: 40; height: 40; source: ""; appId: row.modelData }
+                            AppIcon { id: rowIcon; x: 14; anchors.verticalCenter: parent.verticalCenter; width: 40; height: 40; source: row.app.native ? row.app.icon : ""; appId: row.modelData }
                             Column {
                                 anchors { left: rowIcon.right; leftMargin: 14; verticalCenter: parent.verticalCenter }
                                 Text { text: row.app.name; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(15); weight: Font.DemiBold } }
-                                Text { text: ((store.installed[row.modelData] || {}).version || "") + ((store.installed[row.modelData] || {}).system ? "  ·  para todo el equipo" : "")
+                                Text { text: ((store.installed[row.modelData] || {}).version || "") + (row.app.native ? "  ·  de " + row.app.dev : (store.installed[row.modelData] || {}).system ? "  ·  para todo el equipo" : "")
                                     visible: text !== ""; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) } }
                             }
                             Row {

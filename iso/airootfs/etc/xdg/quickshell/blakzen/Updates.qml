@@ -106,8 +106,12 @@ Singleton {
     function updateApps() {
         if (job) return;
         job = "apps"; line = "Actualizando las apps…"; progress = -1;
-        // con una terminal falsa (script) flatpak escribe el porcentaje
-        runner.command = ["sh", "-c", "LC_ALL=C.UTF-8 exec script -qfec 'flatpak update -y --noninteractive' /dev/null"];
+        // con una terminal falsa (script) flatpak escribe el porcentaje. Claude (bzn-claude) va aparte y
+        // pide la contraseña: se instala para todo el equipo
+        const claude = apps.some(a => a.id === "claude-desktop");
+        if (claude) Ui.authHint = "Para actualizar Claude.";
+        runner.command = ["sh", "-c", "LC_ALL=C.UTF-8 script -qfec 'flatpak update -y --noninteractive' /dev/null; r=$?; "
+            + "if [ \"$1\" = 1 ]; then echo 'LINEA Actualizando Claude…'; pkexec /usr/local/bin/bzn-claude instalar || r=1; fi; exit $r", "sh", claude ? "1" : "0"];
         runner.running = true;
     }
     Process {
