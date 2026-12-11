@@ -1,7 +1,7 @@
 #!/bin/bash
 # bzn-registro-usb · solo en el sistema en vivo: copia el registro del arranque a la partición
 # pequeña del propio USB (ARCHISO_EFI, FAT), cada pocos segundos, para diagnosticar equipos donde
-# la pantalla se queda en negro. Se lee después desde otro ordenador: blakzen-registro.txt.
+# la pantalla se queda en negro. Se lee después desde otro ordenador: blakzen-registro-FECHA-MODO.txt.
 set -u
 dev=/dev/disk/by-label/ARCHISO_EFI
 for _ in $(seq 60); do [ -e "$dev" ] && break; sleep 1; done
@@ -9,7 +9,12 @@ for _ in $(seq 60); do [ -e "$dev" ] && break; sleep 1; done
 mnt=/run/bzn-usb
 mkdir -p "$mnt"
 mount -t vfat -o rw,sync,noatime "$dev" "$mnt" || exit 0
-out=$mnt/blakzen-registro.txt
+# un archivo por arranque (con la hora y el modo), y solo los 6 últimos: así un arranque no borra
+# el de otro (el normal que falla y el de gráficos básicos que va)
+modo=normal; grep -qw nomodeset /proc/cmdline && modo=basico
+out=$mnt/blakzen-registro-$(date +%Y%m%d-%H%M%S)-$modo.txt
+ls -1t "$mnt"/blakzen-registro-*.txt 2>/dev/null | tail -n +6 | xargs -r rm -f
+rm -f "$mnt/blakzen-registro.txt"
 trap 'sync; umount "$mnt"' EXIT
 while :; do
     {

@@ -1,7 +1,9 @@
 # Solo en el sistema en vivo: guarda el registro del arranque en el propio USB (bzn-registro-usb)
 [Unit]
 Description=Guardar el registro del arranque en el USB de Blakzen
-ConditionPathExists=/run/archiso/bootmnt
+# por el parámetro de arranque: con RAM de sobra la ISO se copia a memoria (copytoram) y
+# /run/archiso/bootmnt se desmonta, así que no sirve para saber si es el sistema en vivo
+ConditionKernelCommandLine=archisobasedir
 DefaultDependencies=no
 After=systemd-udevd.service systemd-journald.service
 Before=shutdown.target
