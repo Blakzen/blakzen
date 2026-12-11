@@ -1,0 +1,13 @@
+# El tema de arranque (Plymouth) va dentro del initramfs: si una actualización lo cambia, hay que
+# regenerarlo o se seguiría viendo el anterior. Solo en sistemas instalados (el instalador escribe
+# blakzen.conf; la ISO tiene el suyo y genera su initramfs aparte) y solo si el tema ha cambiado.
+_plymouth() {
+    [ -f /etc/mkinitcpio.conf.d/blakzen.conf ] || return 0
+    local sum state=/var/lib/blakzen/plymouth.sum
+    sum=$(cat /usr/share/plymouth/themes/blakzen/*.script /usr/share/plymouth/themes/blakzen/*.plymouth 2>/dev/null | sha256sum | cut -d' ' -f1)
+    [ "$(cat "$state" 2>/dev/null)" = "$sum" ] && return 0
+    echo "==> Tema de arranque nuevo: regenerando el initramfs"
+    mkinitcpio -P >/dev/null 2>&1 && { mkdir -p "${state%/*}"; echo "$sum" > "$state"; }
+}
+post_install() { _plymouth; }
+post_upgrade() { _plymouth; }

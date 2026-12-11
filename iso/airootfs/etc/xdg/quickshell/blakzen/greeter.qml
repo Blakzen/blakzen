@@ -35,6 +35,17 @@ ShellRoot {
 
     CapsLock { id: caps }
 
+    // ── entrada desde la pantalla de carga ──────────────
+    // Recién arrancado (bzn-greeter pone BZN_INTRO), Plymouth deja en el centro el anillo del logo
+    // lleno. Aquí se recoge en ese mismo sitio: el punto se enciende y cae en el hueco, el anillo
+    // sube hasta el avatar, adelgaza y toma el color del acento; el resto aparece alrededor.
+    readonly property bool intro: Quickshell.env("BZN_INTRO") === "1"
+    property real revClock: intro ? 0 : 1      // cuánto se ve cada parte (0–1)
+    property real revAvatar: intro ? 0 : 1
+    property real revName: intro ? 0 : 1
+    property real revField: intro ? 0 : 1
+    property real revRest: intro ? 0 : 1
+
     // cursor dibujado por Hyprland y no por la gráfica: en algunos portátiles el cursor por hardware no
     // aparece en esta pantalla (arranca justo cuando se retira la de carga). Va aquí y no en
     // greeter/hyprland.lua porque ese archivo lo edita el instalador y las actualizaciones no lo tocan.
@@ -139,11 +150,19 @@ ShellRoot {
         anchors { top: true; bottom: true; left: true; right: true }
         color: "transparent"
 
+        // el negro de la pantalla de carga, que se retira mientras llega el login
+        Rectangle {
+            id: introCover
+            anchors.fill: parent
+            color: "#07080b"
+            visible: root.intro && opacity > 0
+        }
+
         Item {
             id: ui
             anchors.fill: parent
-            opacity: 0
-            Component.onCompleted: opacity = 1
+            opacity: root.intro ? 1 : 0
+            Component.onCompleted: if (root.intro) introAnim.start(); else opacity = 1
             Behavior on opacity { NumberAnimation { duration: Theme.dur(420); easing.type: Easing.OutCubic } }
 
             // ── reloj ───────────────────────────────────────
@@ -152,6 +171,8 @@ ShellRoot {
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: parent.height * 0.13
                 spacing: 6
+                opacity: root.revClock
+                transform: Translate { y: (1 - root.revClock) * -14 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: Qt.formatTime(clock.date, "HH:mm")
@@ -176,8 +197,10 @@ ShellRoot {
 
                 // avatar: inicial sobre un anillo del acento
                 Rectangle {
+                    id: avatar
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: 84; height: 84; radius: 42
+                    opacity: root.revAvatar
                     color: Theme.alpha(Theme.accent, 0.12)
                     border.color: Theme.alpha(Theme.accent, 0.7)
                     border.width: 2
@@ -191,6 +214,8 @@ ShellRoot {
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: root.user ? root.user.name : "Sin usuarios"
+                    opacity: root.revName
+                    transform: Translate { y: (1 - root.revName) * 14 }
                     color: Theme.text
                     font { family: Theme.ui; pixelSize: Theme.px(20); weight: Font.Medium }
                 }
@@ -200,7 +225,8 @@ ShellRoot {
                     id: fieldBox
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: 320; height: 48
-                    transform: Translate { id: shakeX }
+                    opacity: root.revField
+                    transform: [Translate { y: (1 - root.revField) * 14 }, Translate { id: shakeX }]
                     SequentialAnimation {
                         id: shake
                         loops: 1
@@ -283,7 +309,7 @@ ShellRoot {
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: notice.implicitWidth + 24; height: 26; radius: 13
                     color: Theme.alpha(Theme.surfaceSolid, 0.75)
-                    opacity: notice.visibleChildren.length ? 1 : 0
+                    opacity: (notice.visibleChildren.length ? 1 : 0) * root.revRest
                     Behavior on opacity { NumberAnimation { duration: Theme.dur(120) } }
                 Row {
                     id: notice
@@ -309,6 +335,7 @@ ShellRoot {
                     anchors.horizontalCenter: parent.horizontalCenter
                     spacing: 10
                     visible: root.users.length > 1
+                    opacity: root.revRest
                     Repeater {
                         model: root.users
                         Rectangle {
@@ -337,6 +364,7 @@ ShellRoot {
             Row {
                 anchors { left: parent.left; bottom: parent.bottom; margins: 28 }
                 spacing: 10
+                opacity: root.revRest
                 Image {
                     anchors.verticalCenter: parent.verticalCenter
                     source: Qt.resolvedUrl("icons/logo.png")
@@ -356,6 +384,7 @@ ShellRoot {
             Row {
                 anchors { right: parent.right; bottom: parent.bottom; margins: 24 }
                 spacing: 8
+                opacity: root.revRest
                 Repeater {
                     model: [["Reiniciar", "reboot"], ["Apagar", "poweroff"]]
                     Rectangle {
@@ -379,6 +408,99 @@ ShellRoot {
                             onClicked: Quickshell.execDetached(["systemctl", modelData[1]])
                         }
                     }
+                }
+            }
+        }
+
+        // El anillo del logo, con la geometría de tools/gen_splash.py (caja de 100 unidades): anillo de
+        // radio medio 41.5 y grosor 17, mordisco de radio 17.5 a -38° y el punto de radio 11 en él.
+        // Mide 120 píxeles de pantalla, como en Plymouth.
+        Canvas {
+            id: orb
+            readonly property real size0: 120 / Math.max(1, win.screen ? win.screen.devicePixelRatio : 1)
+            property real m: 0            // 0 = logo en el centro, 1 = borde del avatar
+            property real lit: 0          // el punto se enciende
+            property real tx: 0; property real ty: 0   // centro del avatar
+            property real sEnd: 1
+            readonly property real k: Math.min(1, m / 0.8)   // el hueco se cierra algo antes
+            visible: root.intro && opacity > 0
+            opacity: 0
+            width: size0; height: size0
+            x: (win.width - width) / 2 + (tx - win.width / 2) * m
+            y: (win.height - height) / 2 + (ty - win.height / 2) * m
+            scale: 1 + (sEnd - 1) * m
+            antialiasing: true
+            onMChanged: requestPaint()
+            onLitChanged: requestPaint()
+
+            function mix(a, b, t) { return a + (b - a) * t }
+            onPaint: {
+                const ctx = getContext("2d");
+                ctx.reset();
+                ctx.scale(width / 100, height / 100);
+                const ink = Qt.rgba(233 / 255, 235 / 255, 241 / 255, 1), acc = Theme.accent;
+                const col = Qt.rgba(mix(ink.r, acc.r, m), mix(ink.g, acc.g, m), mix(ink.b, acc.b, m), mix(1, 0.7, m));
+                const strokeEnd = 2 / (width / 100 * sEnd);
+                const sw = mix(17, strokeEnd, m);
+                const a = -38 * Math.PI / 180, bx = 50 + 41.5 * Math.cos(a), by = 50 + 41.5 * Math.sin(a);
+                ctx.lineWidth = sw;
+                ctx.strokeStyle = col;
+                ctx.beginPath(); ctx.arc(50, 50, 41.5, 0, 2 * Math.PI); ctx.stroke();
+                const bite = 17.5 * (1 - k);
+                if (bite > 0.01) {
+                    ctx.globalCompositeOperation = "destination-out";
+                    ctx.beginPath(); ctx.arc(bx, by, bite, 0, 2 * Math.PI); ctx.fill();
+                    ctx.globalCompositeOperation = "source-over";
+                }
+                // el punto: del gris tenue de la carga a encendido; luego encoge hasta el grosor
+                // del anillo y se funde con él al cerrarse el hueco
+                const pulse = Math.sin(Math.PI * Math.min(1, lit)) * 3.5 * (1 - m);
+                const dr = mix(11, sw / 2, k) + pulse;
+                ctx.fillStyle = Qt.rgba(col.r, col.g, col.b, col.a * mix(0.2, 1, lit));
+                ctx.beginPath(); ctx.arc(bx, by, dr, 0, 2 * Math.PI); ctx.fill();
+            }
+        }
+
+        SequentialAnimation {
+            id: introAnim
+            // Hyprland tarda un momento en sustituir a Plymouth: el anillo vuelve con un fundido corto
+            NumberAnimation { target: orb; property: "opacity"; from: 0; to: 1; duration: 160; easing.type: Easing.OutCubic }
+            // para entonces la columna del login ya está colocada: se mide dónde queda el avatar
+            ScriptAction { script: {
+                const c = avatar.mapToItem(win.contentItem, avatar.width / 2, avatar.height / 2);
+                orb.tx = c.x; orb.ty = c.y;
+                orb.sEnd = (avatar.width / 2 - 1) / (41.5 / 100 * orb.size0);
+            } }
+            ParallelAnimation {
+                NumberAnimation { target: orb; property: "lit"; to: 1; duration: 260; easing.type: Easing.OutCubic }
+                SequentialAnimation {
+                    PauseAnimation { duration: 140 }
+                    NumberAnimation { target: orb; property: "m"; to: 1; duration: 720; easing.type: Easing.InOutCubic }
+                    // relevo: el avatar de verdad (relleno e inicial) sobre el anillo ya en su sitio
+                    ParallelAnimation {
+                        NumberAnimation { target: root; property: "revAvatar"; to: 1; duration: 220; easing.type: Easing.OutCubic }
+                        NumberAnimation { target: orb; property: "opacity"; to: 0; duration: 220 }
+                    }
+                }
+                SequentialAnimation {
+                    PauseAnimation { duration: 260 }
+                    NumberAnimation { target: introCover; property: "opacity"; to: 0; duration: 700; easing.type: Easing.InOutCubic }
+                }
+                SequentialAnimation {
+                    PauseAnimation { duration: 600 }
+                    NumberAnimation { target: root; property: "revClock"; to: 1; duration: 500; easing.type: Easing.OutCubic }
+                }
+                SequentialAnimation {
+                    PauseAnimation { duration: 740 }
+                    NumberAnimation { target: root; property: "revName"; to: 1; duration: 420; easing.type: Easing.OutCubic }
+                }
+                SequentialAnimation {
+                    PauseAnimation { duration: 820 }
+                    NumberAnimation { target: root; property: "revField"; to: 1; duration: 460; easing.type: Easing.OutCubic }
+                }
+                SequentialAnimation {
+                    PauseAnimation { duration: 900 }
+                    NumberAnimation { target: root; property: "revRest"; to: 1; duration: 500; easing.type: Easing.OutCubic }
                 }
             }
         }

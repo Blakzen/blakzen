@@ -116,7 +116,7 @@ offline)
     msg() { plymouth display-message --text="$1" 2>/dev/null; echo "$1" >> "$LOG"; }
     plymouth change-mode --system-upgrade 2>/dev/null
     echo "── $(date) ──" >> "$LOG"
-    msg "Instalando actualizaciones. No apagues el equipo."
+    msg "No apagues ni desenchufes el equipo."   # en Plymouth: solo ASCII
     pacman_run -Su 2>&1 | while IFS= read -r l; do
         case "$l" in
             "PROGRESO "*) plymouth system-update --progress="${l#PROGRESO }" 2>/dev/null ;;
@@ -126,7 +126,7 @@ offline)
     rc=${PIPESTATUS[0]}
     if [ "$rc" = 0 ]; then
         rm -f "$FAIL"
-        msg "Actualizaciones instaladas. Reiniciando…"
+        msg "Listo. Reiniciando..."
     else
         # Ajustes lo enseña («La actualización no terminó») en vez de darla por hecha
         why=$(tac "$LOG" | sed '/^── /q' | grep -i "error" | head -1 | sed 's/^error: //')
@@ -138,7 +138,7 @@ offline)
         esac
         mkdir -p "${FAIL%/*}"
         echo "$(date +%s)|$why" > "$FAIL"
-        msg "No se pudieron instalar las actualizaciones. Reiniciando…"
+        msg "No se pudieron instalar: el sistema sigue como estaba. Reiniciando..."
     fi
     sync
     exit "$rc" ;;   # el reinicio lo hace systemd (SuccessAction=/FailureAction= en blakzen-actualizacion.service)

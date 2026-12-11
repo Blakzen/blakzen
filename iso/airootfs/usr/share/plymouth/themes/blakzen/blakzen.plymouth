@@ -1,6 +1,6 @@
 [Plymouth Theme]
 Name=Blakzen
-Description=Logo de Blakzen y barra de progreso
+Description=El anillo del logo de Blakzen se llena mientras arranca
 ModuleName=script
 
 [script]
