@@ -248,6 +248,8 @@ fi
 genfstab -U "$MNT" > "$MNT/etc/fstab" || die "No se pudo generar fstab"
 # sin subvolid: al volver a una copia, @ es otro subvolumen con otro número
 sed -i 's/,subvolid=[0-9]*//; s/subvolid=[0-9]*,//' "$MNT/etc/fstab"
+# /boot (FAT) solo para root: si no, bootctl avisa de que la semilla aleatoria queda a la vista
+sed -i -E '/[[:space:]]\/boot[[:space:]]+vfat[[:space:]]/ { s/fmask=[0-9]+/fmask=0077/; s/dmask=[0-9]+/dmask=0077/ }' "$MNT/etc/fstab"
 # intercambio del tamaño de la RAM para poder hibernar, si el disco va sobrado
 # (al menos cuatro veces la RAM más 40 GB libres para el sistema y tus cosas)
 RESUME=""

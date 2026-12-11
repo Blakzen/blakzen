@@ -10,15 +10,29 @@ _plymouth() {
     mkinitcpio -P >/dev/null 2>&1 && { mkdir -p "${state%/*}"; echo "$sum" > "$state"; }
 }
 # El llavero (gnome-keyring) se abre al entrar con la contraseña de la cuenta: pam_gnome_keyring en el
-# PAM de greetd (el archivo es del paquete greetd; solo se añaden las dos líneas si faltan).
+# PAM de greetd (el archivo es del paquete greetd; solo se tocan estas líneas). La pantalla de inicio
+# (usuario greeter, sin casa) se salta: si no, arranca un llavero que no puede guardar nada.
 _llavero() {
     local f=/etc/pam.d/greetd
     [ -f "$f" ] || return 0
-    grep -q pam_gnome_keyring "$f" && return 0
-    awk '{ print }
-         /^auth[ \t]+include[ \t]+system-local-login/    { print "auth       optional     pam_gnome_keyring.so" }
-         /^session[ \t]+include[ \t]+system-local-login/ { print "session    optional     pam_gnome_keyring.so auto_start" }' "$f" > "$f.bzn" \
+    grep -q "pam_succeed_if.so user = greeter" "$f" && return 0
+    awk '/pam_gnome_keyring/ { next }
+         { print }
+         /^auth[ \t]+include[ \t]+system-local-login/ {
+             print "auth       [success=1 default=ignore] pam_succeed_if.so user = greeter quiet"
+             print "auth       optional     pam_gnome_keyring.so" }
+         /^session[ \t]+include[ \t]+system-local-login/ {
+             print "session    [success=1 default=ignore] pam_succeed_if.so user = greeter quiet"
+             print "session    optional     pam_gnome_keyring.so auto_start" }' "$f" > "$f.bzn" \
         && cat "$f.bzn" > "$f"; rm -f "$f.bzn"
 }
-post_install() { _plymouth; _llavero; }
-post_upgrade() { _plymouth; _llavero; }
+# /boot (FAT) montado legible por todos: bootctl avisa de que la semilla aleatoria queda expuesta.
+# Instalaciones anteriores al arreglo del instalador: se cierra en fstab y en el montaje actual.
+_boot() {
+    grep -qE '^[^#].*[[:space:]]/boot[[:space:]]+vfat[[:space:]].*fmask=0022' /etc/fstab || return 0
+    sed -i -E '/^[^#].*[[:space:]]\/boot[[:space:]]+vfat[[:space:]]/ s/fmask=0022/fmask=0077/; /^[^#].*[[:space:]]\/boot[[:space:]]+vfat[[:space:]]/ s/dmask=0022/dmask=0077/' /etc/fstab
+    mountpoint -q /boot && mount -o remount,fmask=0077,dmask=0077 /boot 2>/dev/null
+    return 0
+}
+post_install() { _plymouth; _llavero; _boot; }
+post_upgrade() { _plymouth; _llavero; _boot; }
