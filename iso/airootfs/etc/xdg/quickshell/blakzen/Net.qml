@@ -15,6 +15,8 @@ Singleton {
         ?? devices.find(d => d.type === DeviceType.Wifi) ?? null
     readonly property var wired: devices.find(d => d.type === DeviceType.Wired && d.connected) ?? null
     readonly property bool wifiOn: Networking.wifiEnabled && Networking.wifiHardwareEnabled
+    // modo avión: la radio bloqueada por el interruptor (la tecla de avión del portátil)
+    readonly property bool airplane: !!wifi && !Networking.wifiHardwareEnabled
 
     // redes wifi: la conectada primero, después por intensidad; sin nombre fuera, sin repetidos
     readonly property var networks: {
@@ -29,12 +31,14 @@ Singleton {
     // icono de la barra: cable, wifi por intensidad, o apagado
     readonly property string icon: wired ? "ethernet"
         : active ? "wifi-" + bars(active.signalStrength)
+        : airplane ? "airplane"
         : wifi && wifiOn ? "wifi-0"
         : wifi ? "wifi-off" : "ethernet"
     readonly property bool online: !!wired || !!active
 
     readonly property string summary: wired ? "Cable"
         : active ? active.name
+        : airplane ? "Modo avión"
         : !wifi ? "Sin conexión"
         : wifiOn ? "Sin conectar" : "Apagada"
 

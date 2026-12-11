@@ -1,4 +1,5 @@
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
 import Quickshell.Services.Pipewire
@@ -77,9 +78,43 @@ PanelWindow {
             else if (p.canGoPrevious) p.previous();
             break;
         }
+        case "touchpad": toggleTouchpad(); break;
         case "power": Power.powerKey(); break;
         case "lid-close": Power.lidClosed(); break;
         case "lid-open": Power.dpms(true); break;
+        }
+    }
+
+    // ── touchpad (tecla Fn): se apaga y enciende cada touchpad que vea Hyprland ──
+    // La tecla se engancha desde aquí con hyprctl (la configuración de Hyprland es del usuario y las
+    // actualizaciones no la tocan). Al reiniciar, el touchpad vuelve a estar encendido.
+    property bool touchpadOff: false
+    Component.onCompleted: Quickshell.execDetached(["hyprctl", "eval",
+        'hl.bind("XF86TouchpadToggle", hl.dsp.exec_cmd("qs -c blakzen ipc call keys press touchpad"), { locked = true })'])
+    function toggleTouchpad() { pads.running = true; }
+    Process {
+        id: pads
+        command: ["hyprctl", "devices", "-j"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let names = [];
+                try { names = JSON.parse(text).mice.map(m => m.name).filter(n => /touchpad|trackpad|synaptics|elan.*-tp|glidepoint/i.test(n)); } catch (e) {}
+                if (!names.length) return;
+                osd.touchpadOff = !osd.touchpadOff;
+                Quickshell.execDetached(["hyprctl", "eval", names.map(n => 'hl.device({ name = "' + n + '", enabled = ' + !osd.touchpadOff + ' })').join("\n")]);
+                osd.show(osd.touchpadOff ? "touchpad-off" : "touchpad", -1, osd.touchpadOff ? "Touchpad desactivado" : "Touchpad activado");
+            }
+        }
+    }
+
+    // ── modo avión: en muchos portátiles lo hace el propio firmware (la wifi se corta sola) y el
+    // escritorio solo se entera de que la radio está bloqueada. Al principio no se avisa.
+    property bool netReady: false
+    Timer { interval: 6000; running: true; onTriggered: osd.netReady = true }
+    Connections {
+        target: Net
+        function onAirplaneChanged() {
+            if (osd.netReady) osd.show(Net.airplane ? "airplane" : "wifi-3", -1, Net.airplane ? "Modo avión activado" : "Modo avión desactivado");
         }
     }
 
@@ -105,6 +140,7 @@ PanelWindow {
         }
         Rectangle {
             id: track
+            visible: osd.value >= 0       // < 0: aviso sin barra (modo avión, touchpad)
             anchors { left: ic.right; leftMargin: 14; right: pct.left; rightMargin: 14; verticalCenter: parent.verticalCenter }
             height: 6; radius: 3
             color: Theme.line
@@ -117,10 +153,12 @@ PanelWindow {
         Text {
             id: pct
             anchors { right: parent.right; rightMargin: 20; verticalCenter: parent.verticalCenter }
+            anchors.left: track.visible ? undefined : ic.right
+            anchors.leftMargin: 14
             text: osd.label
             elide: Text.ElideRight
-            color: Theme.dim
-            font { family: Theme.mono; pixelSize: Theme.px(12) }
+            color: track.visible ? Theme.dim : Theme.text
+            font { family: track.visible ? Theme.mono : Theme.ui; pixelSize: Theme.px(track.visible ? 12 : 14); weight: track.visible ? Font.Normal : Font.Medium }
         }
     }
 }
