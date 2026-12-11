@@ -6,6 +6,7 @@ y permite ejecutar órdenes dentro y sacar capturas de pantalla.
        [--disk]                  añade un disco virtual de 24 GB (.cache/vm/disk.qcow2) para el instalador
        [--new-disk]              lo mismo, pero vacío (borra el anterior)
        [--dual]                  dos salidas de vídeo (para probar con dos pantallas)
+       [--usb]                   la ISO como memoria USB escribible (copia en .cache/vm), no como CD
        [--hdd]                   arranca el sistema instalado en ese disco, sin la ISO (no espera a la
                                  consola: comprobar con `dump`)
   tools/vm.py sh '<orden>'       ejecuta una orden como root dentro de la VM
@@ -122,7 +123,7 @@ def vnc_dump(path):
 DISK = os.path.join(RUN, "disk.qcow2")
 
 
-def start(uefi, flat=False, disk=False, new_disk=False, hdd=False, dual=False):
+def start(uefi, flat=False, disk=False, new_disk=False, hdd=False, dual=False, usb=False):
     isos = sorted(glob.glob(os.path.join(ROOT, "out", "*.iso")), key=os.path.getmtime)
     if not isos:
         sys.exit("No hay ISO en out/. Ejecuta ./build.sh primero.")
@@ -134,7 +135,14 @@ def start(uefi, flat=False, disk=False, new_disk=False, hdd=False, dual=False):
     if (disk or new_disk or hdd) and not os.path.exists(DISK):
         subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", DISK, "64G"], check=True)
     media = (["-drive", f"file={DISK},if=virtio,format=qcow2"] if (disk or new_disk or hdd) else [])
-    media += ([] if hdd else ["-cdrom", isos[-1], "-boot", "d"])
+    # --usb: la ISO como memoria USB en la que se puede escribir (una copia), como en un equipo real
+    usbmedia = []
+    if usb:
+        img = os.path.join(RUN, "usb.img")
+        shutil.copy(isos[-1], img)
+        usbmedia = ["-drive", f"if=none,id=usbd,file={img},format=raw", "-device", "usb-storage,bus=xhci.0,drive=usbd,bootindex=0"]
+    elif not hdd:
+        media += ["-cdrom", isos[-1], "-boot", "d"]
     cmd = ["qemu-system-x86_64", "-enable-kvm", "-cpu", "host", "-smp", "4", "-m", "4G",
            *media,
            *(["-device", "virtio-vga,xres=1600,yres=1000"] if flat else
@@ -145,7 +153,7 @@ def start(uefi, flat=False, disk=False, new_disk=False, hdd=False, dual=False):
            "-virtfs", f"local,path={SHOTS},mount_tag=shots,security_model=none",
            "-audiodev", "none,id=snd", "-device", "intel-hda", "-device", "hda-duplex,audiodev=snd",
            # controlador USB: deja conectar memorias en caliente (vm.py usb IMAGEN)
-           "-device", "qemu-xhci,id=xhci",
+           "-device", "qemu-xhci,id=xhci", *usbmedia,
            "-vnc", f"unix:{VNC}", "-daemonize", "-pidfile", PID]
     if uefi:
         nvram = os.path.join(RUN, "vars.fd")
@@ -185,7 +193,7 @@ def main():
         sys.exit(__doc__)
     op, args = sys.argv[1], sys.argv[2:]
     if op == "start":
-        start("--uefi" in args, "--2d" in args, "--disk" in args, "--new-disk" in args, "--hdd" in args, "--dual" in args)
+        start("--uefi" in args, "--2d" in args, "--disk" in args, "--new-disk" in args, "--hdd" in args, "--dual" in args, "--usb" in args)
     elif op == "stop":
         stop()
     elif op == "sh":

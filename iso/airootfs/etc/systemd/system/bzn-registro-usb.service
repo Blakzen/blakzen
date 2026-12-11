@@ -1,0 +1,16 @@
+# Solo en el sistema en vivo: guarda el registro del arranque en el propio USB (bzn-registro-usb)
+[Unit]
+Description=Guardar el registro del arranque en el USB de Blakzen
+ConditionPathExists=/run/archiso/bootmnt
+DefaultDependencies=no
+After=systemd-udevd.service systemd-journald.service
+Before=shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/bzn-registro-usb
+KillSignal=SIGTERM
+
+[Install]
+WantedBy=sysinit.target

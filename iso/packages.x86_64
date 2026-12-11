@@ -76,3 +76,8 @@ fwupd
 # para reconocer el hardware (Ajustes → Dispositivos)
 pciutils
 usbutils
+# Vulkan libre para las gráficas: en las NVIDIA desde Turing (RTX 20 y posteriores) el OpenGL de
+# nouveau va sobre él (zink + NVK); sin él el escritorio se queda en negro
+vulkan-nouveau
+vulkan-intel
+vulkan-radeon

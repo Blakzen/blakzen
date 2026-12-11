@@ -1,0 +1,31 @@
+#!/bin/bash
+# bzn-registro-usb · solo en el sistema en vivo: copia el registro del arranque a la partición
+# pequeña del propio USB (ARCHISO_EFI, FAT), cada pocos segundos, para diagnosticar equipos donde
+# la pantalla se queda en negro. Se lee después desde otro ordenador: blakzen-registro.txt.
+set -u
+dev=/dev/disk/by-label/ARCHISO_EFI
+for _ in $(seq 60); do [ -e "$dev" ] && break; sleep 1; done
+[ -e "$dev" ] || exit 0
+mnt=/run/bzn-usb
+mkdir -p "$mnt"
+mount -t vfat -o rw,sync,noatime "$dev" "$mnt" || exit 0
+out=$mnt/blakzen-registro.txt
+trap 'sync; umount "$mnt"' EXIT
+while :; do
+    {
+        echo "=== Blakzen · registro del arranque en vivo · $(date '+%F %T') · $(cut -d. -f1 /proc/uptime) s encendido"
+        echo; echo "=== equipo"; cat /sys/class/dmi/id/{sys_vendor,product_name,board_name,bios_version} 2>/dev/null
+        echo; echo "=== gráficas"; lspci -nnk 2>/dev/null | grep -A3 -E "VGA|3D|Display"
+        echo; echo "=== pantallas (DRM)"; for c in /sys/class/drm/card*-*; do [ -e "$c/status" ] && echo "$(basename "$c"): $(cat "$c/status") $(head -1 "$c/modes" 2>/dev/null)"; done
+        echo; echo "=== servicios con fallo"; systemctl --failed --no-legend 2>&1
+        echo; echo "=== procesos gráficos"; pgrep -a -f "Hyprland|start-hyprland|qs |quickshell|greetd|plymouthd" 2>&1
+        for f in /run/user/*/hypr/*/hyprland.log /tmp/bzn-greeter/hyprland.log; do
+            [ -f "$f" ] && { echo; echo "=== $f (final)"; tail -n 150 "$f"; }
+        done
+        echo; echo "=== registro del sistema (journalctl -b)"
+        journalctl -b -o short-monotonic --no-pager 2>&1 | tail -n 4000
+    } > "$out.new" 2>&1
+    mv -f "$out.new" "$out"
+    sync
+    sleep 4
+done
