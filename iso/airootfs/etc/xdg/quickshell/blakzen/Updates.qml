@@ -15,7 +15,7 @@ Singleton {
     property string error: ""
     property var system: []        // [{ name, from, to }]
     property var apps: []          // [{ id, name, to }]
-    property var firmware: []      // [{ id, name, from, to }]
+    property var firmware: []      // [{ id, name, from, to, what }]  what: qué pieza es, en español
     readonly property int count: system.length + apps.length + firmware.length
     property real lastCheck: 0     // ms
     property var history: []       // [{ date (ms), count, names }]
@@ -55,7 +55,7 @@ Singleton {
                     const p = l.split("|");
                     if (p[0] === "SISTEMA") s.push({ name: p[1], from: p[2], to: p[3] });
                     else if (p[0] === "APP") a.push({ id: p[1], name: p[2] || p[1], to: p[3] || "" });
-                    else if (p[0] === "FIRMWARE") f.push({ id: p[1], name: p[2], from: p[3], to: p[4] });
+                    else if (p[0] === "FIRMWARE") f.push({ id: p[1], name: p[2], from: p[3], to: p[4], what: p[5] || "" });
                     else if (l.startsWith("ESTADO ")) st = l.slice(7);
                 }
                 upd.system = s; upd.apps = a; upd.firmware = f;

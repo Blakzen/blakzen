@@ -2023,7 +2023,7 @@ FloatingWindow {
                                 required property int index
                                 first: index === 0
                                 title: modelData.name
-                                subtitle: modelData.from + "  →  " + modelData.to
+                                subtitle: (modelData.what ? modelData.what + "\n" : "") + "Versión " + modelData.from + "  →  " + modelData.to
                             }
                         }
                         Setting {

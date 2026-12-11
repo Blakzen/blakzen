@@ -5,7 +5,7 @@
 #   buscar       lo que hay por actualizar, una línea por cosa:
 #                  SISTEMA|paquete|versión actual|versión nueva
 #                  APP|id|nombre|versión nueva           (Flatpak: apps y sus componentes)
-#                  FIRMWARE|id del dispositivo|nombre|versión actual|versión nueva
+#                  FIRMWARE|id del dispositivo|nombre|versión actual|versión nueva|qué es
 #                y al final ESTADO ok | ESTADO red (sin conexión) | ESTADO error texto
 #   historial    las últimas actualizaciones del sistema: fecha (epoch)|nº de paquetes|paquetes
 #   pendiente    sale con 0 si hay una actualización preparada para el próximo reinicio
@@ -45,6 +45,50 @@ pacman_run() {
     return "${PIPESTATUS[0]}"
 }
 
+# Firmware que se ofrece: «FIRMWARE|id|nombre|versión|nueva|qué es», con una explicación en español
+# según el tipo de pieza (el «plugin» de fwupd) o, si no se conoce, el resumen del fabricante.
+# Las listas de Secure Boot (KEK, db, dbx, PK) solo salen con Secure Boot activado: con él apagado,
+# que es como arranca Blakzen, no sirven de nada y muchas BIOS rechazan escribirlas (fallan siempre).
+secure_boot() {
+    local v; v=$(od -An -t u1 /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c 2>/dev/null | awk '{ print $NF }')
+    [ "$v" = 1 ]
+}
+fw_lista() {
+    local sb=0; secure_boot && sb=1
+    fwupdmgr get-updates --json 2>/dev/null | SB=$sb python3 -c '
+import json, os, re, sys
+try: d = json.load(sys.stdin)
+except Exception: sys.exit()
+SB = os.environ.get("SB") == "1"
+SECURE = ("uefi_kek", "uefi_db", "uefi_dbx", "uefi_pk")
+QUE = [
+    (("uefi_kek", "uefi_db", "uefi_pk"), "Certificados de Secure Boot: deciden qué sistemas pueden arrancar con el arranque seguro activado."),
+    (("uefi_dbx",), "Lista de Secure Boot con los cargadores de arranque inseguros que ya no se dejan arrancar."),
+    (("uefi_capsule", "flashrom", "bios"), "El firmware de la placa (BIOS/UEFI): arranque, ventiladores, batería y compatibilidad del equipo."),
+    (("nvme", "ata", "scsi", "emmc"), "El firmware interno del disco."),
+    (("thunderbolt", "intel_usb4"), "El controlador Thunderbolt/USB4 (puertos y bases)."),
+    (("intel_me", "intel_mei", "intel_gsc", "cpu"), "El firmware de gestión del procesador (Intel ME)."),
+    (("tpm",), "El chip de seguridad TPM."),
+    (("synaptics_mst", "realtek_mst", "dell_dock", "lenovo_dock", "genesys", "vli", "ccgx", "ccgx_dmc"), "Un concentrador USB, base o adaptador de pantallas."),
+    (("logitech_hidpp", "logitech_bulkcontroller", "logitech_tap"), "Un dispositivo o receptor Logitech."),
+    (("elantp", "synaptics_rmi", "pixart_rf"), "El touchpad o el ratón."),
+    (("synaptics_prometheus", "fpc", "goodix_moc", "elanfp", "focalfp"), "El lector de huellas."),
+    (("wacom_raw", "wacom_usb"), "La tableta o la pantalla táctil."),
+    (("redfish", "ipmi"), "El controlador de gestión del servidor."),
+]
+for dev in d.get("Devices", []):
+    rel = dev.get("Releases") or []
+    if not rel: continue
+    plugin = dev.get("Plugin", "")
+    if plugin in SECURE and not SB: continue
+    que = next((t for ps, t in QUE if plugin in ps), "")
+    if not que:
+        que = re.sub(r"<[^>]+>", " ", rel[0].get("Summary") or "").strip()
+    clean = lambda x: str(x).replace("|", "/").replace("\n", " ")
+    print("FIRMWARE|%s|%s|%s|%s|%s" % tuple(clean(x) for x in (dev.get("DeviceId", ""), dev.get("Name", ""), dev.get("Version", ""), rel[0].get("Version", ""), que)))
+' 2>/dev/null
+}
+
 case "${1:-}" in
 buscar)
     err=$(mktemp)
@@ -53,15 +97,7 @@ buscar)
     flatpak remote-ls --updates --columns=application,name,version 2>/dev/null | awk -F'\t' 'NF { print "APP|" $1 "|" $2 "|" $3 }'
     if command -v fwupdmgr >/dev/null; then
         fwupdmgr refresh >/dev/null 2>&1
-        fwupdmgr get-updates --json 2>/dev/null | python3 -c '
-import json, sys
-try: d = json.load(sys.stdin)
-except Exception: sys.exit()
-for dev in d.get("Devices", []):
-    rel = dev.get("Releases") or []
-    if rel:
-        print("FIRMWARE|%s|%s|%s|%s" % (dev.get("DeviceId", ""), dev.get("Name", ""), dev.get("Version", ""), rel[0].get("Version", "")))
-' 2>/dev/null
+        fw_lista
     fi
     # checkupdates: 0 hay, 2 no hay, 1 error
     if [ "$rc" = 0 ] || [ "$rc" = 2 ]; then echo "ESTADO ok"
@@ -106,8 +142,13 @@ cancelar)
 firmware)
     need_root
     line "Instalando el firmware…"
-    fwupdmgr update -y --no-reboot-check --assume-yes 2>&1 | while IFS= read -r l; do [ -n "$l" ] && line "$l"; done
-    rc=${PIPESTATUS[0]}
+    # solo lo que se ofrece en Ajustes (fw_lista), uno a uno: «fwupdmgr update» a secas instalaría
+    # también lo que se oculta (las listas de Secure Boot con él apagado)
+    rc=0
+    for id in $(fw_lista | cut -d'|' -f2); do
+        fwupdmgr update "$id" -y --no-reboot-check --assume-yes 2>&1 | while IFS= read -r l; do [ -n "$l" ] && line "$l"; done
+        [ "${PIPESTATUS[0]}" = 0 ] || rc=1
+    done
     exit "$rc" ;;
 offline)
     need_root
