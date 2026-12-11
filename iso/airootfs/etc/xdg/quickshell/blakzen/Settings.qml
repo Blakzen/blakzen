@@ -587,6 +587,31 @@ FloatingWindow {
         }
     }
 
+    // un dato de la ficha del equipo: nombre a la izquierda y valor a la derecha, siempre en una línea
+    // (si no cabe, se corta con «…»)
+    component Spec: Item {
+        id: sp
+        property string title
+        property string value
+        property bool first: false
+        readonly property bool isSettingRow: true
+        width: parent ? parent.width : 600
+        height: 46
+        Divider { visible: !sp.first }
+        Text {
+            id: spTitle
+            x: 16; anchors.verticalCenter: parent.verticalCenter
+            text: sp.title; color: Theme.text
+            font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.Medium }
+        }
+        Text {
+            id: spValue
+            anchors { left: spTitle.right; leftMargin: 24; right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
+            text: sp.value; elide: Text.ElideRight; horizontalAlignment: Text.AlignRight
+            color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(14) }
+        }
+    }
+
     component Value: Text {
         color: Theme.dim
         horizontalAlignment: Text.AlignRight
@@ -863,7 +888,7 @@ FloatingWindow {
     property string snapRestored: ""        // fecha de la copia ya preparada: falta reiniciar
     Process {
         id: snapRead
-        running: win.shows("acerca")
+        running: win.shows("copias")
         command: ["sh", "-c", "findmnt -nro FSTYPE /; bzn-instantanea lista"]
         stdout: StdioCollector {
             onStreamFinished: {
@@ -968,11 +993,19 @@ FloatingWindow {
         impresora: ["Impresora", "printer"], almacenamiento: ["Almacenamiento", "backup"], entrada: ["Teclado, ratón…", "keyboard"],
         otro: ["Otro", "chip"]
     })
+    // La primera lectura tarda (fwupd arranca y repasa el hardware): se hace en segundo plano un rato
+    // después de entrar, y al abrir la sección ya está. Al abrirla se vuelve a leer sin borrar lo que hay.
+    property bool devRead0: false
+    Timer { interval: 30000; running: true; onTriggered: devRead.running = true }
+    Connections {
+        target: win
+        function onSectionChanged() { if (win.shows("dispositivos")) devRead.running = true; }
+        function onVisibleChanged() { if (win.shows("dispositivos")) devRead.running = true; }
+    }
     Process {
         id: devRead
-        running: win.shows("dispositivos")
         command: ["bzn-dispositivos", "lista"]
-        onRunningChanged: if (running) win.devLoading = true
+        onRunningChanged: if (running && !win.devRead0) win.devLoading = true
         stdout: StdioCollector {
             onStreamFinished: {
                 const d = [], x = [], f = [];
@@ -984,7 +1017,7 @@ FloatingWindow {
                 }
                 const order = Object.keys(win.devTypes);
                 win.devices = d.sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
-                win.drivers = x; win.fwDevices = f; win.devLoading = false;
+                win.drivers = x; win.fwDevices = f; win.devLoading = false; win.devRead0 = true;
             }
         }
     }
@@ -2042,6 +2075,11 @@ FloatingWindow {
 
                     // controladores adicionales
                     Label { text: "Controladores adicionales" }
+                    Text {
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "Solo salen si este equipo tiene una pieza que los aprovecha (gráfica NVIDIA, wifi Broadcom, impresora HP, lector de huellas). «Instalar» los descarga e instala al momento; después se actualizan con el resto del sistema."
+                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
+                    }
                     Card {
                         Setting {
                             first: true
@@ -2074,6 +2112,12 @@ FloatingWindow {
 
                     // firmware
                     Label { text: "Firmware"; visible: win.fwDevices.length > 0 }
+                    Text {
+                        visible: win.fwDevices.length > 0
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "El programa que llevan dentro algunas piezas (placa, disco, cámara…). Estas pueden actualizarlo desde Blakzen, con lo que su fabricante publica en LVFS, el servicio de firmware para Linux. Cuando haya una versión nueva saldrá en Actualizaciones; si no hay, no hace falta hacer nada."
+                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
+                    }
                     Card {
                         visible: win.fwDevices.length > 0
                         Repeater {
@@ -2083,11 +2127,11 @@ FloatingWindow {
                                 required property int index
                                 first: index === 0
                                 title: modelData.name
-                                subtitle: "Versión " + (modelData.version || "desconocida") + ". El fabricante publica sus actualizaciones en LVFS."
+                                subtitle: "Versión " + (modelData.version || "desconocida")
                             }
                         }
                         Setting {
-                            title: Updates.firmware.length ? (Updates.firmware.length === 1 ? "Hay 1 actualización de firmware" : "Hay " + Updates.firmware.length + " actualizaciones de firmware") : "Las actualizaciones de firmware salen en Actualizaciones"
+                            title: Updates.firmware.length ? (Updates.firmware.length === 1 ? "Hay 1 actualización de firmware" : "Hay " + Updates.firmware.length + " actualizaciones de firmware") : "Está al día"
                             Button { text: "Abrir"; onClicked: Ui.settingsSection = "actualizaciones" }
                         }
                     }
@@ -2668,7 +2712,13 @@ FloatingWindow {
                 Column {
                     visible: win.section === "copias"
                     width: parent.width; spacing: 12
-                    Title { title: "Copias"; subtitle: "Una copia de tu carpeta personal en un disco externo. Se hace sola cada hora mientras el disco está conectado." }
+                    Title { title: "Copias"; subtitle: "Dos tipos de copia que se complementan: la de tus archivos, en un disco USB, y la del sistema, en este equipo." }
+                    Label { text: "Tus archivos · en un disco USB" }
+                    Text {
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "Una copia de tu carpeta personal (documentos, fotos, descargas…) en un disco externo. Se hace sola cada hora mientras está conectado. Es la que te salva si pierdes o se rompe el equipo."
+                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
+                    }
 
                     Card {
                         visible: Backup.configured
@@ -2814,6 +2864,64 @@ FloatingWindow {
                     }
                 }
 
+                // la sección de copias sigue: copias del sistema
+                Column {
+                    visible: win.section === "copias"
+                    width: parent.width; spacing: 12
+                    // copias del sistema: se hace una antes de cada actualización y se puede volver a ellas
+                    Label { text: "Copias del sistema · en este equipo"; visible: win.snapsAvailable }
+                    Text {
+                        visible: win.snapsAvailable
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "Fotos del sistema (programas y ajustes) guardadas en el propio disco. Se guarda una sola antes de cada actualización, y puedes crear otra cuando quieras. Sirven para volver atrás si algo deja de ir bien; no guardan tus archivos ni te protegen si se estropea el disco."
+                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
+                    }
+                    Card {
+                        visible: win.snapsAvailable
+                        Setting {
+                            first: true
+                            title: win.snapRestored ? "Reinicia para volver al " + win.snapRestored : "Volver atrás si algo deja de ir bien"
+                            subtitle: win.snapRestored ? "El sistema actual también queda guardado como copia, por si quieres regresar."
+                                    : "Volver a una deja programas y ajustes del sistema como estaban; tus archivos no cambian."
+                            Button {
+                                visible: !win.snapRestored
+                                text: "Crear una ahora"
+                                onClicked: win.run(["pkexec", "/usr/local/bin/bzn-instantanea", "crear", "Copia manual"], "guardar una copia del sistema", () => snapRead.running = true)
+                            }
+                            Button { visible: !!win.snapRestored; text: "Reiniciar"; primary: true; onClicked: Power.reboot() }
+                        }
+                        Repeater {
+                            model: win.snapRestored ? [] : win.snaps.slice(0, 10)
+                            Setting {
+                                required property var modelData
+                                title: modelData.date
+                                subtitle: modelData.why
+                                Button {
+                                    visible: win.snapAsk !== modelData.name
+                                    text: "Volver aquí"
+                                    onClicked: win.snapAsk = modelData.name
+                                }
+                                Button { visible: win.snapAsk === modelData.name; text: "Cancelar"; onClicked: win.snapAsk = "" }
+                                Button {
+                                    visible: win.snapAsk === modelData.name
+                                    text: "Volver"; primary: true
+                                    onClicked: {
+                                        const d = modelData.date;
+                                        win.run(["pkexec", "/usr/local/bin/bzn-instantanea", "volver", modelData.name], "volver a una copia del sistema",
+                                                () => { win.snapAsk = ""; if (win.actionOk) win.snapRestored = d; });
+                                    }
+                                }
+                            }
+                        }
+                        Setting {
+                            visible: !win.snapRestored && win.snaps.length === 0
+                            title: "Aún no hay copias"
+                            subtitle: "La primera se guarda en la próxima actualización, o crea una ahora."
+                        }
+                    }
+
+                }
+
                 // ── acerca de ──
                 Column {
                     visible: win.section === "acerca"
@@ -2870,64 +2978,6 @@ FloatingWindow {
                         }
                     }
 
-                    // las actualizaciones tienen su sección
-                    Label { text: "Actualizaciones"; visible: win.about.live !== "1" }
-                    Card {
-                        visible: win.about.live !== "1"
-                        Setting {
-                            first: true
-                            title: Updates.count ? (Updates.count === 1 ? "1 actualización disponible" : Updates.count + " actualizaciones disponibles") : "Sistema, apps y firmware"
-                            subtitle: "Blakzen busca solo una vez al día."
-                            Button { text: "Abrir"; onClicked: Ui.settingsSection = "actualizaciones" }
-                        }
-                    }
-
-                    // copias del sistema: se hace una antes de cada actualización y se puede volver a ellas
-                    Label { text: "Copias del sistema"; visible: win.snapsAvailable && win.about.live !== "1" }
-                    Card {
-                        visible: win.snapsAvailable && win.about.live !== "1"
-                        Setting {
-                            first: true
-                            title: win.snapRestored ? "Reinicia para volver al " + win.snapRestored : "Volver atrás si algo deja de ir bien"
-                            subtitle: win.snapRestored ? "El sistema actual también queda guardado como copia, por si quieres regresar."
-                                    : "Antes de cada actualización se guarda una copia del sistema. Volver a una deja programas y ajustes del sistema como estaban; tus archivos no cambian."
-                            Button {
-                                visible: !win.snapRestored
-                                text: "Crear una ahora"
-                                onClicked: win.run(["pkexec", "/usr/local/bin/bzn-instantanea", "crear", "Copia manual"], "guardar una copia del sistema", () => snapRead.running = true)
-                            }
-                            Button { visible: !!win.snapRestored; text: "Reiniciar"; primary: true; onClicked: Power.reboot() }
-                        }
-                        Repeater {
-                            model: win.snapRestored ? [] : win.snaps.slice(0, 10)
-                            Setting {
-                                required property var modelData
-                                title: modelData.date
-                                subtitle: modelData.why
-                                Button {
-                                    visible: win.snapAsk !== modelData.name
-                                    text: "Volver aquí"
-                                    onClicked: win.snapAsk = modelData.name
-                                }
-                                Button { visible: win.snapAsk === modelData.name; text: "Cancelar"; onClicked: win.snapAsk = "" }
-                                Button {
-                                    visible: win.snapAsk === modelData.name
-                                    text: "Volver"; primary: true
-                                    onClicked: {
-                                        const d = modelData.date;
-                                        win.run(["pkexec", "/usr/local/bin/bzn-instantanea", "volver", modelData.name], "volver a una copia del sistema",
-                                                () => { win.snapAsk = ""; if (win.actionOk) win.snapRestored = d; });
-                                    }
-                                }
-                            }
-                        }
-                        Setting {
-                            visible: !win.snapRestored && win.snaps.length === 0
-                            title: "Aún no hay copias"
-                            subtitle: "La primera se guarda en la próxima actualización, o crea una ahora."
-                        }
-                    }
-
                     Card {
                         Setting {
                             first: true
@@ -2944,23 +2994,21 @@ FloatingWindow {
                     }
 
                     Card {
-                        Setting { first: true; title: "Modelo"; visible: !!win.about.model; Value { text: win.about.model || "" } }
-                        Setting {
+                        Spec { first: true; title: "Modelo"; visible: !!win.about.model; value: win.about.model || "" }
+                        Spec {
                             title: "Procesador"
-                            Value { text: (win.about.cpu || "").replace(/\(R\)|\(TM\)|CPU|Processor/g, "").replace(/\s+/g, " ").trim() + (win.about.cores ? " · " + win.about.cores + " hilos" : ""); width: 360; elide: Text.ElideLeft }
+                            value: (win.about.cpu || "").replace(/\(R\)|\(TM\)|CPU|Processor/g, "").replace(/\s+/g, " ").trim() + (win.about.cores ? " · " + win.about.cores + " hilos" : "")
                         }
-                        Setting { title: "Memoria"; Value { text: win.about.mem ? win.fmt(win.about.mem / 1073741824, 0) + " GB" : "" } }
-                        Setting { title: "Gráficos"; Value { text: win.about.gpu || ""; width: 360; elide: Text.ElideLeft } }
-                        Setting {
+                        Spec { title: "Memoria"; value: win.about.mem ? win.fmt(win.about.mem / 1073741824, 0) + " GB" : "" }
+                        Spec { title: "Gráficos"; value: win.about.gpu || "" }
+                        Spec {
                             visible: !win.about.live      // en vivo, «/» es la memoria del USB, no un disco
+                            readonly property var d: (win.about.disk || "").split(" ")
                             title: "Disco"
-                            Value {
-                                readonly property var d: (win.about.disk || "").split(" ")
-                                text: d.length === 2 ? win.gb(+d[1]) + " libres de " + win.gb(+d[0]) : ""
-                            }
+                            value: d.length === 2 ? win.gb(+d[1]) + " libres de " + win.gb(+d[0]) : ""
                         }
-                        Setting { title: "Linux"; Value { text: win.about.kernel || "" } }
-                        Setting { title: "Hyprland"; Value { text: win.about.hypr || "" } }
+                        Spec { title: "Linux"; value: win.about.kernel || "" }
+                        Spec { title: "Hyprland"; value: win.about.hypr || "" }
                     }
                 }
             }

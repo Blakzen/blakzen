@@ -124,8 +124,10 @@ case "${1:-}" in
         key=${2:-}; pk=${PKGS[$key]:-}
         [ -n "$pk" ] || { echo "LINEA Controlador desconocido"; exit 1; }
         echo "LINEA Instalando $pk…"
+        # sin -y: con la lista de paquetes recién descargada y el sistema sin actualizar, instalar uno
+        # solo deja el sistema a medias (lo nuevo pide versiones de lo demás que aún no están)
         # shellcheck disable=SC2086
-        pacman -Sy --needed --noconfirm --noprogressbar $pk 2>&1 | while IFS= read -r l; do [ -n "$l" ] && echo "LINEA $l"; done
+        pacman -S --needed --noconfirm --noprogressbar $pk 2>&1 | while IFS= read -r l; do [ -n "$l" ] && echo "LINEA $l"; done
         rc=${PIPESTATUS[0]}
         [ "$rc" = 0 ] && [ "$key" = huella ] && systemctl enable --now fprintd 2>/dev/null
         exit "$rc" ;;
