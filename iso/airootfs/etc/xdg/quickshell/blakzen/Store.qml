@@ -54,7 +54,14 @@ FloatingWindow {
         script: "/usr/local/bin/bzn-claude",
         info: { project_license: "Propietaria (Anthropic)", screenshots: [], description:
             "<p>La app de escritorio de Claude, el asistente de IA de Anthropic. Conversa, trabaja con tus documentos e imágenes y usa Claude Code para programar en las carpetas de tu equipo.</p>"
-            + "<p>Anthropic la publica para Debian y Ubuntu: Blakzen la descarga de su servidor (downloads.claude.ai), comprueba que está firmada por Anthropic y la instala para todo el equipo. Se actualiza con las demás apps. Hace falta una cuenta de Claude.</p>" } }]
+            + "<p>Anthropic la publica para Debian y Ubuntu: Blakzen la descarga de su servidor (downloads.claude.ai), comprueba que está firmada por Anthropic y la instala para todo el equipo. Se actualiza con las demás apps. Hace falta una cuenta de Claude.</p>" } },
+      { id: "visual-studio-code", name: "Visual Studio Code", native: true, verified: true, dev: "Microsoft", installs: 0,
+        summary: "El editor de código de Microsoft, con su tienda de extensiones",
+        icon: "https://code.visualstudio.com/assets/images/code-stable.png", cats: ["development"],
+        script: "/usr/local/bin/bzn-vscode", cmd: "code",
+        info: { project_license: "Propietaria (Microsoft)", screenshots: [], description:
+            "<p>Editor de código ligero y potente: depuración, Git integrado, terminal y miles de extensiones (lenguajes, Copilot, desarrollo remoto…).</p>"
+            + "<p>Es la versión oficial de Microsoft, con su tienda de extensiones. Microsoft la publica para Debian y Ubuntu: Blakzen la descarga de su servidor (packages.microsoft.com), comprueba que está firmada por Microsoft y la instala para todo el equipo. Se actualiza con las demás apps.</p>" } }]
     function nativeApp(id) { return nativeApps.find(a => a.id === id); }
     function nativeMatch(q) { q = q.toLowerCase(); return nativeApps.filter(a => (a.name + " " + a.dev + " " + a.summary).toLowerCase().includes(q)); }
 
@@ -289,7 +296,7 @@ FloatingWindow {
             store.next();
         }
     }
-    function launch(id) { Quickshell.execDetached(nativeApp(id) ? [id] : ["flatpak", "run", id]); }
+    function launch(id) { Quickshell.execDetached(nativeApp(id) ? [nativeApp(id).cmd || id] : ["flatpak", "run", id]); }
 
     // ── piezas ──────────────────────────────────────────────
     component Btn: Rectangle {

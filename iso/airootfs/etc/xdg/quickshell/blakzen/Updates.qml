@@ -54,7 +54,7 @@ Singleton {
                 for (const l of text.split("\n")) {
                     const p = l.split("|");
                     if (p[0] === "SISTEMA") s.push({ name: p[1], from: p[2], to: p[3] });
-                    else if (p[0] === "APP") a.push({ id: p[1], name: p[2] || p[1], to: p[3] || "" });
+                    else if (p[0] === "APP") a.push({ id: p[1], name: p[2] || p[1], to: p[3] || "", deb: p[4] || "" });
                     else if (p[0] === "FIRMWARE") f.push({ id: p[1], name: p[2], from: p[3], to: p[4], what: p[5] || "" });
                     else if (l.startsWith("ESTADO ")) st = l.slice(7);
                 }
@@ -106,12 +106,13 @@ Singleton {
     function updateApps() {
         if (job) return;
         job = "apps"; line = "Actualizando las apps…"; progress = -1;
-        // con una terminal falsa (script) flatpak escribe el porcentaje. Claude (bzn-claude) va aparte y
-        // pide la contraseña: se instala para todo el equipo
-        const claude = apps.some(a => a.id === "claude-desktop");
-        if (claude) Ui.authHint = "Para actualizar Claude.";
+        // con una terminal falsa (script) flatpak escribe el porcentaje. Las apps del fabricante (bzn-deb:
+        // Claude, VS Code…) van aparte y piden la contraseña: se instalan para todo el equipo
+        const debs = apps.filter(a => a.deb);
+        if (debs.length) Ui.authHint = "Para actualizar " + debs.map(a => a.name).join(" y ") + ".";
         runner.command = ["sh", "-c", "LC_ALL=C.UTF-8 script -qfec 'flatpak update -y --noninteractive' /dev/null; r=$?; "
-            + "if [ \"$1\" = 1 ]; then echo 'LINEA Actualizando Claude…'; pkexec /usr/local/bin/bzn-claude instalar || r=1; fi; exit $r", "sh", claude ? "1" : "0"];
+            + "[ $# -gt 0 ] && { pkexec /usr/local/bin/bzn-deb --actualizar \"$@\" || r=1; }; exit $r", "sh"]
+            .concat(debs.map(a => a.deb));
         runner.running = true;
     }
     Process {
