@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Inicio de sesión: ahora y estados</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+input{font:inherit;color:inherit;background:none;border:0;padding:0;outline:none}
+input::placeholder{color:#9ba1b1;opacity:1}
+</style>
+</helmet>
+<div style="width: 2560px; height: 930px; box-sizing: border-box; padding: 40px; background: #0e0f14; font-family: Inter, system-ui, sans-serif; color: #e9ebf1; font-size: 14px; line-height: 1.4; display: flex; align-items: flex-start; gap: 56px">
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 15px; font-weight: 600; color: #9ba1b1">Ahora · captura real en la máquina virtual (1600 × 1000)</div>
+<img src="/_blob/86842c7aa1bb9d4863a84ece7b0b3f8f" alt="El inicio de sesión actual: reloj grande, avatar con la inicial y contorno de acento, campo de contraseña con contorno de acento, la marca abajo a la izquierda y los botones Reiniciar y Apagar abajo a la derecha" style="display: block; width: 1120px; height: 700px; border-radius: 14px">
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 24px; width: 1264px">
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 15px; font-weight: 600; color: #9ba1b1">Contraseña incorrecta · dice cuántos intentos quedan</div>
+<div style="width: 620px; height: 380px; position: relative; overflow: hidden; border-radius: 14px; background: #0f5a5c">
+<img src="/_blob/bfc4e40fccd9905fb5bd167175c79a5e" alt="" style="position: absolute; left: -970px; top: -490px; width: 2560px; height: 1440px; object-fit: cover">
+<div aria-hidden="true" style="position: absolute; inset: 0; background: rgba(7,8,11,0.4)"></div>
+<div style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center">
+<div aria-hidden="true" style="width: 128px; height: 128px; box-sizing: border-box; border-radius: 64px; border: 3px solid #7cf5c8; background: rgba(11,12,17,0.62); display: flex; align-items: center; justify-content: center; font-size: 52px; font-weight: 500; color: #7cf5c8">P</div>
+<div style="margin-top: 22px; font-size: 28px; font-weight: 600; line-height: 1.3; text-shadow: 0 1px 16px rgba(0,0,0,0.4)">Prueba</div>
+<div style="margin-top: 24px; width: 440px; height: 64px; box-sizing: border-box; border-radius: 32px; background: rgba(11,12,17,0.9); border: 1px solid rgba(255,138,138,0.8); display: flex; align-items: center; gap: 4px; padding: 0 8px 0 28px">
+<input type="text" autocomplete="off" aria-label="Contraseña" placeholder="Contraseña" style="flex: 1; min-width: 0; height: 100%; font-size: 18px">
+<button aria-label="Ver la contraseña" style="width: 44px; height: 44px; flex: none; border-radius: 22px; color: #9ba1b1; display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12zM12 9.2a2.8 2.8 0 1 0 0 5.6a2.8 2.8 0 1 0 0-5.6"></path></svg></button>
+<button aria-label="Entrar" style="width: 48px; height: 48px; flex: none; border-radius: 24px; background: #7cf5c8; color: #06120d; display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button>
+</div>
+<div style="margin-top: 14px; height: 30px; padding: 0 14px; border-radius: 15px; background: rgba(11,12,17,0.8); display: flex; align-items: center; font-size: 14px; color: #ff8a8a">Contraseña incorrecta · te quedan 2 intentos</div>
+</div>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 15px; font-weight: 600; color: #9ba1b1">Tercer fallo · cuenta atrás en vez de «unos minutos»</div>
+<div style="width: 620px; height: 380px; position: relative; overflow: hidden; border-radius: 14px; background: #0f5a5c">
+<img src="/_blob/bfc4e40fccd9905fb5bd167175c79a5e" alt="" style="position: absolute; left: -970px; top: -490px; width: 2560px; height: 1440px; object-fit: cover">
+<div aria-hidden="true" style="position: absolute; inset: 0; background: rgba(7,8,11,0.4)"></div>
+<div style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center">
+<div aria-hidden="true" style="width: 128px; height: 128px; box-sizing: border-box; border-radius: 64px; border: 3px solid #7cf5c8; background: rgba(11,12,17,0.62); display: flex; align-items: center; justify-content: center; font-size: 52px; font-weight: 500; color: #7cf5c8">P</div>
+<div style="margin-top: 22px; font-size: 28px; font-weight: 600; line-height: 1.3; text-shadow: 0 1px 16px rgba(0,0,0,0.4)">Prueba</div>
+<div style="margin-top: 24px; width: 440px; height: 64px; box-sizing: border-box; border-radius: 32px; background: rgba(11,12,17,0.9); border: 1px solid rgba(255,255,255,0.14); display: flex; align-items: center; gap: 4px; padding: 0 8px 0 28px">
+<span style="flex: 1; font-size: 18px; color: #9ba1b1">Cuenta bloqueada un momento</span>
+<span aria-hidden="true" style="width: 48px; height: 48px; flex: none; border-radius: 24px; background: rgba(255,255,255,0.1); color: #9ba1b1; display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 11h11v9h-11zM9 11V8a3 3 0 0 1 6 0v3"></path></svg></span>
+</div>
+<div style="margin-top: 14px; height: 30px; padding: 0 14px; border-radius: 15px; background: rgba(11,12,17,0.8); display: flex; align-items: center; gap: 6px; font-size: 14px; color: #ff8a8a; font-variant-numeric: tabular-nums">Demasiados intentos. Podrás probar otra vez en 4:32</div>
+</div>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 15px; font-weight: 600; color: #9ba1b1">Bloq Mayús · y el ojo para ver lo escrito</div>
+<div style="width: 620px; height: 380px; position: relative; overflow: hidden; border-radius: 14px; background: #0f5a5c">
+<img src="/_blob/bfc4e40fccd9905fb5bd167175c79a5e" alt="" style="position: absolute; left: -970px; top: -490px; width: 2560px; height: 1440px; object-fit: cover">
+<div aria-hidden="true" style="position: absolute; inset: 0; background: rgba(7,8,11,0.4)"></div>
+<div style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center">
+<div aria-hidden="true" style="width: 128px; height: 128px; box-sizing: border-box; border-radius: 64px; border: 3px solid #7cf5c8; background: rgba(11,12,17,0.62); display: flex; align-items: center; justify-content: center; font-size: 52px; font-weight: 500; color: #7cf5c8">P</div>
+<div style="margin-top: 22px; font-size: 28px; font-weight: 600; line-height: 1.3; text-shadow: 0 1px 16px rgba(0,0,0,0.4)">Prueba</div>
+<div style="margin-top: 24px; width: 440px; height: 64px; box-sizing: border-box; border-radius: 32px; background: rgba(11,12,17,0.9); border: 1px solid rgba(255,255,255,0.14); display: flex; align-items: center; gap: 4px; padding: 0 8px 0 28px">
+<input type="text" autocomplete="off" aria-label="Contraseña" value="••••••••••" style="flex: 1; min-width: 0; height: 100%; font-size: 18px; letter-spacing: 3px">
+<button aria-label="Ver la contraseña" style="width: 44px; height: 44px; flex: none; border-radius: 22px; color: #e9ebf1; background: rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12zM12 9.2a2.8 2.8 0 1 0 0 5.6a2.8 2.8 0 1 0 0-5.6"></path></svg></button>
+<button aria-label="Entrar" style="width: 48px; height: 48px; flex: none; border-radius: 24px; background: #7cf5c8; color: #06120d; display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button>
+</div>
+<div style="margin-top: 14px; height: 30px; padding: 0 14px 0 10px; border-radius: 15px; background: rgba(11,12,17,0.8); display: flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 500; color: #ffc46b">
+<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l7 8h-4v4H9v-4H5zM9 20h6"></path></svg>
+<span>Bloq Mayús activado</span>
+</div>
+</div>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 15px; font-weight: 600; color: #9ba1b1">Varios usuarios · los demás a los lados, sin repetir el elegido</div>
+<div style="width: 620px; height: 380px; position: relative; overflow: hidden; border-radius: 14px; background: #0f5a5c">
+<img src="/_blob/bfc4e40fccd9905fb5bd167175c79a5e" alt="" style="position: absolute; left: -970px; top: -490px; width: 2560px; height: 1440px; object-fit: cover">
+<div aria-hidden="true" style="position: absolute; inset: 0; background: rgba(7,8,11,0.4)"></div>
+<div style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center">
+<div style="display: flex; align-items: center; gap: 44px">
+<button aria-label="Entrar como Marta" style="width: 64px; display: flex; flex-direction: column; align-items: center; gap: 8px">
+<span style="width: 64px; height: 64px; box-sizing: border-box; border-radius: 32px; border: 2px solid rgba(255,255,255,0.4); background: rgba(11,12,17,0.62); display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 500">M</span>
+<span style="font-size: 14px; font-weight: 500; text-shadow: 0 1px 12px rgba(0,0,0,0.5)">Marta</span>
+</button>
+<div aria-hidden="true" style="width: 128px; height: 128px; box-sizing: border-box; border-radius: 64px; border: 3px solid #7cf5c8; background: rgba(11,12,17,0.62); display: flex; align-items: center; justify-content: center; font-size: 52px; font-weight: 500; color: #7cf5c8">P</div>
+<button aria-label="Entrar como Leo" style="width: 64px; display: flex; flex-direction: column; align-items: center; gap: 8px">
+<span style="width: 64px; height: 64px; box-sizing: border-box; border-radius: 32px; border: 2px solid rgba(255,255,255,0.4); background: rgba(11,12,17,0.62); display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 500">L</span>
+<span style="font-size: 14px; font-weight: 500; text-shadow: 0 1px 12px rgba(0,0,0,0.5)">Leo</span>
+</button>
+</div>
+<div style="margin-top: 22px; font-size: 28px; font-weight: 600; line-height: 1.3; text-shadow: 0 1px 16px rgba(0,0,0,0.4)">Prueba</div>
+<div style="margin-top: 24px; width: 440px; height: 64px; box-sizing: border-box; border-radius: 32px; background: rgba(11,12,17,0.9); border: 1px solid rgba(255,255,255,0.14); display: flex; align-items: center; gap: 4px; padding: 0 8px 0 28px">
+<input type="text" autocomplete="off" aria-label="Contraseña de Prueba" placeholder="Contraseña" style="flex: 1; min-width: 0; height: 100%; font-size: 18px">
+<button aria-label="Ver la contraseña" style="width: 44px; height: 44px; flex: none; border-radius: 22px; color: #9ba1b1; display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12zM12 9.2a2.8 2.8 0 1 0 0 5.6a2.8 2.8 0 1 0 0-5.6"></path></svg></button>
+<button aria-label="Entrar" style="width: 48px; height: 48px; flex: none; border-radius: 24px; background: #7cf5c8; color: #06120d; display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button>
+</div>
+<div style="margin-top: 14px; height: 30px; padding: 0 14px; border-radius: 15px; background: rgba(11,12,17,0.8); display: flex; align-items: center; gap: 8px; font-size: 14px">
+<span style="font-size: 12px; font-weight: 600; border: 1px solid rgba(255,255,255,0.3); border-radius: 6px; padding: 0 6px">←</span>
+<span style="font-size: 12px; font-weight: 600; border: 1px solid rgba(255,255,255,0.3); border-radius: 6px; padding: 0 6px">→</span>
+<span>para cambiar de usuario</span>
+</div>
+</div>
+</div>
+</div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2560,"height":930}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

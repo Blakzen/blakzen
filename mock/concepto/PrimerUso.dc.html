@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Primer uso: USB, instalador y primer inicio</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 2860px; height: 1360px; box-sizing: border-box; padding: 40px; background: #0e0f14; font-family: Inter, system-ui, sans-serif; color: #e9ebf1; font-size: 14px; line-height: 1.4; display: flex; flex-direction: column; gap: 44px">
+
+<div style="display: flex; align-items: flex-start; gap: 40px">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 15px; font-weight: 600; color: #9ba1b1">Ahora · bienvenida del USB (captura real)</div>
+<img src="/_blob/c28d9d2ec57033bd15a581fd5be6080c" alt="La bienvenida actual del USB: el logo, un título y dos tarjetas, Probar Blakzen e Instalar Blakzen, esta última con contorno de acento, sobre el escritorio oscurecido" style="display: block; width: 880px; height: 550px; border-radius: 14px">
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 15px; font-weight: 600; color: #9ba1b1">Ahora · primer inicio (captura real)</div>
+<img src="/_blob/50c33da8e82719fe171ac2f0ba4ba631" alt="El primer inicio actual: a pantalla completa sobre el escritorio oscurecido, con los botones Oscuro y Claro, cinco colores de acento, ocho fondos, cinco puntos de progreso y los botones Saltar y Siguiente" style="display: block; width: 880px; height: 550px; border-radius: 14px">
+</div>
+</div>
+
+<div style="display: flex; align-items: flex-start; gap: 40px">
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 15px; font-weight: 600; color: #9ba1b1">Bienvenida del USB · idioma y teclado desde el primer momento; nada marcado de antemano</div>
+<div style="width: 900px; height: 620px; position: relative; overflow: hidden; border-radius: 14px; background: #0f5a5c">
+<img src="/_blob/bfc4e40fccd9905fb5bd167175c79a5e" alt="" style="position: absolute; left: -830px; top: -410px; width: 2560px; height: 1440px; object-fit: cover">
+<div aria-hidden="true" style="position: absolute; inset: 0; background: rgba(7,8,11,0.82)"></div>
+<div style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center">
+<svg viewBox="0 0 24 24" width="64" height="64" aria-hidden="true"><path d="M18.38 10.47A7.3 7.3 0 1 1 13.53 5.62" fill="none" stroke="#e9ebf1" stroke-width="3.5"></path><circle cx="17.9" cy="6.1" r="2.4" fill="#e9ebf1"></circle></svg>
+<h1 style="margin: 26px 0 0; font-size: 30px; font-weight: 600; line-height: 1.3">Te damos la bienvenida a Blakzen</h1>
+<div style="margin-top: 8px; font-size: 15px; color: #c9cdd6">Estás usando Blakzen desde el USB. Puedes probarlo sin tocar nada de tu equipo, o instalarlo.</div>
+<div style="margin-top: 30px; display: flex; gap: 18px">
+<button style="width: 300px; height: 204px; box-sizing: border-box; padding: 24px; border-radius: 20px; background: rgba(255,255,255,0.07); display: flex; flex-direction: column; align-items: flex-start; gap: 12px; text-align: left">
+<span style="width: 44px; height: 44px; border-radius: 13px; background: rgba(255,255,255,0.09); display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"></path></svg></span>
+<span style="font-size: 18px; font-weight: 600">Probar Blakzen</span>
+<span style="font-size: 13px; line-height: 1.4; color: #c9cdd6">Úsalo tal cual. No se guarda nada en el disco y puedes instalarlo cuando quieras desde la barra.</span>
+</button>
+<button style="width: 300px; height: 204px; box-sizing: border-box; padding: 24px; border-radius: 20px; background: rgba(255,255,255,0.07); display: flex; flex-direction: column; align-items: flex-start; gap: 12px; text-align: left">
+<span style="width: 44px; height: 44px; border-radius: 13px; background: #7cf5c8; color: #06120d; display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v10M8 10.5l4 4 4-4M5 19h14"></path></svg></span>
+<span style="font-size: 18px; font-weight: 600">Instalar Blakzen</span>
+<span style="font-size: 13px; line-height: 1.4; color: #c9cdd6">Cópialo al disco de este equipo, con tu cuenta y contraseña. Tarda unos minutos.</span>
+</button>
+</div>
+<div style="margin-top: 28px; display: flex; align-items: center; gap: 10px; font-size: 13.5px">
+<button aria-label="Idioma: español. Cambiar" style="height: 36px; padding: 0 12px 0 13px; border-radius: 11px; background: rgba(255,255,255,0.09); display: flex; align-items: center; gap: 9px">
+<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h9M8.5 4v2M11 6c-.6 3.4-2.8 6.2-6.5 8M6.5 9.5c1 2 3 3.7 5.5 4.5M12.5 20l4-9.5 4 9.5M14 16.8h5"></path></svg>
+<span>Español</span>
+<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+</button>
+<button aria-label="Teclado: español. Cambiar" style="height: 36px; padding: 0 12px 0 13px; border-radius: 11px; background: rgba(255,255,255,0.09); display: flex; align-items: center; gap: 9px">
+<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 18H5a1.5 1.5 0 0 1-1.5-1.5zM7 10h.01M10.3 10h.01M13.7 10h.01M17 10h.01M7 13h.01M17 13h.01M9.5 14.5h5"></path></svg>
+<span>Teclado español</span>
+<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+</button>
+</div>
+</div>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 15px; font-weight: 600; color: #9ba1b1">Instalador · idioma y teclado pasan al paso 1; cada disco enseña lo que contiene</div>
+<div style="width: 900px; height: 620px; box-sizing: border-box; border-radius: 14px; background: #0b0c11; border: 1px solid rgba(255,255,255,0.24); box-shadow: 0 28px 80px rgba(0,0,0,0.55); overflow: hidden; display: flex">
+<div style="width: 222px; flex: none; margin: 8px; box-sizing: border-box; border-radius: 12px; background: rgba(255,255,255,0.04); padding: 10px; display: flex; flex-direction: column; gap: 2px">
+<div style="height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 8px; margin-bottom: 8px">
+<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M18.38 10.47A7.3 7.3 0 1 1 13.53 5.62" fill="none" stroke="#7cf5c8" stroke-width="3.5"></path><circle cx="17.9" cy="6.1" r="2.4" fill="#7cf5c8"></circle></svg>
+<span style="font-size: 15px; font-weight: 700">Instalar Blakzen</span>
+</div>
+<sc-for list="{{install}}" as="s" hint-placeholder-count="5">
+<div style="height: 38px; border-radius: 9px; background: {{s.row}}; display: flex; align-items: center; gap: 11px; padding: 0 9px">
+<span style="width: 22px; height: 22px; flex: none; border-radius: 11px; background: {{s.mbg}}; color: {{s.mink}}; font-size: 11.5px; font-weight: 700; display: flex; align-items: center; justify-content: center">
+<sc-if value="{{s.done}}" hint-placeholder-val="{{ false }}">
+<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+</sc-if>
+<span>{{s.n}}</span>
+</span>
+<span style="font-size: 13.5px; color: {{s.ink}}; font-weight: {{s.weight}}">{{s.name}}</span>
+</div>
+</sc-for>
+</div>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<div style="height: 52px; flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 0 12px">
+<button aria-label="Maximizar" style="width: 26px; height: 26px; border-radius: 13px; background: rgba(255,255,255,0.08); color: #c9cdd6; display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14v14H5z"></path></svg></button>
+<button aria-label="Cerrar" style="width: 26px; height: 26px; border-radius: 13px; background: rgba(255,255,255,0.08); color: #c9cdd6; display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+</div>
+<div style="flex: 1; padding: 0 36px; display: flex; flex-direction: column">
+<h1 style="margin: 0; font-size: 24px; font-weight: 600; line-height: 1.3">Elige el disco</h1>
+<div style="margin-top: 6px; color: #9ba1b1">Blakzen usará el disco entero y borrará lo que tenga. Mira qué hay en cada uno.</div>
+<div style="margin-top: 20px; display: flex; flex-direction: column; gap: 10px">
+<sc-for list="{{disks}}" as="k" hint-placeholder-count="2">
+<button aria-label="{{k.aria}}" style="box-sizing: border-box; padding: 14px 16px; border-radius: 14px; background: {{k.bg}}; display: flex; flex-direction: column; gap: 11px; text-align: left">
+<span style="display: flex; align-items: center; gap: 14px">
+<span style="width: 40px; height: 40px; flex: none; border-radius: 10px; background: rgba(255,255,255,0.07); display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14.5 6 6a1.5 1.5 0 0 1 1.5-1h9A1.5 1.5 0 0 1 18 6l2 8.5M4 14.5h16v3A1.5 1.5 0 0 1 18.5 19h-13A1.5 1.5 0 0 1 4 17.5zM16.5 16.7h.01"></path></svg></span>
+<span style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 15px; font-weight: 600">{{k.name}}</span>
+<span style="font-size: 13px; color: #9ba1b1">{{k.meta}}</span>
+</span>
+<span style="width: 22px; height: 22px; flex: none; box-sizing: border-box; border-radius: 11px; background: {{k.cbg}}; border: {{k.cborder}}; color: #06120d; display: flex; align-items: center; justify-content: center">
+<sc-if value="{{k.on}}" hint-placeholder-val="{{ false }}">
+<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+</sc-if>
+</span>
+</span>
+<span style="height: 8px; border-radius: 4px; background: rgba(255,255,255,0.09); overflow: hidden; display: flex; gap: 2px">
+<span style="width: {{k.w1}}; background: #9ba1b1"></span>
+<span style="width: {{k.w2}}; background: #8ab4ff"></span>
+</span>
+<span style="font-size: 13px; color: {{k.noteInk}}">{{k.note}}</span>
+</button>
+</sc-for>
+</div>
+<div style="margin-top: 12px; box-sizing: border-box; padding: 14px 16px; border-radius: 14px; background: rgba(255,255,255,0.04); display: flex; align-items: center; gap: 18px">
+<div style="flex: 1; display: flex; flex-direction: column; gap: 3px">
+<span style="font-size: 15px; font-weight: 600">Cifrar el disco</span>
+<span style="font-size: 13px; line-height: 1.4; color: #9ba1b1">Nadie podrá leer tus archivos si pierdes el equipo. Pedirá tu contraseña al encender; si la olvidas, no se pueden recuperar.</span>
+</div>
+<button aria-label="Cifrar el disco: activado" style="width: 46px; height: 28px; flex: none; border-radius: 14px; background: #7cf5c8; display: flex; align-items: center; justify-content: flex-end; padding: 0 3px; box-sizing: border-box"><span style="width: 22px; height: 22px; border-radius: 11px; background: #06120d"></span></button>
+</div>
+</div>
+<div style="height: 76px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 36px">
+<button style="height: 40px; padding: 0 18px; border-radius: 11px; background: rgba(255,255,255,0.08); font-weight: 500">Atrás</button>
+<span style="flex: 1"></span>
+<button style="height: 40px; padding: 0 20px; border-radius: 11px; background: #7cf5c8; color: #06120d; font-weight: 600">Siguiente</button>
+</div>
+</div>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 15px; font-weight: 600; color: #9ba1b1">Primer inicio · ventana con los pasos a la vista y el escritorio sin oscurecer</div>
+<div style="width: 900px; height: 620px; position: relative; overflow: hidden; border-radius: 14px; background: #0f5a5c">
+<img src="/_blob/bfc4e40fccd9905fb5bd167175c79a5e" alt="" style="position: absolute; left: -830px; top: -410px; width: 2560px; height: 1440px; object-fit: cover">
+<div style="position: absolute; left: 70px; top: 50px; width: 760px; height: 520px; box-sizing: border-box; border-radius: 14px; background: #0b0c11; border: 1px solid rgba(255,255,255,0.24); box-shadow: 0 28px 80px rgba(0,0,0,0.55); overflow: hidden; display: flex">
+<div style="width: 196px; flex: none; margin: 8px; box-sizing: border-box; border-radius: 12px; background: rgba(255,255,255,0.04); padding: 10px; display: flex; flex-direction: column; gap: 2px">
+<div style="height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 8px; margin-bottom: 6px">
+<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M18.38 10.47A7.3 7.3 0 1 1 13.53 5.62" fill="none" stroke="#7cf5c8" stroke-width="3.5"></path><circle cx="17.9" cy="6.1" r="2.4" fill="#7cf5c8"></circle></svg>
+<span style="font-size: 15px; font-weight: 700">Primeros pasos</span>
+</div>
+<sc-for list="{{first}}" as="s" hint-placeholder-count="5">
+<div style="height: 38px; border-radius: 9px; background: {{s.row}}; display: flex; align-items: center; gap: 11px; padding: 0 9px">
+<span style="width: 22px; height: 22px; flex: none; border-radius: 11px; background: {{s.mbg}}; color: {{s.mink}}; font-size: 11.5px; font-weight: 700; display: flex; align-items: center; justify-content: center">{{s.n}}</span>
+<span style="font-size: 13.5px; color: {{s.ink}}; font-weight: {{s.weight}}">{{s.name}}</span>
+</div>
+</sc-for>
+</div>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<div style="height: 46px; flex: none; display: flex; align-items: center; justify-content: flex-end; padding: 0 12px">
+<button aria-label="Cerrar y seguir más tarde" style="width: 26px; height: 26px; border-radius: 13px; background: rgba(255,255,255,0.08); color: #c9cdd6; display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+</div>
+<div style="flex: 1; padding: 0 28px; display: flex; flex-direction: column">
+<div style="font-size: 22px; font-weight: 600; line-height: 1.3">Te damos la bienvenida a Blakzen</div>
+<div style="margin-top: 4px; font-size: 13.5px; color: #9ba1b1">Elige cómo quieres verlo: cambia al momento en el escritorio de detrás.</div>
+<div style="margin-top: 18px; font-size: 12px; font-weight: 600; color: #9ba1b1">Modo</div>
+<div style="margin-top: 8px; display: flex; gap: 12px">
+<button style="width: 150px; display: flex; flex-direction: column; gap: 6px; text-align: left">
+<span style="height: 84px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.12); position: relative; overflow: hidden; display: flex">
+<span style="flex: 1; background: #eef0f4; display: flex; flex-direction: column; gap: 6px; padding: 16px 0 0 14px"><span style="width: 40px; height: 6px; border-radius: 3px; background: #14161d"></span><span style="width: 48px; height: 6px; border-radius: 3px; background: #a8aebb"></span><span style="width: 26px; height: 8px; border-radius: 4px; background: #0b9a72; margin-top: 4px"></span></span>
+<span style="flex: 1; background: #14161c; display: flex; flex-direction: column; gap: 6px; padding: 16px 0 0 14px"><span style="width: 40px; height: 6px; border-radius: 3px; background: #e9ebf1"></span><span style="width: 48px; height: 6px; border-radius: 3px; background: #5f6676"></span><span style="width: 26px; height: 8px; border-radius: 4px; background: #7cf5c8; margin-top: 4px"></span></span>
+<span style="position: absolute; right: 8px; top: 8px; width: 20px; height: 20px; border-radius: 10px; background: #7cf5c8; color: #06120d; display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span>
+</span>
+<span style="font-size: 13px; font-weight: 600">Automático</span>
+</button>
+<button style="width: 150px; display: flex; flex-direction: column; gap: 6px; text-align: left">
+<span style="height: 84px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.12); background: #eef0f4; display: flex; flex-direction: column; gap: 6px; padding: 16px 0 0 14px; box-sizing: border-box"><span style="width: 56px; height: 6px; border-radius: 3px; background: #14161d"></span><span style="width: 84px; height: 6px; border-radius: 3px; background: #a8aebb"></span><span style="width: 26px; height: 8px; border-radius: 4px; background: #0b9a72; margin-top: 4px"></span></span>
+<span style="font-size: 13px; font-weight: 500; color: #9ba1b1">Claro</span>
+</button>
+<button style="width: 150px; display: flex; flex-direction: column; gap: 6px; text-align: left">
+<span style="height: 84px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.12); background: #14161c; display: flex; flex-direction: column; gap: 6px; padding: 16px 0 0 14px; box-sizing: border-box"><span style="width: 56px; height: 6px; border-radius: 3px; background: #e9ebf1"></span><span style="width: 84px; height: 6px; border-radius: 3px; background: #5f6676"></span><span style="width: 26px; height: 8px; border-radius: 4px; background: #7cf5c8; margin-top: 4px"></span></span>
+<span style="font-size: 13px; font-weight: 500; color: #9ba1b1">Oscuro</span>
+</button>
+</div>
+<div style="margin-top: 16px; display: flex; align-items: center; gap: 12px">
+<span style="flex: 1; font-size: 12px; font-weight: 600; color: #9ba1b1">Color de acento</span>
+<button aria-label="Menta, elegido" style="width: 26px; height: 26px; border-radius: 13px; background: #7cf5c8; color: #06120d; display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></button>
+<button aria-label="Azul" style="width: 26px; height: 26px; border-radius: 13px; background: #8ab4ff"></button>
+<button aria-label="Lila" style="width: 26px; height: 26px; border-radius: 13px; background: #c6a8ff"></button>
+<button aria-label="Naranja" style="width: 26px; height: 26px; border-radius: 13px; background: #ff9d6e"></button>
+<button aria-label="Blanco" style="width: 26px; height: 26px; border-radius: 13px; background: #f2f2f2"></button>
+</div>
+<div style="margin-top: 16px; font-size: 12px; font-weight: 600; color: #9ba1b1">Fondo de pantalla</div>
+<div style="margin-top: 8px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px">
+<button aria-label="Fondo Pliegues"><img src="/_blob/604537edfdc9aec65b2ab3deffedde8d" alt="" style="display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 10px"></button>
+<button aria-label="Fondo Seda"><img src="/_blob/d6260043a9973be80762a181022014a7" alt="" style="display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 10px"></button>
+<button aria-label="Fondo Brisa"><img src="/_blob/4467208a2560926af732976a0607890a" alt="" style="display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 10px"></button>
+<button aria-label="Fondo Marea, elegido" style="position: relative"><img src="/_blob/5cdbc615facd210dd0814d4606437765" alt="" style="display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 10px"><span style="position: absolute; right: 7px; top: 7px; width: 20px; height: 20px; border-radius: 10px; background: #7cf5c8; color: #06120d; display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></button>
+</div>
+</div>
+<div style="height: 68px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 28px">
+<button style="height: 40px; font-size: 13.5px; color: #9ba1b1">Saltar por ahora</button>
+<span style="flex: 1"></span>
+<button style="height: 40px; padding: 0 20px; border-radius: 11px; background: #7cf5c8; color: #06120d; font-weight: 600">Siguiente</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2860,"height":1360}}'>
+class Component extends DCLogic {
+renderVals() {
+const step = (n, name, state) => ({
+n: state === 'done' ? '' : String(n),
+name: name,
+done: state === 'done',
+row: state === 'now' ? 'rgba(255,255,255,0.08)' : 'transparent',
+mbg: state === 'done' ? 'rgba(124,245,200,0.16)' : state === 'now' ? '#e9ebf1' : 'rgba(255,255,255,0.08)',
+mink: state === 'done' ? '#7cf5c8' : state === 'now' ? '#0b0c11' : '#9ba1b1',
+ink: state === 'todo' ? '#9ba1b1' : '#e9ebf1',
+weight: state === 'now' ? '600' : '400'
+});
+const disk = (name, meta, w1, w2, note, on, warn) => ({
+name: name, meta: meta, w1: w1, w2: w2, note: note, on: on,
+aria: name + (on ? ', elegido' : ''),
+bg: on ? 'rgba(124,245,200,0.10)' : 'rgba(255,255,255,0.04)',
+cbg: on ? '#7cf5c8' : 'transparent',
+cborder: on ? '0' : '1.5px solid rgba(255,255,255,0.32)',
+noteInk: warn ? '#ffc46b' : '#9ba1b1'
+});
+return {
+install: [
+step(1, 'Idioma y teclado', 'done'),
+step(2, 'Disco', 'now'),
+step(3, 'Tu cuenta', 'todo'),
+step(4, 'Resumen', 'todo'),
+step(5, 'Instalación', 'todo')
+],
+first: [
+step(1, 'Aspecto', 'now'),
+step(2, 'Internet', 'todo'),
+step(3, 'Navegador', 'todo'),
+step(4, 'Actualizaciones', 'todo'),
+step(5, 'Atajos', 'todo')
+],
+disks: [
+disk('Disco NVMe de 1 TB', '931 GB · /dev/nvme0n1', '1%', '44%', 'Tiene Windows 11 y 412 GB de archivos: se borraría todo.', false, true),
+disk('Disco SSD de 480 GB', '447 GB · /dev/sda', '0%', '0%', 'Vacío: no hay nada que perder.', true, false)
+]
+};
+}
+}
+</script>
+</body>
+</html>

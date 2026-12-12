@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Monitor del sistema: ahora y propuesta</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+body{margin:0}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 2376px; height: 1546px; box-sizing: border-box; padding: 40px; background: #0e0f14; font-family: Inter, system-ui, sans-serif; color: #e9ebf1; font-size: 14px; line-height: 1.4; display: flex; flex-direction: column; gap: 44px">
+
+<div style="display: flex; align-items: flex-start; gap: 56px">
+<div style="display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 15px; font-weight: 600; color: #9ba1b1">Ahora · Rendimiento (captura real): una gráfica de 2200 px de ancho para una sola línea</div>
+<img src="/_blob/a0e95d65663f779c32bc77a7689862d8" alt="El Monitor hoy, pestaña Rendimiento: la ventana llena toda la pantalla, la gráfica ocupa casi todo y la línea apenas se ve; debajo, 16 gráficas diminutas, una por núcleo" style="display: block; width: 1120px; height: 630px; border-radius: 6px">
+</div>
+<div style="display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 15px; font-weight: 600; color: #9ba1b1">Ahora · Procesos (captura real): el nombre a un lado y sus cifras a 2000 px; cada app, varias filas sueltas</div>
+<img src="/_blob/aabf5be0604fb78f977daf00a759abbe" alt="El Monitor hoy, pestaña Procesos: una lista de más de cien filas a todo el ancho de la pantalla, con el nombre pegado a la izquierda y PID, CPU y memoria pegados a la derecha" style="display: block; width: 1120px; height: 630px; border-radius: 6px">
+</div>
+</div>
+
+<div style="display: flex; align-items: flex-start; gap: 56px">
+
+<div style="display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 15px; font-weight: 600; color: #9ba1b1">Rendimiento · gráfica con su escala, núcleos en barras y la gráfica (GPU) en la lista, que hoy no se mide</div>
+<div style="width: 1120px; height: 720px; box-sizing: border-box; border-radius: 14px; background: #0b0c11; border: 1px solid rgba(255,255,255,0.24); box-shadow: 0 28px 80px rgba(0,0,0,0.55); overflow: hidden; display: flex; flex-direction: column">
+<div style="height: 52px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 12px 0 20px">
+<span style="font-size: 15px; font-weight: 700">Monitor</span>
+<div style="height: 32px; box-sizing: border-box; padding: 3px; border-radius: 10px; background: rgba(255,255,255,0.06); display: flex; gap: 2px; font-size: 13.5px">
+<button aria-pressed="true" style="padding: 0 14px; border-radius: 8px; background: rgba(255,255,255,0.13); font-weight: 600">Rendimiento</button>
+<button aria-pressed="false" style="padding: 0 14px; border-radius: 8px; color: #9ba1b1">Procesos</button>
+</div>
+<span style="flex: 1"></span>
+<span style="display: flex; gap: 8px">
+<button aria-label="Maximizar" style="width: 26px; height: 26px; border-radius: 13px; background: rgba(255,255,255,0.08); color: #c9cdd6; display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14v14H5z"></path></svg></button>
+<button aria-label="Cerrar" style="width: 26px; height: 26px; border-radius: 13px; background: rgba(255,255,255,0.08); color: #c9cdd6; display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+</span>
+</div>
+<div style="flex: 1; min-height: 0; display: flex">
+<div style="width: 250px; flex: none; margin: 0 8px 8px; box-sizing: border-box; border-radius: 12px; background: rgba(255,255,255,0.04); padding: 8px; display: flex; flex-direction: column; gap: 4px">
+<sc-for list="{{res}}" as="r" hint-placeholder-count="5">
+<button style="height: 68px; flex: none; border-radius: 10px; background: {{r.bg}}; display: flex; align-items: center; gap: 10px; padding: 0 12px; text-align: left">
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<span style="font-size: 12px; font-weight: 600; color: {{r.ink}}">{{r.name}}</span>
+<span style="font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums">{{r.value}}</span>
+<span style="font-size: 12px; color: #9ba1b1; white-space: nowrap">{{r.sub}}</span>
+</span>
+<svg viewBox="0 0 84 30" width="84" height="30" aria-hidden="true" style="flex: none"><path d="{{r.area}}" fill="rgba(124,245,200,0.14)"></path><path d="{{r.line}}" fill="none" stroke="#7cf5c8" stroke-width="1.6" stroke-linejoin="round"></path></svg>
+</button>
+</sc-for>
+</div>
+<div style="flex: 1; min-width: 0; padding: 4px 28px 0 20px; display: flex; flex-direction: column">
+<div style="height: 64px; flex: none; display: flex; align-items: flex-end; gap: 16px">
+<div style="flex: 1; display: flex; flex-direction: column">
+<h1 style="margin: 0; font-size: 13px; font-weight: 600; color: #9ba1b1">CPU</h1>
+<span style="font-size: 40px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums">23 <span style="font-size: 18px; font-weight: 500; color: #9ba1b1">%</span></span>
+</div>
+<div style="display: flex; flex-direction: column; align-items: flex-end; gap: 2px; padding-bottom: 4px">
+<span style="font-weight: 600">Intel Core i5-12600K</span>
+<span style="font-size: 12.5px; color: #9ba1b1">16 núcleos · Linux 7.3</span>
+</div>
+</div>
+<div role="img" aria-label="Uso de la CPU en los últimos 60 segundos: entre el 11 y el 55 por ciento" style="margin-top: 14px; height: 300px; flex: none; position: relative; border-radius: 12px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); overflow: hidden">
+<svg viewBox="0 0 804 300" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%">
+<path d="M0 75H804M0 150H804M0 225H804" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1" vector-effect="non-scaling-stroke"></path>
+<path d="M0 264 L45 258 L89 267 L134 246 L179 195 L223 174 L268 186 L313 225 L357 234 L402 210 L447 135 L491 156 L536 201 L581 219 L625 228 L670 231 L715 237 L759 222 L804 231 L804 300 L0 300 Z" fill="rgba(124,245,200,0.12)"></path>
+<path d="M0 264 L45 258 L89 267 L134 246 L179 195 L223 174 L268 186 L313 225 L357 234 L402 210 L447 135 L491 156 L536 201 L581 219 L625 228 L670 231 L715 237 L759 222 L804 231" fill="none" stroke="#7cf5c8" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"></path>
+</svg>
+<span style="position: absolute; right: 10px; top: 6px; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #9ba1b1">100 %</span>
+<span style="position: absolute; right: 10px; top: 132px; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #9ba1b1">50 %</span>
+</div>
+<div style="height: 22px; flex: none; display: flex; align-items: flex-end; justify-content: space-between; font-size: 12px; color: #9ba1b1"><span>Hace 60 s</span><span>Ahora</span></div>
+<div style="margin-top: 14px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 16px">
+<sc-for list="{{stats}}" as="t" hint-placeholder-count="8">
+<div style="height: 44px; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 12px; color: #9ba1b1">{{t.k}}</span>
+<span style="font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums">{{t.v}}</span>
+</div>
+</sc-for>
+</div>
+<div style="margin-top: 18px; font-size: 12px; color: #9ba1b1">Uso por núcleo</div>
+<div style="margin-top: 8px; display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 6px">
+<sc-for list="{{cores}}" as="c" hint-placeholder-count="16">
+<div style="display: flex; flex-direction: column; gap: 4px; align-items: stretch">
+<span aria-hidden="true" style="height: 44px; border-radius: 5px; background: rgba(255,255,255,0.06); position: relative; overflow: hidden"><span style="position: absolute; left: 0; right: 0; bottom: 0; height: {{c.h}}; background: #7cf5c8"></span></span>
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; line-height: 15px; color: #9ba1b1; text-align: center">{{c.n}}</span>
+</div>
+</sc-for>
+</div>
+</div>
+</div>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 15px; font-weight: 600; color: #9ba1b1">Procesos · agrupados por app con su suma, el sistema plegado y «Finalizar» en la fila elegida</div>
+<div style="width: 1120px; height: 720px; box-sizing: border-box; border-radius: 14px; background: #0b0c11; border: 1px solid rgba(255,255,255,0.24); box-shadow: 0 28px 80px rgba(0,0,0,0.55); overflow: hidden; display: flex; flex-direction: column">
+<div style="height: 52px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 12px 0 20px">
+<span style="font-size: 15px; font-weight: 700">Monitor</span>
+<div style="height: 32px; box-sizing: border-box; padding: 3px; border-radius: 10px; background: rgba(255,255,255,0.06); display: flex; gap: 2px; font-size: 13.5px">
+<button aria-pressed="false" style="padding: 0 14px; border-radius: 8px; color: #9ba1b1">Rendimiento</button>
+<button aria-pressed="true" style="padding: 0 14px; border-radius: 8px; background: rgba(255,255,255,0.13); font-weight: 600">Procesos</button>
+</div>
+<span style="flex: 1"></span>
+<span style="display: flex; gap: 8px">
+<button aria-label="Maximizar" style="width: 26px; height: 26px; border-radius: 13px; background: rgba(255,255,255,0.08); color: #c9cdd6; display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14v14H5z"></path></svg></button>
+<button aria-label="Cerrar" style="width: 26px; height: 26px; border-radius: 13px; background: rgba(255,255,255,0.08); color: #c9cdd6; display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+</span>
+</div>
+<div style="flex: 1; min-height: 0; padding: 4px 22px 0; display: flex; flex-direction: column">
+<div style="height: 36px; flex: none; display: flex; align-items: center; gap: 14px">
+<div style="width: 320px; height: 36px; box-sizing: border-box; border-radius: 10px; background: rgba(255,255,255,0.06); display: flex; align-items: center; gap: 9px; padding: 0 12px; font-size: 13.5px; color: #9ba1b1">
+<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a7 7 0 1 0 14 0a7 7 0 1 0-14 0M20 20l-4.2-4.2"></path></svg>
+<span>Buscar por nombre o PID…</span>
+</div>
+<span style="flex: 1"></span>
+<span style="font-size: 12.5px; color: #9ba1b1">101 procesos · 909 hilos</span>
+</div>
+<div style="margin-top: 10px; height: 32px; flex: none; display: flex; align-items: center; padding: 0 6px 0 64px; border-bottom: 1px solid rgba(255,255,255,0.1); font-size: 12px; font-weight: 600; color: #9ba1b1">
+<span style="flex: 1">Nombre</span>
+<button aria-label="CPU, ordenado de más a menos" style="width: 120px; box-sizing: border-box; padding-right: 12px; display: flex; align-items: center; justify-content: flex-end; gap: 4px; color: #e9ebf1"><span>CPU</span><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6.5 13.5 12 19l5.5-5.5"></path></svg></button>
+<button style="width: 120px; box-sizing: border-box; padding-right: 12px; text-align: right">Memoria</button>
+<span style="width: 104px"></span>
+</div>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="15">
+<sc-if value="{{r.label}}" hint-placeholder-val="{{ false }}">
+<div style="height: 30px; flex: none; box-sizing: border-box; padding: 12px 6px 0 8px; font-size: 12px; font-weight: 600; color: #9ba1b1">{{r.label}}</div>
+</sc-if>
+<sc-if value="{{r.name}}" hint-placeholder-val="{{ true }}">
+<div style="height: 40px; flex: none; border-radius: 9px; background: {{r.bg}}; display: flex; align-items: center; padding: 0 6px 0 8px">
+<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#9ba1b1" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; opacity: {{r.chevOp}}"><path d="{{r.chev}}"></path></svg>
+<span aria-hidden="true" style="width: 26px; height: 26px; flex: none; margin-left: 6px; border-radius: 8px; background: {{r.tile}}; color: {{r.tileInk}}; font-size: 12.5px; font-weight: 700; display: flex; align-items: center; justify-content: center">{{r.initial}}</span>
+<span style="flex: 1; min-width: 0; margin-left: {{r.gap}}; display: flex; align-items: baseline; gap: 10px">
+<span style="font-size: 14px; font-weight: {{r.weight}}; color: {{r.ink}}">{{r.name}}</span>
+<span style="font-size: 12.5px; color: #9ba1b1">{{r.meta}}</span>
+</span>
+<span style="width: 120px; height: 28px; flex: none; box-sizing: border-box; padding: 0 12px; border-radius: 7px; background: {{r.heat}}; display: flex; align-items: center; justify-content: flex-end; font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: #c9cdd6">{{r.cpu}}</span>
+<span style="width: 120px; flex: none; box-sizing: border-box; padding: 0 12px; text-align: right; font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: #c9cdd6">{{r.mem}}</span>
+<span style="width: 104px; flex: none; display: flex; justify-content: flex-end">
+<sc-if value="{{r.sel}}" hint-placeholder-val="{{ false }}">
+<button style="height: 28px; padding: 0 12px; border-radius: 8px; background: rgba(255,138,138,0.15); color: #ff9c9c; font-size: 12.5px; font-weight: 600">Finalizar</button>
+</sc-if>
+</span>
+</div>
+</sc-if>
+</sc-for>
+</div>
+</div>
+</div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2376,"height":1546}}'>
+class Component extends DCLogic {
+renderVals() {
+const res = (name, value, sub, line, on) => ({
+name: name, value: value, sub: sub, line: line,
+area: line + ' L84 30 L0 30 Z',
+bg: on ? 'rgba(124,245,200,0.13)' : 'transparent',
+ink: on ? '#7cf5c8' : '#9ba1b1'
+});
+const right = 'M9 6l6 6-6 6';
+const down = 'M6 9l6 6 6-6';
+const tint = {
+mint: ['rgba(124,245,200,0.16)', '#7cf5c8'],
+blue: ['rgba(138,180,255,0.16)', '#8ab4ff'],
+lilac: ['rgba(198,168,255,0.16)', '#c6a8ff'],
+orange: ['rgba(255,157,110,0.16)', '#ff9d6e'],
+amber: ['rgba(255,196,107,0.16)', '#ffc46b'],
+grey: ['rgba(255,255,255,0.08)', '#c9cdd6']
+};
+const label = (text) => ({ label: text, name: '', meta: '', cpu: '', mem: '', heat: 'transparent', initial: '', tile: 'transparent', tileInk: 'transparent', chev: right, chevOp: '0', bg: 'transparent', sel: false, weight: '400', ink: '#e9ebf1', gap: '10px' });
+const row = (name, meta, cpu, heat, mem, o) => {
+const opt = o || {};
+const t = opt.c ? tint[opt.c] : ['transparent', 'transparent'];
+return {
+label: '', name: name, meta: meta, cpu: cpu, mem: mem,
+heat: 'rgba(124,245,200,' + heat + ')',
+initial: opt.c ? name.charAt(0) : '',
+tile: t[0], tileInk: t[1],
+chev: opt.open ? down : right,
+chevOp: opt.group ? '1' : '0',
+bg: opt.sel ? 'rgba(124,245,200,0.13)' : 'transparent',
+sel: !!opt.sel,
+weight: opt.child ? '400' : '500',
+ink: opt.child ? '#c9cdd6' : '#e9ebf1',
+gap: opt.child ? '26px' : '10px'
+};
+};
+return {
+res: [
+res('CPU', '23 %', '3,4 GHz · 41 °C', 'M0 24 L10 22 L20 23 L30 15 L40 18 L50 9 L60 14 L70 20 L84 17', true),
+res('Gráfica', '38 %', '3,1 de 12 GB · 52 °C', 'M0 26 L14 25 L28 26 L42 12 L56 10 L70 13 L84 11'),
+res('Memoria', '9,6 GB', 'de 31 GB · 31 %', 'M0 18 L20 18 L40 17 L60 16 L84 16'),
+res('Disco', '12 MB/s', 'lectura y escritura', 'M0 27 L18 27 L24 12 L30 27 L52 27 L58 20 L64 27 L84 27'),
+res('Red', '↓ 2,4 MB/s', '↑ 310 kB/s', 'M0 25 L12 21 L24 23 L36 14 L48 19 L60 8 L72 17 L84 12')
+],
+stats: [
+{ k: 'Uso', v: '23 %' },
+{ k: 'Velocidad', v: '3,40 GHz' },
+{ k: 'Temperatura', v: '41 °C' },
+{ k: 'Carga media', v: '0,59 · 0,39 · 0,31' },
+{ k: 'Procesos', v: '101' },
+{ k: 'Hilos', v: '909' },
+{ k: 'Núcleos', v: '16' },
+{ k: 'Encendido', v: '29 min' }
+],
+cores: [62, 18, 9, 34, 5, 12, 71, 8, 3, 22, 14, 6, 41, 2, 9, 11].map((v, i) => ({ n: String(i + 1), h: v + '%' })),
+rows: [
+label('Apps'),
+row('Firefox', '6 procesos', '3,2 %', '0.22', '1,2 GB', { c: 'orange', group: true, sel: true }),
+row('Claude', '4 procesos', '0,4 %', '0.08', '1,5 GB', { c: 'amber', group: true, open: true }),
+row('claude-desktop', 'PID 2455', '0,1 %', '0.04', '709 MB', { child: true }),
+row('claude-desktop', 'PID 1982', '0,1 %', '0.04', '416 MB', { child: true }),
+row('claude-desktop', 'PID 2048', '0,1 %', '0.04', '337 MB', { child: true }),
+row('claude-desktop', 'PID 2054', '0,1 %', '0.04', '108 MB', { child: true }),
+row('Escritorio de Blakzen', '2 procesos', '0,4 %', '0.08', '870 MB', { c: 'mint', group: true }),
+row('Terminal', '', '0,0 %', '0', '38 MB', { c: 'grey' }),
+label('En segundo plano'),
+row('Docker', '2 procesos', '0,0 %', '0', '139 MB', { c: 'blue', group: true }),
+row('Tailscale', '', '0,0 %', '0', '98,7 MB', { c: 'lilac' }),
+label('Sistema'),
+row('Servicios del sistema', '86 procesos', '0,3 %', '0.06', '412 MB', { c: 'grey', group: true })
+]
+};
+}
+}
+</script>
+</body>
+</html>

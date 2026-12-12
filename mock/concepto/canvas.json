@@ -1,0 +1,208 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-11T23:58:00Z"
+  },
+  "title": "Blakzen · propuestas de interfaz",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 2560,
+      "h": 1440,
+      "title": "Escritorio propuesto · 2560 × 1440, tamaño real"
+    },
+    "Barra.dc.html": {
+      "x": 0,
+      "y": 1560,
+      "w": 2560,
+      "h": 500,
+      "title": "Barra · ahora, completa y compacta"
+    },
+    "Panel.dc.html": {
+      "x": 0,
+      "y": 2180,
+      "w": 1320,
+      "h": 820,
+      "title": "Panel rápido · ahora → controles + avisos y calendario"
+    },
+    "Lanzador.dc.html": {
+      "x": 1400,
+      "y": 2180,
+      "w": 2180,
+      "h": 680,
+      "title": "Lanzador · ahora → al abrir y al escribir"
+    },
+    "Ajustes.dc.html": {
+      "x": 0,
+      "y": 3120,
+      "w": 2480,
+      "h": 900,
+      "title": "Ajustes · ahora (ventana estirada) → propuesta"
+    },
+    "Inicio.dc.html": {
+      "x": 0,
+      "y": 4140,
+      "w": 2560,
+      "h": 1440,
+      "title": "Inicio de sesión · propuesta, 2560 × 1440"
+    },
+    "Bloqueo.dc.html": {
+      "x": 2640,
+      "y": 4140,
+      "w": 2560,
+      "h": 1440,
+      "title": "Bloqueo · propuesta, 2560 × 1440"
+    },
+    "Acceso.dc.html": {
+      "x": 0,
+      "y": 5700,
+      "w": 2560,
+      "h": 930,
+      "title": "Inicio de sesión · ahora → estados del campo y varios usuarios"
+    },
+    "Sistema.dc.html": {
+      "x": 0,
+      "y": 6750,
+      "w": 2560,
+      "h": 910,
+      "title": "Apagado, contraseña y avisos · ahora → propuesta"
+    },
+    "PrimerUso.dc.html": {
+      "x": 0,
+      "y": 7780,
+      "w": 2860,
+      "h": 1360,
+      "title": "Primer uso · bienvenida del USB, instalador y primer inicio"
+    },
+    "Tienda.dc.html": {
+      "x": 0,
+      "y": 9260,
+      "w": 3672,
+      "h": 880,
+      "title": "Tienda · ahora → lista y ficha de una app"
+    },
+    "Monitor.dc.html": {
+      "x": 0,
+      "y": 10260,
+      "w": 2376,
+      "h": 1546,
+      "title": "Monitor del sistema · ahora → rendimiento y procesos"
+    },
+    "Claro.dc.html": {
+      "x": 2640,
+      "y": 0,
+      "w": 2560,
+      "h": 1440,
+      "title": "Escritorio propuesto en modo claro · 2560 × 1440"
+    },
+    "Ventanas.dc.html": {
+      "x": 0,
+      "y": 11926,
+      "w": 2496,
+      "h": 1200,
+      "title": "Mosaico al arrastrar, calculadora y grabación · ahora → propuesta"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Claro.dc.html",
+    "Barra.dc.html",
+    "Panel.dc.html",
+    "Lanzador.dc.html",
+    "Ajustes.dc.html",
+    "Inicio.dc.html",
+    "Bloqueo.dc.html",
+    "Acceso.dc.html",
+    "Sistema.dc.html",
+    "PrimerUso.dc.html",
+    "Tienda.dc.html",
+    "Monitor.dc.html",
+    "Ventanas.dc.html"
+  ],
+  "notes": {
+    "n-escritorio": {
+      "x": -640,
+      "y": 0,
+      "w": 560,
+      "fill": "green",
+      "text": "ESCRITORIO\n\n1. Marco de la ventana activa: de 2 px menta a 1 px claro con más sombra. La inactiva se apaga un poco. El acento deja de rodearlo todo.\n\n2. Botones de ventana iguales en todas: círculo gris con el signo siempre visible (como ya los pintan Archivos y Firefox). Sin punto rojo permanente.\n\n3. Terminal casi opaca (0,95 en vez de 0,72): se lee igual sobre cualquier fondo.\n\n4. Barra oscura de verdad: no coge el color del fondo de pantalla."
+    },
+    "n-barra": {
+      "x": -640,
+      "y": 1560,
+      "w": 560,
+      "fill": "green",
+      "text": "BARRA\n\n• El botón «blakzen» pasa a decir lo que hace: Buscar o abrir.\n• Escritorios: se ve cuáles tienen ventanas.\n• Apps: todas sobre la misma placa, a pleno contraste; las abiertas llevan marca.\n• Derecha en dos botones: controles (red, sonido) y fecha y hora (avisos y calendario).\n• Segundo plano: iconos sencillos, sin la ficha negra.\n\nA = completa (por defecto). B = compacta, para monitores anchos: todo a 450 px del centro."
+    },
+    "n-panel": {
+      "x": -640,
+      "y": 2180,
+      "w": 560,
+      "fill": "green",
+      "text": "PANEL RÁPIDO\n\nSe parte en dos, cada uno con su botón en la barra.\n\n• Controles: 4 casillas grandes con icono para lo que más se toca, una fila de interruptores redondos para el resto, barras con icono y salida de audio, lo que suena, y un pie con usuario, bloqueo y apagado.\n• Avisos y calendario: los avisos ya no empujan a los controles.\n\nFuera del panel: color de acento y «Ocultar la barra» (se quedan en Ajustes) y la fila de 5 botones de energía (un botón abre el menú de apagado)."
+    },
+    "n-ajustes": {
+      "x": -640,
+      "y": 3120,
+      "w": 560,
+      "fill": "green",
+      "text": "AJUSTES Y VENTANA SOLA\n\n• Las ventanas propias (Ajustes, Tienda, Monitor) abren a su tamaño y centradas, no estiradas a 2536 px.\n• Barra lateral en 4 grupos y con buscador, en vez de 18 entradas seguidas.\n• Elegido = fondo teñido, sin contorno. El contorno de acento queda solo para el foco del teclado.\n• El contenido pegado a la barra lateral, con el título fijo arriba."
+    },
+    "n-acceso": {
+      "x": -640,
+      "y": 4140,
+      "w": 560,
+      "fill": "green",
+      "text": "INICIO DE SESIÓN Y BLOQUEO\n\n1. El inicio usa tu fondo, tu modo y tu acento. Hoy sale siempre el fondo Pliegues en oscuro, aunque hayas elegido otro, y al entrar el fondo cambia de golpe.\n\n2. La barra ya está ahí, en el mismo sitio y con la misma forma que en el escritorio: marca a la izquierda; teclado, accesibilidad y apagado a la derecha. Al entrar se llena.\n\n3. Velo sobre el fondo: reloj, fecha y nombre se leen con cualquier imagen. Hoy la fecha y la marca pierden contraste.\n\n4. Campo sin contorno de acento, con ojo para ver lo escrito, aviso de Bloq Mayús e intentos que quedan (al tercer fallo la cuenta se bloquea).\n\n5. Bloqueo: mismo esqueleto con el fondo desenfocado, «Sesión bloqueada», número de avisos sin su contenido y lo que suena.\n\nEl anillo del avatar se queda: es el del logo, que llega desde la pantalla de carga."
+    },
+    "n-sistema": {
+      "x": -640,
+      "y": 6750,
+      "w": 560,
+      "fill": "green",
+      "text": "APAGADO, CONTRASEÑA Y AVISOS\n\n• Menú de apagado: con el ratón sale como lista junto al botón del panel; con la tecla de encendido, centrado como hoy. Lo elegido va relleno, sin contorno; dice cuántas ventanas se cerrarán y enseña las teclas. «Salir» pasa a «Cerrar sesión».\n\n• Contraseña: dice qué app la pide y para qué, y de quién es la contraseña. Con ojo, teclas en los botones y sin contorno de acento.\n\n• Avisos: salen abajo a la derecha, encima del reloj, que es donde luego se guardan (hoy salen arriba a la derecha). Misma ficha que en el panel.\n\n• Indicador de volumen: casi igual; superficie opaca y cifra en Inter.\n\nLos «ahora» de esta fila están redibujados a partir del código: no son capturas."
+    },
+    "n-primeruso": {
+      "x": -640,
+      "y": 7780,
+      "w": 560,
+      "fill": "green",
+      "text": "PRIMER USO: USB, INSTALADOR Y PRIMER INICIO\n\n• Idioma y teclado antes que nada. Hoy el instalador pide la contraseña (paso 3) antes de elegir el teclado (paso 4): si la distribución no es la tuya, la contraseña queda distinta de la que crees.\n\n• Disco: cada uno enseña lo que contiene, para no borrar el que no es. Hoy solo salen el modelo, el tamaño y la ruta.\n\n• Lo elegido va teñido y con una marca, sin contorno. La tarjeta «Instalar» ya no viene marcada.\n\n• Primer inicio: de pantalla completa oscurecida con puntos, a una ventana con los pasos por su nombre. El fondo y el modo se ven cambiar detrás mientras eliges.\n\nEl instalador ya tiene la lista de pasos a la izquierda; el primer inicio pasa a usar el mismo esquema. Del instalador no hay captura: lo he leído en el código."
+    },
+    "n-tienda": {
+      "x": -640,
+      "y": 9260,
+      "w": 560,
+      "fill": "green",
+      "text": "TIENDA\n\n• Como Ajustes: hoy se abre estirada a toda la pantalla, con siete columnas de tarjetas y media ventana vacía. Propuesta: abre a su tamaño y centrada.\n\n• «Instalar» en cada tarjeta. Hoy hay que entrar en la ficha de cada app para instalarla.\n\n• Lo que se está instalando, siempre a la vista abajo a la izquierda. Hoy el progreso solo se ve dentro de la ficha de esa app.\n\n• La destacada, a lo ancho. Hoy es una tarjeta suelta.\n\n• Ficha: tamaño, versión y licencia arriba (hoy van al final del texto, y el tamaño no sale), capturas en fila y el texto a un ancho que se lee. «Volver» dice adónde vuelve.\n\nLos iconos de las apps son letras a propósito: en la Tienda real van los de cada app."
+    },
+    "n-monitor": {
+      "x": -640,
+      "y": 10260,
+      "w": 560,
+      "fill": "green",
+      "text": "MONITOR DEL SISTEMA\n\n• También se abre estirado: una gráfica de 2200 px para una línea y, en Procesos, el nombre a 2000 px de sus cifras.\n\n• Rendimiento: gráfica de alto fijo con su escala y sus extremos (hace 60 s, ahora); los núcleos en barras que se comparan de un vistazo (hoy son 16 gráficas diminutas); «encendido» una sola vez (hoy sale arriba y abajo).\n\n• Procesos: agrupados por app, con la suma de CPU y memoria. Hoy una app son varias filas iguales mezcladas con los servicios del sistema. El sistema queda plegado en una fila. «Finalizar» aparece en la fila elegida, no en la otra esquina de la ventana.\n\n• Nuevo: la gráfica (GPU). Hoy no se mide; está en la lista para ver dónde iría.\n\n• Etiquetas en Inter, como en Ajustes, en vez de mayúsculas monoespaciadas. La letra monoespaciada queda para las cifras."
+    },
+    "n-claro": {
+      "x": 5280,
+      "y": 0,
+      "w": 560,
+      "fill": "green",
+      "text": "MODO CLARO\n\nEl mismo escritorio con el tema claro y el fondo Marea en su versión clara.\n\n• El menta del modo claro se queda corto de contraste: texto blanco sobre #0b9a72 da 3,6:1, y el menta como texto sobre la ventana, 3,4:1 (lo recomendado es 4,5:1). Aquí va con #09805e: 4,9:1 y 4,6:1. Los signos de las carpetas pasan de unos 2,2:1 a 3:1.\n\n• El naranja claro (#d2591f, 4,1:1 con texto blanco) pide el mismo ajuste. Azul, lila y grafito ya cumplen con texto blanco.\n\n• La ventana inactiva no se apaga como en oscuro: se distingue por la sombra, más corta, y el borde, más suave.\n\n• La barra es clara y casi opaca, igual que en oscuro es oscura: tampoco coge el color del fondo."
+    },
+    "n-ventanas": {
+      "x": -640,
+      "y": 11926,
+      "w": 560,
+      "fill": "green",
+      "text": "MOSAICO, CALCULADORA Y GRABACIÓN\n\n• Al arrastrar una ventana: la barra de arriba son seis dibujos sin nombre, y «pantalla completa» y «volver al mosaico» parecen dos distribuciones más. Propuesta: el nombre de la elegida bajo los dibujos, esas dos aparte y con su signo, y la zona de destino teñida en vez de con contorno de 2 px.\n\n• Calculadora: funciona bien. Solo el «=» se queda con el acento (hoy lo llevan cinco teclas), la cuenta baja junto al teclado y copiar tiene botón (hoy es un clic en el número, que no se adivina).\n\n• Grabar la pantalla: al elegir, una pista explica el clic y el arrastre. El indicador de la barra ya está bien y no cambia.\n\nSin dibujar: el resto de páginas de Ajustes (siguen la plantilla de Apariencia) y la ventana de descomprimir, que solo sale si algo tarda o falla."
+    }
+  },
+  "designSystems": []
+}

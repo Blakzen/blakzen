@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Lanzador: al abrir y al escribir</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 2180px; height: 680px; box-sizing: border-box; padding: 40px; background: #0e0f14; font-family: Inter, system-ui, sans-serif; color: #e9ebf1; font-size: 14px; line-height: 1.4; display: flex; align-items: flex-start; gap: 56px">
+
+<div style="display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 15px; font-weight: 600; color: #9ba1b1">Ahora · captura real</div>
+<img src="/_blob/a375b1df520bbc4f88b40e69b0dae8be" alt="El lanzador actual: al abrirlo sale la lista de todas las apps por orden alfabético, con Ajustes siempre la primera" style="display: block; width: 648px; height: 502px">
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 15px; font-weight: 600; color: #9ba1b1">Al abrir · lo que más usas y lo último, no la lista entera</div>
+<div style="width: 660px; box-sizing: border-box; border-radius: 18px; background: #0d0e13; border: 1px solid rgba(255,255,255,0.14); box-shadow: 0 24px 60px rgba(0,0,0,0.5); overflow: hidden; display: flex; flex-direction: column">
+<div style="height: 60px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 14px 0 20px">
+<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#9ba1b1" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a7 7 0 1 0 14 0a7 7 0 1 0-14 0M20 20l-4.2-4.2"></path></svg>
+<span style="flex: 1; font-size: 18px; font-weight: 500; color: #9ba1b1">Buscar apps, archivos y ajustes…</span>
+<button style="height: 26px; padding: 0 10px; border-radius: 8px; font-size: 12.5px; font-weight: 500; background: rgba(124,245,200,0.14); color: #7cf5c8">Apps</button>
+<button style="height: 26px; padding: 0 10px; border-radius: 8px; font-size: 12.5px; font-weight: 500; color: #9ba1b1">Portapapeles</button>
+<button style="height: 26px; padding: 0 10px; border-radius: 8px; font-size: 12.5px; font-weight: 500; color: #9ba1b1">Emojis</button>
+</div>
+<div style="height: 1px; background: rgba(255,255,255,0.1)"></div>
+<div style="padding: 14px 20px 8px; font-size: 12px; font-weight: 600; color: #9ba1b1">Sugeridas</div>
+<div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); padding: 0 14px">
+<sc-for list="{{suggested}}" as="s" hint-placeholder-count="6">
+<button style="height: 102px; border-radius: 12px; background: {{s.bg}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px">
+<span style="width: 52px; height: 52px; border-radius: 14px; background: rgba(255,255,255,0.07); display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{s.d}}"></path></svg></span>
+<span style="font-size: 12.5px">{{s.name}}</span>
+</button>
+</sc-for>
+</div>
+<div style="padding: 10px 20px 6px; font-size: 12px; font-weight: 600; color: #9ba1b1">Reciente</div>
+<sc-for list="{{recent}}" as="r" hint-placeholder-count="3">
+<div style="height: 44px; margin: 0 8px; border-radius: 10px; display: flex; align-items: center; gap: 12px; padding: 0 12px">
+<span style="width: 28px; height: 28px; flex: none; border-radius: 8px; background: rgba(255,255,255,0.07); display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path></svg></span>
+<span style="font-size: 14.5px; font-weight: 500; white-space: nowrap">{{r.name}}</span>
+<span style="flex: 1; min-width: 0; text-align: right; font-size: 12.5px; color: #9ba1b1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.detail}}</span>
+</div>
+</sc-for>
+<div style="height: 1px; background: rgba(255,255,255,0.1); margin-top: 8px"></div>
+<div style="height: 40px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 16px 0 20px; font-size: 12px; color: #9ba1b1">
+<span style="font-size: 11px; font-weight: 500; border: 1px solid rgba(255,255,255,0.14); border-radius: 6px; padding: 1px 6px">Intro</span><span>Abrir</span>
+<span style="font-size: 11px; font-weight: 500; border: 1px solid rgba(255,255,255,0.14); border-radius: 6px; padding: 1px 6px; margin-left: 10px">Tab</span><span>Portapapeles</span>
+<span style="font-size: 11px; font-weight: 500; border: 1px solid rgba(255,255,255,0.14); border-radius: 6px; padding: 1px 6px; margin-left: 10px">Esc</span><span>Cerrar</span>
+<span style="flex: 1"></span>
+<button style="display: flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 500; color: #e9ebf1">Todas las apps<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button>
+</div>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 15px; font-weight: 600; color: #9ba1b1">Al escribir · resultados por grupos, el mejor arriba</div>
+<div style="width: 660px; box-sizing: border-box; border-radius: 18px; background: #0d0e13; border: 1px solid rgba(255,255,255,0.14); box-shadow: 0 24px 60px rgba(0,0,0,0.5); overflow: hidden; display: flex; flex-direction: column">
+<div style="height: 60px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 14px 0 20px">
+<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#9ba1b1" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a7 7 0 1 0 14 0a7 7 0 1 0-14 0M20 20l-4.2-4.2"></path></svg>
+<span style="flex: 1; font-size: 18px; font-weight: 500; display: flex; align-items: center; gap: 2px">pan<span style="width: 2px; height: 22px; background: #7cf5c8"></span></span>
+<button style="height: 26px; padding: 0 10px; border-radius: 8px; font-size: 12.5px; font-weight: 500; background: rgba(124,245,200,0.14); color: #7cf5c8">Apps</button>
+<button style="height: 26px; padding: 0 10px; border-radius: 8px; font-size: 12.5px; font-weight: 500; color: #9ba1b1">Portapapeles</button>
+<button style="height: 26px; padding: 0 10px; border-radius: 8px; font-size: 12.5px; font-weight: 500; color: #9ba1b1">Emojis</button>
+</div>
+<div style="height: 1px; background: rgba(255,255,255,0.1)"></div>
+<div style="padding: 12px 20px 6px; font-size: 12px; font-weight: 600; color: #9ba1b1">Mejor resultado</div>
+<div style="height: 64px; margin: 0 8px; border-radius: 12px; background: rgba(124,245,200,0.12); display: flex; align-items: center; gap: 14px; padding: 0 14px 0 12px">
+<span style="width: 40px; height: 40px; flex: none; border-radius: 11px; background: rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM8.5 20h7M12 16.5V20"></path></svg></span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+<span style="font-size: 15px; font-weight: 600">Pantalla</span>
+<span style="font-size: 12.5px; color: #b4b9c6">Ajustes · resolución, escala y luz nocturna</span>
+</div>
+<span style="font-size: 11px; font-weight: 500; color: #b4b9c6; border: 1px solid rgba(255,255,255,0.2); border-radius: 6px; padding: 1px 6px">Intro</span>
+</div>
+<sc-for list="{{found}}" as="r" hint-placeholder-count="4">
+<sc-if value="{{r.label}}" hint-placeholder-val="{{ false }}">
+<div style="padding: 10px 20px 6px; font-size: 12px; font-weight: 600; color: #9ba1b1">{{r.label}}</div>
+</sc-if>
+<div style="height: 44px; margin: 0 8px; border-radius: 10px; display: flex; align-items: center; gap: 12px; padding: 0 12px">
+<span style="width: 28px; height: 28px; flex: none; border-radius: 8px; background: rgba(255,255,255,0.07); display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path></svg></span>
+<span style="font-size: 14.5px; font-weight: 500; white-space: nowrap">{{r.name}}</span>
+<span style="flex: 1; min-width: 0; text-align: right; font-size: 12.5px; color: #9ba1b1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.detail}}</span>
+</div>
+</sc-for>
+<div style="height: 1px; background: rgba(255,255,255,0.1); margin-top: 8px"></div>
+<div style="height: 40px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 16px 0 20px; font-size: 12px; color: #9ba1b1">
+<span style="font-size: 11px; font-weight: 500; border: 1px solid rgba(255,255,255,0.14); border-radius: 6px; padding: 1px 6px">Intro</span><span>Abrir</span>
+<span style="font-size: 11px; font-weight: 500; border: 1px solid rgba(255,255,255,0.14); border-radius: 6px; padding: 1px 6px; margin-left: 10px">↑ ↓</span><span>Elegir</span>
+<span style="font-size: 11px; font-weight: 500; border: 1px solid rgba(255,255,255,0.14); border-radius: 6px; padding: 1px 6px; margin-left: 10px">Esc</span><span>Cerrar</span>
+</div>
+</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2180,"height":680}}'>
+class Component extends DCLogic {
+renderVals() {
+const file = 'M7.5 3.5h6l4 4V19a1.5 1.5 0 0 1-1.5 1.5H7.5A1.5 1.5 0 0 1 6 19V5a1.5 1.5 0 0 1 1.5-1.5zM13.5 3.5v4h4';
+const image = 'M4 6.5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 16l4.5-4.5 4 4 2.5-2.5 5 5M14.5 9.5h.01';
+return {
+suggested: [
+{ name: 'Navegador', bg: 'rgba(124,245,200,0.12)', d: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18' },
+{ name: 'Archivos', bg: 'transparent', d: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z' },
+{ name: 'Terminal', bg: 'transparent', d: 'M4 6l5 6-5 6M12 18h8' },
+{ name: 'Ajustes', bg: 'transparent', d: 'M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7M5.4 12a6.6 6.6 0 1 0 13.2 0a6.6 6.6 0 1 0-13.2 0' },
+{ name: 'Tienda', bg: 'transparent', d: 'M5 8h14l-1 11.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 19.5zM9 8V6.5a3 3 0 0 1 6 0V8' },
+{ name: 'Editor de texto', bg: 'transparent', d: 'M5 19l1-4L16.5 4.5l3 3L9 18z' }
+],
+recent: [
+{ name: 'Presupuesto 2027.ods', detail: '~/Documentos', d: file },
+{ name: 'captura-12-dic.png', detail: '~/Imágenes', d: image },
+{ name: 'notas.md', detail: '~/Proyectos', d: file }
+],
+found: [
+{ label: 'Ajustes', name: 'Panel rápido', detail: 'Qué casillas y barras salen', d: 'M3 7.5A3.5 3.5 0 0 1 6.5 4h11a3.5 3.5 0 0 1 0 7h-11A3.5 3.5 0 0 1 3 7.5zM16.5 7.5h.01M3 16.5A3.5 3.5 0 0 1 6.5 13h11a3.5 3.5 0 0 1 0 7h-11A3.5 3.5 0 0 1 3 16.5zM7.5 16.5h.01' },
+{ label: 'Acciones', name: 'Grabar la pantalla', detail: 'Un clic, la pantalla; arrastrar, un área', d: 'M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0' },
+{ label: 'Archivos', name: 'pantallazo-10-dic.png', detail: '~/Imágenes', d: image },
+{ label: '', name: 'Panadería, factura de noviembre.pdf', detail: '~/Documentos', d: file }
+]
+};
+}
+}
+</script>
+</body>
+</html>

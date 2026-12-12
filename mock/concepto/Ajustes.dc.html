@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Ajustes: ahora y propuesta</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 2480px; height: 900px; box-sizing: border-box; padding: 40px; background: #0e0f14; font-family: Inter, system-ui, sans-serif; color: #e9ebf1; font-size: 14px; line-height: 1.4; display: flex; align-items: flex-start; gap: 56px">
+
+<div style="display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 15px; font-weight: 600; color: #9ba1b1">Ahora · captura real: la ventana sola ocupa los 2560 px</div>
+<img src="/_blob/0c5a90c9675c43853ad78b5ec8d17c6d" alt="Ajustes hoy: la ventana llena toda la pantalla, con 18 entradas seguidas a la izquierda y una columna estrecha de contenido perdida en el centro" style="display: block; width: 1120px; height: 630px; border-radius: 6px">
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 14px">
+<div style="font-size: 15px; font-weight: 600; color: #9ba1b1">Propuesta · abre a su tamaño (1180 × 780) y centrada</div>
+<div style="width: 1180px; height: 780px; box-sizing: border-box; border-radius: 14px; background: #0b0c11; border: 1px solid rgba(255,255,255,0.24); box-shadow: 0 28px 80px rgba(0,0,0,0.55); overflow: hidden; display: flex">
+
+<div style="width: 250px; flex: none; margin: 8px; box-sizing: border-box; border-radius: 12px; background: rgba(255,255,255,0.04); padding: 10px; display: flex; flex-direction: column">
+<div style="height: 34px; flex: none; border-radius: 9px; background: rgba(255,255,255,0.06); display: flex; align-items: center; gap: 9px; padding: 0 10px; font-size: 13.5px; color: #9ba1b1">
+<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a7 7 0 1 0 14 0a7 7 0 1 0-14 0M20 20l-4.2-4.2"></path></svg>
+<span>Buscar en Ajustes…</span>
+</div>
+<button aria-label="Cuenta: Prueba" style="height: 44px; flex: none; margin-top: 8px; border-radius: 9px; display: flex; align-items: center; gap: 10px; padding: 0 8px; text-align: left">
+<span style="width: 30px; height: 30px; flex: none; border-radius: 15px; background: rgba(124,245,200,0.16); color: #7cf5c8; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center">P</span>
+<span style="display: flex; flex-direction: column"><span style="font-size: 13.5px; font-weight: 600">Prueba</span><span style="font-size: 12px; color: #9ba1b1">Cuenta</span></span>
+</button>
+<sc-for list="{{nav}}" as="n" hint-placeholder-count="18">
+<sc-if value="{{n.label}}" hint-placeholder-val="{{ false }}">
+<div style="height: 26px; box-sizing: border-box; padding: 9px 10px 0; font-size: 11.5px; font-weight: 600; color: #9ba1b1">{{n.label}}</div>
+</sc-if>
+<button style="height: 30px; flex: none; border-radius: 8px; background: {{n.bg}}; display: flex; align-items: center; gap: 10px; padding: 0 10px; font-size: 13.5px; font-weight: {{n.weight}}; text-align: left">
+<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="{{n.ink}}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{n.d}}"></path></svg>
+<span>{{n.name}}</span>
+</button>
+</sc-for>
+</div>
+
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<div style="height: 52px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 28px">
+<h1 style="flex: 1; margin: 0; font-size: 17px; font-weight: 600">Apariencia</h1>
+<button aria-label="Maximizar" style="width: 26px; height: 26px; border-radius: 13px; background: rgba(255,255,255,0.08); color: #c9cdd6; display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14v14H5z"></path></svg></button>
+<button aria-label="Cerrar" style="width: 26px; height: 26px; border-radius: 13px; background: rgba(255,255,255,0.08); color: #c9cdd6; display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+</div>
+
+<div style="max-width: 720px; padding: 0 28px; display: flex; flex-direction: column; gap: 24px">
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 12px; font-weight: 600; color: #9ba1b1">Modo</div>
+<div style="display: flex; gap: 14px">
+<button style="width: 168px; display: flex; flex-direction: column; gap: 8px; text-align: left">
+<span style="height: 100px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.12); position: relative; overflow: hidden; display: flex">
+<span style="flex: 1; background: #eef0f4; display: flex; flex-direction: column; gap: 6px; padding: 18px 0 0 16px"><span style="width: 44px; height: 6px; border-radius: 3px; background: #14161d"></span><span style="width: 56px; height: 6px; border-radius: 3px; background: #a8aebb"></span><span style="width: 28px; height: 8px; border-radius: 4px; background: #0b9a72; margin-top: 4px"></span></span>
+<span style="flex: 1; background: #0b0c11; display: flex; flex-direction: column; gap: 6px; padding: 18px 0 0 16px"><span style="width: 44px; height: 6px; border-radius: 3px; background: #e9ebf1"></span><span style="width: 56px; height: 6px; border-radius: 3px; background: #5f6676"></span><span style="width: 28px; height: 8px; border-radius: 4px; background: #7cf5c8; margin-top: 4px"></span></span>
+<span style="position: absolute; right: 8px; top: 8px; width: 20px; height: 20px; border-radius: 10px; background: #7cf5c8; color: #06120d; display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span>
+</span>
+<span style="font-size: 13px; font-weight: 600">Automático</span>
+</button>
+<button style="width: 168px; display: flex; flex-direction: column; gap: 8px; text-align: left">
+<span style="height: 100px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.12); background: #eef0f4; display: flex; flex-direction: column; gap: 6px; padding: 18px 0 0 16px; box-sizing: border-box"><span style="width: 60px; height: 6px; border-radius: 3px; background: #14161d"></span><span style="width: 92px; height: 6px; border-radius: 3px; background: #a8aebb"></span><span style="width: 28px; height: 8px; border-radius: 4px; background: #0b9a72; margin-top: 4px"></span></span>
+<span style="font-size: 13px; font-weight: 500; color: #9ba1b1">Claro</span>
+</button>
+<button style="width: 168px; display: flex; flex-direction: column; gap: 8px; text-align: left">
+<span style="height: 100px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.12); background: #14161c; display: flex; flex-direction: column; gap: 6px; padding: 18px 0 0 16px; box-sizing: border-box"><span style="width: 60px; height: 6px; border-radius: 3px; background: #e9ebf1"></span><span style="width: 92px; height: 6px; border-radius: 3px; background: #5f6676"></span><span style="width: 28px; height: 8px; border-radius: 4px; background: #7cf5c8; margin-top: 4px"></span></span>
+<span style="font-size: 13px; font-weight: 500; color: #9ba1b1">Oscuro</span>
+</button>
+</div>
+</div>
+
+<div style="border-radius: 12px; background: rgba(255,255,255,0.04); padding: 14px 16px; display: flex; align-items: center; gap: 16px">
+<div style="flex: 1; display: flex; flex-direction: column; gap: 1px">
+<span style="font-weight: 600">Color de acento: Menta</span>
+<span style="font-size: 12.5px; color: #9ba1b1">Botones, lo elegido y las carpetas.</span>
+</div>
+<button aria-label="Menta, elegido" style="width: 22px; height: 22px; border-radius: 11px; background: #7cf5c8; outline: 1.5px solid #7cf5c8; outline-offset: 3px"></button>
+<button aria-label="Azul" style="width: 22px; height: 22px; border-radius: 11px; background: #8ab4ff"></button>
+<button aria-label="Lila" style="width: 22px; height: 22px; border-radius: 11px; background: #c6a8ff"></button>
+<button aria-label="Naranja" style="width: 22px; height: 22px; border-radius: 11px; background: #ff9d6e"></button>
+<button aria-label="Blanco" style="width: 22px; height: 22px; border-radius: 11px; background: #f2f2f2"></button>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 12px; font-weight: 600; color: #9ba1b1">Fondo de pantalla</div>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 12px">
+<button style="display: flex; flex-direction: column; gap: 8px; text-align: left"><img src="/_blob/604537edfdc9aec65b2ab3deffedde8d" alt="" style="display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 10px"><span style="font-size: 12.5px; color: #9ba1b1">Pliegues</span></button>
+<button style="display: flex; flex-direction: column; gap: 8px; text-align: left"><img src="/_blob/d6260043a9973be80762a181022014a7" alt="" style="display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 10px"><span style="font-size: 12.5px; color: #9ba1b1">Seda</span></button>
+<button style="display: flex; flex-direction: column; gap: 8px; text-align: left"><img src="/_blob/4467208a2560926af732976a0607890a" alt="" style="display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 10px"><span style="font-size: 12.5px; color: #9ba1b1">Brisa</span></button>
+<button style="display: flex; flex-direction: column; gap: 8px; text-align: left; position: relative"><img src="/_blob/5cdbc615facd210dd0814d4606437765" alt="" style="display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 10px"><span style="position: absolute; right: 8px; top: 8px; width: 20px; height: 20px; border-radius: 10px; background: #7cf5c8; color: #06120d; display: flex; align-items: center; justify-content: center"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span><span style="font-size: 12.5px; font-weight: 600">Marea</span></button>
+<button style="display: flex; flex-direction: column; gap: 8px; text-align: left"><img src="/_blob/c0ef0894fd4be1eeeb5083dd9c825dde" alt="" style="display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 10px"><span style="font-size: 12.5px; color: #9ba1b1">Colinas</span></button>
+<button style="display: flex; flex-direction: column; gap: 8px; text-align: left"><img src="/_blob/8ce2b93fb6c61cfc4b950f7cae2ca698" alt="" style="display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 10px"><span style="font-size: 12.5px; color: #9ba1b1">Cristal</span></button>
+</div>
+</div>
+
+</div>
+</div>
+</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2480,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+const item = (label, name, d, on) => ({
+label: label, name: name, d: d,
+bg: on ? 'rgba(124,245,200,0.13)' : 'transparent',
+ink: on ? '#7cf5c8' : '#9ba1b1',
+weight: on ? '600' : '400'
+});
+return {
+nav: [
+item('Conexiones', 'Red', 'M8.6 15.4a4.8 4.8 0 0 1 6.8 0M5.6 12.4a9 9 0 0 1 12.8 0M2.6 9.4a13.3 13.3 0 0 1 18.8 0M12 18.7h.01'),
+item('', 'Bluetooth', 'M7 7.5l10 9-5 4.5v-18l5 4.5-10 9'),
+item('', 'Impresoras', 'M7 8V4h10v4M7 17H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M7 14h10v6H7z'),
+item('Equipo', 'Pantalla', 'M3 6.5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM8.5 20h7M12 16.5V20'),
+item('', 'Sonido', 'M4 10v4h3l5 4V6l-5 4zM16 9c1.5 1.5 1.5 4.5 0 6M18.5 6.5c3 3 3 8 0 11'),
+item('', 'Energía', 'M13 3.5 6 13.5h5.5l-1 7 7-10h-5.5z'),
+item('', 'Teclado y ratón', 'M2.5 8a2 2 0 0 1 2-2h15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2zM6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M6.5 14h.01M17 14h.01M9.5 14h5'),
+item('', 'Dispositivos', 'M7 7h10v10H7zM10 3.5V7M14 3.5V7M10 17v3.5M14 17v3.5M3.5 10H7M3.5 14H7M17 10h3.5M17 14h3.5'),
+item('Personalizar', 'Apariencia', 'M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-1.3-1.1-1.5-1.1-2.6 0-.9.7-1.5 1.7-1.5h2.1a3.9 3.9 0 0 0 4-4c0-4-3.8-7.2-8.5-7.2zM7.6 11h.01M10.4 7.4h.01M14.8 7.6h.01', true),
+item('', 'Panel rápido', 'M3 7.5A3.5 3.5 0 0 1 6.5 4h11a3.5 3.5 0 0 1 0 7h-11A3.5 3.5 0 0 1 3 7.5zM16.5 7.5h.01M3 16.5A3.5 3.5 0 0 1 6.5 13h11a3.5 3.5 0 0 1 0 7h-11A3.5 3.5 0 0 1 3 16.5zM7.5 16.5h.01'),
+item('', 'Ventanas', 'M3.5 6.5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM12 4.5v15M12 12h8.5'),
+item('', 'Notificaciones', 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5a2.2 2.2 0 0 0 4 0'),
+item('', 'Accesibilidad', 'M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0M12 7.6h.01M7.5 10.2h9M12 10.2v4M9.5 17.5l2.5-3.3 2.5 3.3'),
+item('Sistema', 'Idioma y hora', 'M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0M12 7.5V12l3 2'),
+item('', 'Apps por defecto', 'M4 5.8A1.8 1.8 0 0 1 5.8 4h2.9a1.8 1.8 0 0 1 1.8 1.8v2.9a1.8 1.8 0 0 1-1.8 1.8H5.8A1.8 1.8 0 0 1 4 8.7zM13.5 5.8A1.8 1.8 0 0 1 15.3 4h2.9A1.8 1.8 0 0 1 20 5.8v2.9a1.8 1.8 0 0 1-1.8 1.8h-2.9a1.8 1.8 0 0 1-1.8-1.8zM4 15.3a1.8 1.8 0 0 1 1.8-1.8h2.9a1.8 1.8 0 0 1 1.8 1.8v2.9A1.8 1.8 0 0 1 8.7 20H5.8A1.8 1.8 0 0 1 4 18.2zM13.5 15.3a1.8 1.8 0 0 1 1.8-1.8h2.9a1.8 1.8 0 0 1 1.8 1.8v2.9a1.8 1.8 0 0 1-1.8 1.8h-2.9a1.8 1.8 0 0 1-1.8-1.8z'),
+item('', 'Copias', 'M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4v3.5H8M12 8v4.5l3 1.5'),
+item('', 'Actualizaciones', 'M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4v3.5H8'),
+item('', 'Sistema', 'M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0M12 11v5.5M12 7.8h.01')
+]
+};
+}
+}
+</script>
+</body>
+</html>
