@@ -51,7 +51,7 @@ def contrast(bg, fg, line):
 DARK_HC = contrast("#000000", "#ffffff", "rgba(255, 255, 255, 0.75)")
 LIGHT_HC = contrast("#ffffff", "#000000", "rgba(0, 0, 0, 0.75)")
 
-ACCENT_DEFAULT = ("#7cf5c8", "#0b9a72")
+ACCENT_DEFAULT = ("#7cf5c8", "#09805e")
 
 def variables(p, indent="    "):
     return "\n".join(f"{indent}--{k}-color: {v};" for k, v in p.items())

@@ -1,11 +1,16 @@
 -- Blakzen OS · sesión Hyprland
-local accent   = "rgba(7cf5c8cc)"
 local terminal = "foot"
 local browser  = "bzn-navegador abrir"   -- el navegador por defecto (Ajustes → Apps por defecto)
 local files    = "nautilus"
 local shell    = "qs -c blakzen"
 
-hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })
+-- El aspecto de las ventanas (marco, sombra, barra de título) y su manejo los pone el sistema en
+-- /usr/share/blakzen/hypr/windows.lua, que se actualiza con él; esta marca le dice que este archivo
+-- ya no fija nada de eso.
+blakzen = { skel = 2 }
+
+-- la resolución preferida de cada pantalla, a su frecuencia más alta
+hl.monitor({ output = "", mode = "highrr", position = "auto", scale = "auto" })
 
 hl.env("XCURSOR_SIZE", "24")
 hl.env("QT_QPA_PLATFORM", "wayland")
@@ -25,25 +30,12 @@ end)
 
 hl.config({
     general = {
-        gaps_in     = 5,
-        gaps_out    = 10,
-        border_size = 2,
-        col = {
-            active_border   = accent,
-            inactive_border = "rgba(ffffff1f)",
-        },
         layout = "dwindle",
         -- ventanas manejables: se agarran por el borde y las libres se imantan entre sí
         resize_on_border        = true,
         extend_border_grab_area = 12,
         hover_icon_on_border    = true,
         snap = { enabled = true, window_gap = 14, monitor_gap = 18, respect_gaps = true },
-    },
-    decoration = {
-        rounding       = 14,
-        rounding_power = 2,
-        shadow = { enabled = true, range = 30, render_power = 3, color = 0x99000000 },
-        blur   = { enabled = true, size = 8, passes = 3, vibrancy = 0.17 },
     },
     animations = { enabled = true },
     dwindle = { preserve_split = true },
@@ -137,37 +129,11 @@ hl.bind(mod .. " + mouse:272", hl.dsp.window.drag(),   { mouse = true })
 hl.bind(mod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
 
 -- barras de título de Blakzen (plugin hyprbars, paquete blakzen-hyprbars): cerrar, maximizar y arrastrar.
--- Los colores los pone bzn-style según el modo; si el plugin no carga (otra versión de Hyprland),
+-- Su aspecto y sus botones los pone windows.lua; si el plugin no carga (otra versión de Hyprland),
 -- las ventanas siguen funcionando sin barra.
-local bars = pcall(hl.plugin.load, "/usr/lib/blakzen/hyprbars.so") and hl.plugin and hl.plugin.hyprbars
-if bars then
-    hl.config({ plugin = { hyprbars = {
-        bar_height = 30,
-        bar_color = "rgb(0b0c11)",
-        ["col.text"] = "rgb(c9cdd6)",
-        bar_text_font = "Inter",
-        bar_text_size = 10,
-        bar_text_weight = "medium",
-        bar_text_align = "center",
-        bar_padding = 12,
-        bar_button_padding = 9,
-        bar_part_of_window = true,
-        bar_precedence_over_border = true,
-        icon_on_hover = true,
-        on_double_click = [[hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" })']],
-        -- el mosaico de Blakzen (windows.lua) coloca la ventana al soltarla
-        on_drag_start = [[hyprctl eval 'blakzen.bar_press()']],
-        on_drag_end = [[hyprctl eval 'blakzen.bar_release()']],
-    } } })
-    -- (las apps que dibujan su propia barra la pierden solas; las de Blakzen, en windows.lua)
-    -- de derecha a izquierda: cerrar y maximizar
-    bars.add_button({ bg_color = "rgb(ff6b6b)", fg_color = "rgb(2a0d0d)", size = 13, icon = "×",
-        action = [[hyprctl dispatch 'hl.dsp.window.close()']] })
-    bars.add_button({ bg_color = "rgb(6f7686)", fg_color = "rgb(0b0d12)", size = 13, icon = "+",
-        action = [[hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" })']] })
-end
+pcall(hl.plugin.load, "/usr/lib/blakzen/hyprbars.so")
 
--- manejo de ventanas (arrastre con zonas sugeridas, modo libre): /usr/share/blakzen/hypr/windows.lua
+-- aspecto y manejo de las ventanas (arrastre con zonas sugeridas, modo libre): /usr/share/blakzen/hypr/windows.lua
 dofile("/usr/share/blakzen/hypr/windows.lua")
 
 -- lo que se cambia en Ajustes (teclado, ratón, pantallas): lo genera la app en ~/.config/blakzen/hypr.lua

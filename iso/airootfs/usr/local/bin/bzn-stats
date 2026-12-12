@@ -1,6 +1,7 @@
 #!/usr/bin/gawk -f
 # bzn-stats [segundos] — métricas del sistema para el monitor de Blakzen.
-# Escribe una línea JSON por intervalo, leyendo solo /proc y /sys (sin dependencias).
+# Escribe una línea JSON por intervalo, leyendo solo /proc y /sys (sin dependencias; la gráfica
+# de NVIDIA, con nvidia-smi si está).
 # Uso: bzn-stats 1
 
 @load "time"   # sleep() sin lanzar un proceso por muestra
@@ -128,6 +129,52 @@ function battery(    cmd, path, cap, st) {
     return sprintf("{\"capacity\":%d,\"status\":\"%s\"}", cap, esc(st))
 }
 
+# ── gráfica (GPU) ────────────────────────────────────────────
+# NVIDIA: un solo nvidia-smi en bucle que deja su última línea en un archivo (lanzarlo en cada muestra
+# cuesta diez veces más); se apaga solo cuando este proceso desaparece. AMD: lo que publica el
+# controlador en /sys. Intel no da el uso sin permisos de administrador: sin dato.
+function gpuStart(    cmd, dir, line) {
+    dir = ENVIRON["XDG_RUNTIME_DIR"]; if (dir == "") dir = "/tmp"
+    gpuFile = dir "/bzn-stats-gpu." PROCINFO["pid"]
+    # restos de un monitor que murió sin poder borrar el suyo
+    cmd = "for f in '" dir "'/bzn-stats-gpu.*; do [ -e \"$f\" ] || continue; kill -0 \"${f##*.}\" 2>/dev/null || rm -f \"$f\"; done; " \
+        "command -v nvidia-smi >/dev/null 2>&1 && { nvidia-smi -i 0 --query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu,name" \
+        " --format=csv,noheader,nounits -lms " int(interval * 1000) " 2>/dev/null | while IFS= read -r l; do" \
+        " kill -0 " PROCINFO["pid"] " 2>/dev/null || break; printf '%s\\n' \"$l\" > '" gpuFile "'; done; rm -f '" gpuFile "'; } </dev/null >/dev/null 2>&1 &"
+    system(cmd)
+    cmd = "for d in /sys/class/drm/card[0-9]*/device; do [ -r \"$d/gpu_busy_percent\" ] || continue; echo \"$d\";" \
+        " lspci -s \"$(basename \"$(readlink -f \"$d\")\")\" 2>/dev/null | sed 's/^[^:]*:[^:]*: //; s/ (rev .*//'; break; done"
+    amdPath = ""; amdName = ""
+    if ((cmd | getline line) > 0) { amdPath = line; if ((cmd | getline line) > 0) amdName = line }
+    close(cmd)
+    if (amdName == "") amdName = "Gráfica AMD"
+}
+function gpu(    line, f, cmd, t) {
+    line = first(gpuFile)
+    # vacío: justo se estaba escribiendo y vale la anterior; varias seguidas: nvidia-smi ya no está
+    if (line != "") { gpuLine = line; gpuMiss = 0 } else if (++gpuMiss > 3) gpuLine = ""
+    if (gpuLine != "" && split(gpuLine, f, /, */) >= 5 && f[1] ~ /^[0-9]/)
+        return sprintf("{\"usage\":%d,\"memUsed\":%.0f,\"memTotal\":%.0f,\"temp\":%s,\"name\":\"%s\"}",
+            f[1], f[2] * 1048576, f[3] * 1048576, f[4] ~ /^[0-9]/ ? num(f[4]) : "null", esc(f[5]))
+    if (amdPath == "") return "null"
+    line = first(amdPath "/gpu_busy_percent")
+    if (line !~ /^[0-9]/) return "null"
+    t = ""
+    cmd = "cat " amdPath "/hwmon/hwmon*/temp1_input 2>/dev/null"
+    cmd | getline t; close(cmd)
+    return sprintf("{\"usage\":%d,\"memUsed\":%.0f,\"memTotal\":%.0f,\"temp\":%s,\"name\":\"%s\"}",
+        line, first(amdPath "/mem_info_vram_used"), first(amdPath "/mem_info_vram_total"), t ~ /^[0-9]/ ? num(t / 1000) : "null", esc(amdName))
+}
+
+# Dueño del proceso (uid real). Se guarda: cambia poco (se relee cada diez muestras).
+function owner(pid,    line, f, path) {
+    if ((pid in uids) && tick % 10) return uids[pid]
+    path = "/proc/" pid "/status"; uids[pid] = 0
+    while ((getline line < path) > 0) if (line ~ /^Uid:/) { split(line, f, /[ \t]+/); uids[pid] = f[2] + 0; break }
+    close(path)
+    return uids[pid]
+}
+
 # Nombre completo a partir de la línea de órdenes, si empieza igual que el nombre corto.
 function fullname(pid, short,    old, arg, n) {
     if (pid in names) return names[pid]
@@ -154,7 +201,7 @@ function procs(    cmd, pid, s, rest, name, f, t, out, n, i, cpu, threads) {
         if (length(name) == 15) name = fullname(pid, name)   # el kernel corta comm a 15 caracteres
         rest = s; sub(/^.*\) /, "", rest)
         split(rest, f, " ")
-        # f[1]=estado, f[12]=utime, f[13]=stime, f[18]=hilos, f[22]=rss (páginas)
+        # f[1]=estado, f[2]=padre, f[12]=utime, f[13]=stime, f[18]=hilos, f[22]=rss (páginas)
         threads += f[18]
         if (f[22] + 0 == 0) continue          # hilos del kernel: no son programas
         t = f[12] + f[13]
@@ -162,10 +209,10 @@ function procs(    cmd, pid, s, rest, name, f, t, out, n, i, cpu, threads) {
         if (cpu < 0) cpu = 0
         pt[pid] = t; seen[pid] = 1
         n++
-        row[n] = sprintf("{\"pid\":%d,\"name\":\"%s\",\"cpu\":%s,\"mem\":%d,\"state\":\"%s\",\"threads\":%d}",
-            pid, esc(name), num(cpu), f[22] * pagesize, f[1], f[18])
+        row[n] = sprintf("{\"pid\":%d,\"ppid\":%d,\"uid\":%d,\"name\":\"%s\",\"cpu\":%s,\"mem\":%d,\"state\":\"%s\",\"threads\":%d}",
+            pid, f[2], owner(pid), esc(name), num(cpu), f[22] * pagesize, f[1], f[18])
     }
-    for (pid in pt) if (!(pid in seen)) { delete pt[pid]; delete names[pid] }
+    for (pid in pt) if (!(pid in seen)) { delete pt[pid]; delete names[pid]; delete uids[pid] }
     procCount = n; threadCount = threads
     out = ""
     for (i = 1; i <= n; i++) out = out (i > 1 ? "," : "") row[i]
@@ -181,6 +228,7 @@ BEGIN {
     hostname = first("/etc/hostname")
     prd = ""; pwr = ""
     tick = 0
+    gpuStart()
     while (1) {
         if (tick % 5 == 0) slow()
         cores = cpu()
@@ -188,9 +236,9 @@ BEGIN {
         split(first("/proc/loadavg"), la, " ")
         split(first("/proc/uptime"), up, " ")
         plist = procs()
-        printf "{\"cpu\":%s,\"cores\":[%s],\"mhz\":%.0f,\"model\":\"%s\",\"load\":[%s,%s,%s],\"uptime\":%.0f,\"running\":%d,\"procCount\":%d,\"threads\":%d,\"mem\":%s,\"net\":%s,\"disk\":%s,\"temp\":%s,\"battery\":%s,\"kernel\":\"%s\",\"host\":\"%s\",\"first\":%s,\"procs\":[%s]}\n",
+        printf "{\"cpu\":%s,\"cores\":[%s],\"mhz\":%.0f,\"model\":\"%s\",\"load\":[%s,%s,%s],\"uptime\":%.0f,\"running\":%d,\"procCount\":%d,\"threads\":%d,\"mem\":%s,\"net\":%s,\"disk\":%s,\"temp\":%s,\"gpu\":%s,\"battery\":%s,\"uid\":%d,\"kernel\":\"%s\",\"host\":\"%s\",\"first\":%s,\"procs\":[%s]}\n",
             num(cpuTotal), cores, mhz, esc(model), la[1], la[2], la[3], up[1], running, procCount, threadCount,
-            mem(), net(interval), disk(interval), temp(), battery(), esc(kernel), esc(hostname),
+            mem(), net(interval), disk(interval), temp(), gpu(), battery(), PROCINFO["uid"], esc(kernel), esc(hostname),
             tick == 0 ? "true" : "false", plist
         fflush()
         tick++

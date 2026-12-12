@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Deja a la vista de la pantalla de inicio el aspecto que ha elegido este usuario (fondo, modo claro u
+oscuro, acento, tamaño del texto, contraste y teclado), para que el inicio de sesión se vea como su
+escritorio. La pantalla de inicio corre como «greeter» y no puede leer la carpeta personal: la sesión
+deja aquí una copia legible por todos, solo con eso.
+
+    /var/lib/blakzen/aspecto/USUARIO/ajustes.json   lo mismo que ajustes.json, solo las claves de aspecto
+    /var/lib/blakzen/aspecto/USUARIO/mode           light | dark
+    /var/lib/blakzen/aspecto/USUARIO/accent-index   0–4
+    /var/lib/blakzen/aspecto/USUARIO/fondo.jpg      copia reducida y sin metadatos de la foto propia
+
+La carpeta común la crea el paquete (tmpfiles.d/blakzen-aspecto.conf) con el bit pegajoso, como /tmp:
+cada usuario crea la suya y nadie más puede cambiarla. La llama el shell (Aspecto.qml):
+
+    bzn-aspecto MODO ACENTO FONDO ESCALA CONTRASTE MENOS_MOVIMIENTO AUTOMÁTICO TECLADO VARIANTE
+"""
+import json
+import os
+import pwd
+import re
+import sys
+import zlib
+
+BASE = "/var/lib/blakzen/aspecto"
+LADO = 2560          # lado mayor de la copia de la foto
+
+
+def escribir(ruta, texto):
+    tmp = ruta + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(texto)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, ruta)
+
+
+def foto(origen, carpeta):
+    """Copia reducida de una foto propia; True si queda una copia al día."""
+    destino, marca = os.path.join(carpeta, "fondo.jpg"), os.path.join(carpeta, "fondo.origen")
+    try:
+        st = os.stat(origen)
+    except OSError:
+        return False
+    # no se guarda la ruta (puede decir algo del usuario), solo si la foto es la misma
+    huella = "%x %d %d" % (zlib.crc32(origen.encode()), st.st_mtime_ns, st.st_size)
+    try:
+        if open(marca).read() == huella and os.path.isfile(destino):
+            return True
+    except OSError:
+        pass
+    try:
+        import gi
+        gi.require_version("GdkPixbuf", "2.0")
+        from gi.repository import GdkPixbuf
+        pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(origen, LADO, LADO, True)
+        pb = pb.apply_embedded_orientation() or pb
+        # al guardarla de nuevo no lleva los metadatos de la original (lugar, cámara, fecha)
+        tmp = destino + ".tmp"
+        pb.savev(tmp, "jpeg", ["quality"], ["86"])
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, destino)
+        escribir(marca, huella)
+        return True
+    except Exception:
+        return False
+
+
+def main(a):
+    if len(a) != 9 or not os.path.isdir(BASE):
+        return 0
+    modo, acento, fondo, escala, contraste, quieto, auto, teclado, variante = a
+    usuario = pwd.getpwuid(os.getuid()).pw_name
+    carpeta = os.path.join(BASE, usuario)
+    os.umask(0o022)
+    try:
+        os.mkdir(carpeta, 0o755)
+    except FileExistsError:
+        pass
+    except OSError:
+        return 0
+    st = os.lstat(carpeta)
+    # si otro la creó antes con este nombre no es nuestra: no se escribe (y el inicio tampoco la lee)
+    if st.st_uid != os.getuid() or not os.path.isdir(carpeta) or os.path.islink(carpeta):
+        return 0
+    os.chmod(carpeta, 0o755)
+
+    if fondo.startswith("/"):
+        fondo = os.path.join(carpeta, "fondo.jpg") if foto(fondo, carpeta) else "pliegues"
+    else:
+        if not re.fullmatch(r"[a-z0-9-]+(/[a-z0-9-]+)?", fondo):
+            fondo = "pliegues"
+        for viejo in ("fondo.jpg", "fondo.origen"):
+            try:
+                os.unlink(os.path.join(carpeta, viejo))
+            except OSError:
+                pass
+
+    modo = modo if modo in ("light", "dark") else "dark"
+    try:
+        acento = max(0, min(9, int(acento)))
+        escala = max(1.0, min(2.0, float(escala)))
+    except ValueError:
+        acento, escala = 0, 1.0
+    limpio = lambda s: s if re.fullmatch(r"[A-Za-z0-9_-]{0,32}", s) else ""
+    datos = {
+        "wallpaper": fondo, "mode": modo, "accentIndex": acento, "themeAuto": auto == "1",
+        "textScale": escala, "highContrast": contraste == "1", "reduceMotion": quieto == "1",
+        "kbLayout": limpio(teclado) or "es", "kbVariant": limpio(variante),
+    }
+    escribir(os.path.join(carpeta, "mode"), modo + "\n")
+    escribir(os.path.join(carpeta, "accent-index"), "%d\n" % acento)
+    # el último: su fecha dice quién ha usado el equipo más recientemente
+    escribir(os.path.join(carpeta, "ajustes.json"), json.dumps(datos) + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

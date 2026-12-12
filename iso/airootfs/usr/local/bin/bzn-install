@@ -2,7 +2,8 @@
 # Blakzen OS · instalador (lo usa la app «Instalar Blakzen», installer.qml; también sirve a mano).
 #
 #   bzn-install --list
-#       Discos donde se puede instalar, en JSON (no incluye el medio desde el que arranca la ISO).
+#       Discos donde se puede instalar, en JSON (no incluye el medio desde el que arranca la ISO),
+#       con lo que contiene cada uno (particiones y, si se puede saber sin montarlas, lo ocupado).
 #
 #   bzn-install --disk /dev/sdX --user LOGIN --name "Nombre" --host EQUIPO --tz Europe/Madrid \
 #                [--lang es_ES] [--keymap es | us/intl] [--encrypt]
@@ -40,6 +41,45 @@ live_disk() {
     lsblk -n -o PKNAME "$src" 2>/dev/null | head -1
 }
 
+# valor de una columna de lsblk para un dispositivo, sin nada que rompa el JSON (las etiquetas las
+# escribe quien formateó el disco)
+col() { lsblk -d -n -b -o "$1" "$2" 2>/dev/null | head -1 | tr -cd '[:alnum:] ._()/+-' | sed 's/^ *//; s/ *$//'; }
+
+# bytes ocupados de un sistema de archivos SIN montarlo: lo que diga lsblk si ya está montado y, si
+# no, la cabecera del propio sistema de archivos (hace falta ser root). Vacío si no se puede saber
+# (NTFS, exFAT, cifrados…): la app dice entonces lo que sí se sabe, sin inventar cifras.
+fs_used() {
+    local dev=$1 fs=$2 u
+    u=$(col FSUSED "$dev")
+    [[ "$u" =~ ^[0-9]+$ ]] && { echo "$u"; return; }
+    case "$fs" in
+        ext2|ext3|ext4)
+            dumpe2fs -h "$dev" 2>/dev/null | awk -F: '
+                /^Block count/ { n = $2 } /^Free blocks/ { f = $2 } /^Block size/ { b = $2 }
+                END { if (n > 0 && b > 0) printf "%.0f\n", (n - f) * b }' ;;
+        btrfs)
+            btrfs inspect-internal dump-super "$dev" 2>/dev/null | awk '$1 == "bytes_used" { print $2; exit }' ;;
+        swap) echo 0 ;;
+    esac
+}
+
+# particiones de un disco (o el disco entero si lleva un sistema de archivos sin tabla), en JSON:
+# la app enseña con ellas lo que contiene cada disco antes de borrarlo
+disk_parts() {
+    local disk=$1 dev fs used first=1 devs
+    devs=$(lsblk -n -l -o PATH,TYPE "$disk" 2>/dev/null | awk '$2 == "part" { print $1 }')
+    [[ -z "$devs" && -n "$(col FSTYPE "$disk")" ]] && devs=$disk
+    for dev in $devs; do
+        fs=$(col FSTYPE "$dev")
+        used=$(fs_used "$dev" "$fs")
+        [[ "$used" =~ ^[0-9]+$ ]] || used=null
+        [[ $first == 1 ]] || printf ','
+        first=0
+        printf '{"size":%s,"fs":"%s","label":"%s","partlabel":"%s","type":"%s","used":%s}' \
+            "$(col SIZE "$dev")" "$fs" "$(col LABEL "$dev")" "$(col PARTLABEL "$dev")" "$(col PARTTYPENAME "$dev")" "$used"
+    done
+}
+
 list_disks() {
     local live; live=$(live_disk)
     local first=1
@@ -64,8 +104,8 @@ list_disks() {
         fi
         [[ $first == 1 ]] || printf ','
         first=0
-        printf '{"path":"/dev/%s","size":%s,"model":"%s","removable":%s,"tran":"%s"}' \
-            "$name" "$SIZE" "$model" "$([[ $RM == 1 ]] && echo true || echo false)" "${TRAN:-}"
+        printf '{"path":"/dev/%s","size":%s,"model":"%s","removable":%s,"tran":"%s","parts":[%s]}' \
+            "$name" "$SIZE" "$model" "$([[ $RM == 1 ]] && echo true || echo false)" "${TRAN:-}" "$(disk_parts "/dev/$name")"
     done < <(lsblk -d -b -n -P -o NAME,SIZE,TYPE,RO,RM,TRAN,MODEL 2>/dev/null)
     printf ']\n'
 }

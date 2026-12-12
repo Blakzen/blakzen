@@ -8,17 +8,23 @@
 --
 -- El estado del arrastre se manda al shell (qs ipc call snap update …), que dibuja las zonas.
 -- Las medidas de la barra de distribuciones deben coincidir con SnapOverlay.qml.
+--
+-- Aquí va también el aspecto de las ventanas (marco, sombra, barra de título y sus botones) y las
+-- reglas de las ventanas de Blakzen: este archivo es del paquete y se actualiza; el hyprland.lua de
+-- cada usuario es una copia que las actualizaciones no tocan.
 
 blakzen = blakzen or {}
 local O = blakzen
 
-local GAP_IN, GAP_OUT, BORDER = 5, 10, 2
+local GAP_IN, GAP_OUT, BORDER, ROUND = 5, 10, 1, 14
 local EDGE = 24                 -- distancia al borde de la pantalla que activa una zona de borde
 local CORNER = 0.22             -- fracción del borde que cuenta como esquina
 local TICK_MS = 16
 
 -- Barra de distribuciones (igual que en SnapOverlay.qml)
-local BAR = { top = 14, tileW = 84, tileH = 54, spacing = 10, pad = 10 }
+-- split: hueco de más antes de «pantalla completa» y «mosaico»; label: renglón con el nombre de la elegida
+local BAR = { top = 14, tileW = 84, tileH = 54, spacing = 10, pad = 10, split = 11, label = 24 }
+local SPLIT_AT = 5
 local LAYOUTS = {
     { { "left", 0, 0, .5, 1 }, { "right", .5, 0, .5, 1 } },
     { { "l23", 0, 0, 2 / 3, 1 }, { "r13", 2 / 3, 0, 1 / 3, 1 } },
@@ -89,8 +95,8 @@ end
 local function barRect(m)
     local r = m.reserved or {}
     local n = #LAYOUTS
-    local w = n * BAR.tileW + (n - 1) * BAR.spacing + 2 * BAR.pad
-    local h = BAR.tileH + 2 * BAR.pad
+    local w = n * BAR.tileW + (n - 1) * BAR.spacing + BAR.split + 2 * BAR.pad
+    local h = BAR.tileH + 2 * BAR.pad + BAR.label
     return { x = m.x + (m.width - w) / 2, y = m.y + (r.top or 0) + BAR.top, w = w, h = h }
 end
 
@@ -99,7 +105,7 @@ local function zoneAt(cx, cy, m)
     local b = barRect(m)
     if cx >= b.x - 6 and cx <= b.x + b.w + 6 and cy >= b.y - 6 and cy <= b.y + b.h + 6 then
         for i, layout in ipairs(LAYOUTS) do
-            local tx = b.x + BAR.pad + (i - 1) * (BAR.tileW + BAR.spacing)
+            local tx = b.x + BAR.pad + (i - 1) * (BAR.tileW + BAR.spacing) + (i >= SPLIT_AT and BAR.split or 0)
             local ty = b.y + BAR.pad
             if cx >= tx - BAR.spacing / 2 and cx <= tx + BAR.tileW + BAR.spacing / 2 then
                 local nx = math.max(0, math.min(0.999, (cx - tx) / BAR.tileW))
@@ -121,6 +127,102 @@ local function zoneAt(cx, cy, m)
     return nil
 end
 
+-- ── aspecto de las ventanas ───────────────────────────────
+-- El marco ya no lleva el acento: borde fino claro y sombra; la ventana activa se distingue por la
+-- sombra (más larga) y, en oscuro, porque las demás se apagan un poco. bzn-style llama a
+-- blakzen.style(modo) al entrar y al cambiar de modo; al cargar se lee el modo guardado.
+local CONFIG_DIR = (os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")) .. "/blakzen"
+local LOOK = {
+    dark = {
+        active = "rgba(ffffff3d)", inactive = "rgba(ffffff17)",
+        shadow = 0x8c000000, shadowOff = 0x47000000, dim = true, bg = 0xff07080b,
+        bar = "rgb(0b0c11)", title = "rgb(9ba1b1)", button = "rgb(1f2025)", sign = "rgb(c9cdd6)",
+    },
+    light = {
+        active = "rgba(00000038)", inactive = "rgba(0000001a)",
+        shadow = 0x4214171f, shadowOff = 0x2414171f, dim = false, bg = 0xffeef0f4,
+        bar = "rgb(f7f8fa)", title = "rgb(5c6271)", button = "rgb(e6e7e9)", sign = "rgb(3b404c)",
+    },
+}
+local BAR_H, BUTTON = 34, 26     -- barra de título y sus botones (los mismos círculos que WinChrome.qml)
+
+local function readMode()
+    local f = io.open(CONFIG_DIR .. "/mode", "r")
+    if not f then return "dark" end
+    local v = f:read("l"); f:close()
+    return v == "light" and "light" or "dark"
+end
+
+-- Un hyprland.lua de antes (sin blakzen.skel) fijaba él el marco, la pantalla y la barra de título,
+-- con sus botones (rojo y gris, de 13 px): lo que sigue lo corrige.
+local legacy = not O.skel
+local bars = hl.plugin and hl.plugin.hyprbars
+
+function O.style(mode)
+    local k = LOOK[mode] or LOOK[readMode()]
+    hl.config({
+        general = { border_size = BORDER, col = { active_border = k.active, inactive_border = k.inactive } },
+        decoration = {
+            dim_inactive = k.dim, dim_strength = 0.16,
+            shadow = { enabled = true, range = 44, render_power = 3, offset = "0 10", color = k.shadow, color_inactive = k.shadowOff },
+        },
+        misc = { background_color = k.bg },
+    })
+    if not bars then return end
+    hl.config({ plugin = { hyprbars = { bar_color = k.bar, ["col.text"] = k.title } } })
+    -- Los botones llevan el color puesto al crearlos: para cambiarlos hay que quitarlos y volver a
+    -- ponerlos (clear_buttons, de blakzen-hyprbars). Con un plugin anterior se quedan los que haya.
+    if bars.clear_buttons then bars.clear_buttons()
+    elseif legacy or O.buttons then return end
+    O.buttons = true
+    -- de derecha a izquierda: cerrar y maximizar
+    bars.add_button({ bg_color = k.button, fg_color = k.sign, size = BUTTON, icon = "✕",
+        action = [[hyprctl dispatch 'hl.dsp.window.close()']] })
+    bars.add_button({ bg_color = k.button, fg_color = k.sign, size = BUTTON, icon = "□",
+        action = [[hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" })']] })
+end
+
+hl.config({
+    general = { gaps_in = GAP_IN, gaps_out = GAP_OUT },
+    decoration = { rounding = ROUND, rounding_power = 2, blur = { enabled = true, size = 8, passes = 3, vibrancy = 0.17 } },
+})
+if bars then
+    hl.config({ plugin = { hyprbars = {
+        bar_height = BAR_H,
+        bar_text_font = "Inter",
+        bar_text_size = 10,
+        bar_text_weight = "medium",
+        bar_text_align = "center",
+        bar_padding = 9,
+        bar_button_padding = 8,
+        bar_part_of_window = true,
+        bar_precedence_over_border = true,
+        icon_on_hover = false,   -- el signo, siempre a la vista
+        on_double_click = [[hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" })']],
+        -- el mosaico coloca la ventana al soltarla (bar_press / bar_release, más abajo)
+        on_drag_start = [[hyprctl eval 'blakzen.bar_press()']],
+        on_drag_end = [[hyprctl eval 'blakzen.bar_release()']],
+    } } })
+end
+O.style()
+
+-- Pantallas: los hyprland.lua de antes pedían «preferred», que deja a 60 Hz un monitor de 165; ahora
+-- se pide la frecuencia más alta. Lo que se elige en Ajustes va con el nombre de cada pantalla y
+-- manda sobre esto. (Dentro de una ventana, en pruebas, no se toca: la escala automática sale mal.)
+local function nested()
+    for _, m in ipairs(hl.get_monitors() or {}) do
+        if tostring(m.name):match("^WAYLAND%-") or tostring(m.name):match("^X11%-") or tostring(m.name):match("^HEADLESS%-") then return true end
+    end
+    return false
+end
+if legacy and not nested() then
+    hl.monitor({ output = "", mode = "highrr", position = "auto", scale = "auto" })
+end
+
+-- Las ventanas de Blakzen (Ajustes, Tienda, Monitor, Instalador...) se abren libres, a su tamaño y
+-- centradas, como la Calculadora: en el mosaico quedaban estiradas a toda la pantalla.
+O.ownRule = O.ownRule or hl.window_rule({ name = "blakzen-own", match = { class = "^org\\.quickshell$" }, float = true, center = true })
+
 -- ── aviso al shell (solo cuando cambia algo) ──────────────
 local lastState = nil
 local function publish(active, zone, rect, alt)
@@ -133,7 +235,7 @@ local function publish(active, zone, rect, alt)
 end
 
 -- ── modo de mosaico (Ordenar ventanas) ────────────────────
-local CONFIG = (os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")) .. "/blakzen/tiling"
+local CONFIG = CONFIG_DIR .. "/tiling"
 O.freed = O.freed or {}          -- ventanas que hemos soltado nosotros (para devolverlas al mosaico)
 O.freeSize = O.freeSize or {}    -- último tamaño libre de cada ventana
 
@@ -185,11 +287,28 @@ local function rememberAll()
 end
 O.rememberAll = rememberAll
 
+-- Una ventana de Blakzen más grande que la pantalla (portátiles pequeños) se encoge al área útil
+-- y se vuelve a centrar. «area» solo se pasa en las pruebas.
+function O.fit_own(w, area)
+    if not w or w.class ~= "org.quickshell" or not w.floating or isFull(w) then return end
+    local m = w.monitor or hl.get_active_monitor()
+    local wa = area or (m and inner(workarea(m)))
+    if not wa or (w.size.x <= wa.w and w.size.y <= wa.h) then return end
+    local fw, fh = math.min(w.size.x, wa.w), math.min(w.size.y, wa.h)
+    dispatch(hl.dsp.window.resize({ x = fw, y = fh, window = addr(w) }))
+    dispatch(hl.dsp.window.move({ x = math.floor(wa.x + (wa.w - fw) / 2), y = math.floor(wa.y + (wa.h - fh) / 2), window = addr(w) }))
+end
+
 -- las que se abren en modo libre también vuelven al mosaico al reactivarlo
 hl.on("window.open", function(w)
     pcall(function()
         w = w or hl.get_active_window()
         if O.tiling == false and w then O.freed[tostring(w.address)] = true end
+        -- (un instante después: al abrirse aún no tiene su tamaño)
+        if w and w.class == "org.quickshell" then
+            local sel = addr(w)
+            O.fitTimer = hl.timer(function() pcall(function() O.fit_own(hl.get_window(sel)) end) end, { timeout = 80, type = "oneshot" })
+        end
     end)
     pcall(rememberAll)
 end)

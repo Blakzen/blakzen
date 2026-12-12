@@ -3,15 +3,18 @@ import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Widgets
 import QtQuick
+import QtQuick.Effects
 
 // Lanzador: escribe para filtrar, Intro abre, Esc cierra, Tab cambia de modo.
-//  · Apps: apps, cuentas («2*(3+4)», «15 % de 80» no; «80*15%» sí) y archivos de la carpeta personal.
+//  · Apps: al abrir, lo que más se usa y los últimos archivos (la lista entera, en «Todas las apps»);
+//    al escribir, apps, ajustes, acciones, cuentas («2*(3+4)», «15 % de 80» no; «80*15%» sí) y archivos de la carpeta personal.
 //  · Portapapeles (Super + Mayús + V): lo último copiado (cliphist); Intro lo vuelve a copiar.
 //  · Emojis (Super + .): búsqueda en español; Intro lo copia.
 Scope {
     id: root
 
     property string mode: "apps"
+    property bool allApps: false          // «Todas las apps» en vez de sugeridas y recientes
     function show(m) { mode = m; Ui.launcherOpen = true; }
 
     IpcHandler {
@@ -19,6 +22,8 @@ Scope {
         function toggle(): void { if (Ui.launcherOpen) Ui.launcherOpen = false; else root.show("apps") }
         function clipboard(): void { root.show("clip") }
         function emoji(): void { root.show("emoji") }
+        // abre ya buscando algo (para atajos y guiones)
+        function search(text: string): void { root.show("apps"); input.text = text }
     }
 
     // ── datos ───────────────────────────────────────────────
@@ -72,32 +77,32 @@ Scope {
     // Secciones de Ajustes que se encuentran escribiendo (como en el buscador de Mac): todo lo que
     // se configura está en Ajustes, así que basta con buscarlo aquí.
     readonly property var settingsIndex: [
-        { key: "cuenta", name: "Cuenta", words: "cuenta usuario contraseña nombre foto" },
-        { key: "red", name: "Red", words: "red wifi wi-fi internet cable ethernet vpn conexión" },
-        { key: "bluetooth", name: "Bluetooth", words: "bluetooth auriculares altavoz ratón teclado mando" },
-        { key: "impresoras", name: "Impresoras", words: "impresora impresoras imprimir impresión" },
-        { key: "accesibilidad", name: "Accesibilidad", words: "accesibilidad texto letra grande tamaño contraste animaciones movimiento lupa zoom ampliar aumentar lector pantalla voz orca ciego visión" },
-        { key: "copias", name: "Copias", words: "copias copia seguridad backup restaurar recuperar disco externo time machine" },
-        { key: "pantalla", name: "Pantalla", words: "pantalla monitor resolución brillo escala tamaño luz nocturna" },
-        { key: "sonido", name: "Sonido", words: "sonido volumen altavoces micrófono audio" },
-        { key: "notificaciones", name: "Notificaciones", words: "notificaciones avisos no molestar" },
-        { key: "energia", name: "Energía", words: "energía batería suspender hibernar ahorro rendimiento" },
-        { key: "apariencia", name: "Apariencia", words: "apariencia fondo fondos tema oscuro claro color acento" },
-        { key: "actualizaciones", name: "Actualizaciones", words: "actualizaciones actualizar update windows update parches versión firmware bios" },
-        { key: "dispositivos", name: "Dispositivos", words: "dispositivos controladores drivers nvidia gráfica tarjeta broadcom wifi firmware hardware huella impresora hp" },
-        { key: "panel", name: "Panel rápido", words: "panel rápido casillas barras brillo volumen micrófono ordenar personalizar quitar añadir" },
-        { key: "ventanas", name: "Ventanas", words: "ventanas mosaico" },
-        { key: "teclado", name: "Teclado y ratón", words: "teclado ratón touchpad distribución idioma del teclado atajos" },
-        { key: "fecha", name: "Idioma y hora", words: "idioma hora fecha zona horaria reloj" },
-        { key: "apps", name: "Apps por defecto", words: "apps aplicaciones predeterminadas por defecto navegador correo" },
-        { key: "acerca", name: "Sistema", words: "sistema actualizar actualizaciones copias informe errores acerca versión" }
+        { key: "cuenta", name: "Cuenta", svg: "user", detail: "Nombre, foto y contraseña", words: "cuenta usuario contraseña nombre foto" },
+        { key: "red", name: "Red", svg: "wifi-3", detail: "Wi-Fi, cable y VPN", words: "red wifi wi-fi internet cable ethernet vpn conexión" },
+        { key: "bluetooth", name: "Bluetooth", svg: "bluetooth", detail: "Auriculares, ratones y mandos", words: "bluetooth auriculares altavoz ratón teclado mando" },
+        { key: "impresoras", name: "Impresoras", svg: "printer", detail: "Añadir y gestionar impresoras", words: "impresora impresoras imprimir impresión" },
+        { key: "accesibilidad", name: "Accesibilidad", svg: "accessibility", detail: "Tamaño del texto, contraste y lupa", words: "accesibilidad texto letra grande tamaño contraste animaciones movimiento lupa zoom ampliar aumentar lector pantalla voz orca ciego visión" },
+        { key: "copias", name: "Copias", svg: "backup", detail: "Copias de seguridad en un disco externo", words: "copias copia seguridad backup restaurar recuperar disco externo time machine" },
+        { key: "pantalla", name: "Pantalla", svg: "display", detail: "Resolución, escala y luz nocturna", words: "pantalla monitor resolución brillo escala tamaño luz nocturna" },
+        { key: "sonido", name: "Sonido", svg: "volume", detail: "Salida, entrada y volumen", words: "sonido volumen altavoces micrófono audio" },
+        { key: "notificaciones", name: "Notificaciones", svg: "bell", detail: "Avisos y No molestar", words: "notificaciones avisos no molestar" },
+        { key: "energia", name: "Energía", svg: "bolt", detail: "Batería, suspensión y rendimiento", words: "energía batería suspender hibernar ahorro rendimiento" },
+        { key: "apariencia", name: "Apariencia", svg: "palette", detail: "Fondo, modo y color de acento", words: "apariencia fondo fondos tema oscuro claro color acento" },
+        { key: "actualizaciones", name: "Actualizaciones", svg: "install", detail: "Sistema, apps y firmware", words: "actualizaciones actualizar update windows update parches versión firmware bios" },
+        { key: "dispositivos", name: "Dispositivos", svg: "chip", detail: "Controladores y hardware", words: "dispositivos controladores drivers nvidia gráfica tarjeta broadcom wifi firmware hardware huella impresora hp" },
+        { key: "panel", name: "Panel rápido", svg: "toggles", detail: "Qué casillas y barras salen", words: "panel rápido casillas barras brillo volumen micrófono ordenar personalizar quitar añadir" },
+        { key: "ventanas", name: "Ventanas", svg: "windows", detail: "Mosaico y colocación", words: "ventanas mosaico" },
+        { key: "teclado", name: "Teclado y ratón", svg: "keyboard", detail: "Distribución, ratón y panel táctil", words: "teclado ratón touchpad distribución idioma del teclado atajos" },
+        { key: "fecha", name: "Idioma y hora", svg: "clock", detail: "Idioma, zona horaria y reloj", words: "idioma hora fecha zona horaria reloj" },
+        { key: "apps", name: "Apps por defecto", svg: "apps", detail: "Navegador, correo y otras", words: "apps aplicaciones predeterminadas por defecto navegador correo" },
+        { key: "acerca", name: "Sistema", svg: "info", detail: "Versión, equipo e informe de errores", words: "sistema actualizar actualizaciones copias informe errores acerca versión" }
     ]
     // acciones del sistema que se encuentran escribiendo
     readonly property var actionsIndex: [
-        { name: "Grabar la pantalla", words: "grabar grabación vídeo video captura pantalla", icon: "video-x-generic",
+        { name: "Grabar la pantalla", words: "grabar grabación vídeo video captura pantalla", svg: "record",
           detail: () => Recorder.recording ? "Parar la grabación" : "Un clic, la pantalla; arrastrar, un área",
           run: () => Recorder.recording ? Recorder.stop() : Recorder.toggle() },
-        { name: "Luz nocturna", words: "luz nocturna noche cálida calidez ojos", icon: "blakzen-settings",
+        { name: "Luz nocturna", words: "luz nocturna noche cálida calidez ojos", svg: "moon",
           detail: () => NightLight.enabled ? "Apagar" : "Encender",
           run: () => NightLight.setEnabled(!NightLight.enabled) }
     ]
@@ -117,18 +122,97 @@ Scope {
     }
     function fileIcon(type, path) {
         if (type === "d") return "folder";
-        const ext = (path.split(".").pop() || "").toLowerCase();
-        if (/^(png|jpe?g|gif|webp|svg|avif|heic)$/.test(ext)) return "image-x-generic";
-        if (/^(mp4|mkv|webm|mov|avi)$/.test(ext)) return "video-x-generic";
-        if (/^(mp3|flac|ogg|wav|m4a|opus)$/.test(ext)) return "audio-x-generic";
-        if (ext === "pdf") return "application-pdf";
-        if (/^(zip|tar|gz|xz|7z|rar|zst)$/.test(ext)) return "package-x-generic";
-        return "text-x-generic";
+        return /\.(png|jpe?g|gif|webp|svg|avif|heic)$/i.test(path) ? "image" : "document";
     }
+    function fileItem(type, path, group) {
+        const home = Quickshell.env("HOME");
+        return { name: path.split("/").pop(), detail: path.slice(0, path.lastIndexOf("/")).replace(home, "~"), svg: fileIcon(type, path),
+                 group: group, run: () => Quickshell.execDetached(["xdg-open", path]) };
+    }
+    // segunda línea del mejor resultado: de qué es y su detalle («Ajustes · resolución, escala…»)
+    function bestNote(r) {
+        const kind = ({ "Apps": "App", "Ajustes": "Ajustes", "Acciones": "Acción", "Archivos": "Archivo" })[r.group] || "";
+        let d = r.detail || "";
+        if (d && (r.group === "Ajustes" || r.group === "Acciones") && !d.startsWith("Wi-Fi")) d = d.charAt(0).toLowerCase() + d.slice(1);
+        return [kind, d].filter(x => x).join(" · ");
+    }
+
+    // ── reciente ────────────────────────────────────────────
+    // Lo último que se abrió (la lista que llevan las apps, recently-used.xbel) y, detrás, lo último que
+    // cambió en Documentos, Imágenes, Descargas y el Escritorio. Se mira cada vez que se abre el lanzador.
+    property var recent: []
+    Process {
+        id: recentFind
+        command: ["sh", "-c", "f=\"${XDG_DATA_HOME:-$HOME/.local/share}/recently-used.xbel\"; "
+            + "[ -r \"$f\" ] && grep -o '<bookmark href=\"file://[^\"]*\"[^>]*modified=\"[^\"]*\"' \"$f\" "
+            + "| sed -E 's/.*href=\"file:\\/\\/([^\"]*)\".*modified=\"([^\"]*)\".*/\\2\\t\\1/' | sort -r | head -n 12 | cut -f2 | sed 's/^/X\\t/'; "
+            + "for d in DOCUMENTS PICTURES DOWNLOAD DESKTOP; do xdg-user-dir $d 2>/dev/null; done | grep -vxF \"$HOME\" | sort -u | while IFS= read -r d; do "
+            + "find \"$d\" -maxdepth 2 -type f -not -name '.*' -printf '%T@\\t%p\\n' 2>/dev/null; done | sort -rn | head -n 6 | cut -f2 | sed 's/^/F\\t/'"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const paths = [];
+                for (const l of text.split("\n")) {
+                    if (l.length < 3) continue;
+                    let p = l.slice(2);
+                    if (l[0] === "X") { try { p = decodeURIComponent(p.replace(/&amp;/g, "&").replace(/&apos;/g, "'").replace(/&quot;/g, "\"")); } catch (e) { continue; } }
+                    if (paths.indexOf(p) < 0) paths.push(p);
+                }
+                recentCheck.command = ["sh", "-c", "for f; do [ -f \"$f\" ] && printf '%s\\n' \"$f\"; done", "sh"].concat(paths);
+                recentCheck.running = true;
+            }
+        }
+    }
+    Process {       // de la lista de las apps pueden quedar archivos que ya no existen
+        id: recentCheck
+        stdout: StdioCollector { onStreamFinished: root.recent = text.split("\n").filter(l => l.length > 0).slice(0, 3) }
+    }
+
     function clipLabel(line) {
         const t = line.slice(line.indexOf("\t") + 1);
         const img = t.match(/^\[\[ binary data .*? (\w+) (\d+)x(\d+) \]\]$/);
         return img ? "Imagen " + img[1].toUpperCase() + " · " + img[2] + "×" + img[3] : t;
+    }
+
+    // tecla dibujada del pie y del mejor resultado
+    component KeyChip: Rectangle {
+        property alias text: chipText.text
+        property color ink: Theme.dim
+        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+        width: chipText.implicitWidth + 12; height: chipText.implicitHeight + 2
+        radius: 6; color: "transparent"
+        border { width: 1; color: Theme.alpha(Theme.text, Theme.contrast ? 0.6 : Theme.light ? 0.2 : 0.14) }
+        Text { id: chipText; anchors.centerIn: parent; color: parent.ink; font { family: Theme.ui; pixelSize: Theme.px(11); weight: Font.Medium } }
+    }
+    // placa neutra con el icono de un resultado: de trazo (item.svg, teñido) o el de la app (item.src)
+    component Plate: Rectangle {
+        id: plate
+        property var item
+        property int glyph: 16        // lado del icono de trazo
+        property int picture: 20      // lado del icono de una app
+        color: Theme.alpha(Theme.text, Theme.light ? 0.06 : 0.07)
+        Item {
+            anchors.centerIn: parent
+            visible: !!plate.item && !!plate.item.svg
+            width: plate.glyph; height: plate.glyph
+            Image {
+                anchors.fill: parent
+                source: plate.item && plate.item.svg ? Qt.resolvedUrl("icons/" + plate.item.svg + ".svg") : ""
+                sourceSize { width: plate.glyph * 2; height: plate.glyph * 2 }
+                layer.enabled: true
+                layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.text }
+            }
+        }
+        IconImage {
+            anchors.centerIn: parent
+            visible: !!plate.item && !plate.item.svg
+            implicitSize: plate.picture
+            source: plate.item && !plate.item.svg ? (plate.item.src || "") : ""
+        }
+    }
+    component SectionLabel: Text {
+        leftPadding: 20; topPadding: 10; bottomPadding: 6
+        color: Theme.dim
+        font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.DemiBold }
     }
 
     PanelWindow {
@@ -143,6 +227,9 @@ Scope {
 
         property int selected: 0
         readonly property string q: input.text.trim()
+        // al abrir (sin escribir nada): sugeridas y reciente
+        readonly property bool home: root.mode === "apps" && q === "" && !root.allApps
+        readonly property int tiles: home ? Dock.suggested.length : 0
 
         // lector de pantalla: el foco se queda en la búsqueda, así que se anuncia lo elegido
         // (con una pausa al escribir, para no leer cada letra)
@@ -159,47 +246,61 @@ Scope {
         Timer { id: sayLater; interval: 350; onTriggered: if (win.spoken) input.Accessible.announce(win.spoken) }
         readonly property int cols: 10
 
-        // lo que se ve en Apps y Portapapeles: { name, detail, icon, run }
+        // lo que se ve en Apps y Portapapeles: { name, detail, svg | src, group, label, best, run }
         readonly property var results: {
             const q = win.q.toLowerCase();
-            const out = [];
-            if (root.mode === "apps") {
+            let out = [];
+            if (root.mode === "apps" && win.home) {
+                for (const id of Dock.suggested)
+                    out.push({ name: Dock.name(id), detail: "", svg: Dock.known[id] ? Dock.known[id].icon : "", src: Dock.themeIcon(id),
+                               group: "Sugeridas", run: () => Dock.launch(id) });
+                for (const p of root.recent) out.push(root.fileItem("f", p, "Reciente"));
+            } else if (root.mode === "apps") {
                 const r = root.calc(win.q);
-                if (r !== "") out.push({ name: "= " + r, detail: "Intro copia el resultado", icon: "accessories-calculator", run: () => root.copy(r) });
+                if (r !== "") out.push({ name: "= " + r, detail: "Intro copia el resultado", svg: "calculator", group: "Cuenta", run: () => root.copy(r) });
                 const match = e => (e.name + " " + (e.genericName ?? "") + " " + (e.keywords ?? []).join(" ")).toLowerCase().includes(q);
                 for (const e of DesktopEntries.applications.values.filter(e => !e.noDisplay && match(e))
                         .sort((a, b) => a.name.localeCompare(b.name)).slice(0, q ? 6 : 1000))
-                    out.push({ name: e.name, detail: e.genericName ?? "", icon: e.icon, run: () => e.execute() });
+                    out.push({ name: e.name, detail: e.genericName ?? "", svg: Dock.known[e.id] ? Dock.known[e.id].icon : "",
+                               src: Quickshell.iconPath(e.icon, "application-x-executable"),
+                               group: q ? "Apps" : "Todas las apps", run: () => { Dock.used(e.id); e.execute(); } });
                 if (q.length >= 3) {
                     const pq = root.plain(q);
                     for (const st of root.settingsIndex.filter(st => {
                             const hay = root.plain(st.name + " " + st.words);
                             return pq.includes(" ") ? hay.includes(pq) : hay.split(/\s+/).some(w => w.startsWith(pq));
                         }).slice(0, 2))
-                        out.push({ name: st.name, detail: "Ajustes", icon: "blakzen-settings",
+                        out.push({ name: st.name, detail: st.detail, svg: st.svg, group: "Ajustes",
                                    run: () => { Ui.settingsSection = st.key; Ui.settingsOpen = true; } });
                 }
                 if (q.length >= 3) {
                     const pq = root.plain(q);
                     for (const ac of root.actionsIndex.filter(ac => root.plain(ac.name + " " + ac.words).split(/\s+/).some(w => w.startsWith(pq))).slice(0, 2))
-                        out.push({ name: ac.name, detail: ac.detail(), icon: ac.icon, run: ac.run });
+                        out.push({ name: ac.name, detail: ac.detail(), svg: ac.svg, group: "Acciones", run: ac.run });
                 }
                 if (root.filesFor === win.q)
-                    for (const l of root.files) {
-                        const [type, path] = [l.slice(0, 1), l.slice(2)];
-                        const home = Quickshell.env("HOME");
-                        out.push({ name: path.split("/").pop(), detail: path.slice(0, path.lastIndexOf("/")).replace(home, "~"),
-                                   icon: root.fileIcon(type, path), run: () => Quickshell.execDetached(["xdg-open", path]) });
-                    }
+                    for (const l of root.files) out.push(root.fileItem(l.slice(0, 1), l.slice(2), "Archivos"));
+                // el mejor, arriba y más grande: la cuenta, o lo primero cuyo nombre empieza por lo escrito
+                if (q && out.length > 0) {
+                    const pq = root.plain(q);
+                    let b = out.findIndex(o => o.group === "Cuenta");
+                    if (b < 0) b = out.findIndex(o => root.plain(o.name).startsWith(pq));
+                    if (b < 0) b = 0;
+                    const best = Object.assign({}, out[b], { best: true });
+                    out = [best].concat(out.slice(0, b), out.slice(b + 1));
+                }
             } else if (root.mode === "clip") {
                 for (const l of root.clips) {
                     const label = root.clipLabel(l);
                     if (q && !label.toLowerCase().includes(q)) continue;
-                    out.push({ name: label.replace(/\s+/g, " ").slice(0, 160), detail: "", icon: label.startsWith("Imagen ") ? "image-x-generic" : "edit-paste",
+                    out.push({ name: label.replace(/\s+/g, " ").slice(0, 160), detail: "", svg: label.startsWith("Imagen ") ? "image" : "clipboard", group: "",
                                run: () => Quickshell.execDetached(["sh", "-c", "printf '%s' \"$1\" | cliphist decode | wl-copy", "sh", l]) });
                     if (out.length >= 9) break;
                 }
             }
+            // rótulo de cada grupo, sobre su primera fila
+            for (let i = 0; i < out.length; i++)
+                out[i].label = out[i].best ? "Mejor resultado" : (i === 0 || out[i - 1].best || out[i - 1].group !== out[i].group) ? out[i].group : "";
             return out;
         }
         readonly property var emojiResults: {
@@ -220,29 +321,54 @@ Scope {
             Ui.launcherOpen = false;
         }
         function move(d) { if (count > 0) selected = (selected + d + count) % count; }
+        // arriba y abajo: en la vista de inicio, las sugeridas son una fila y debajo va la lista
+        function down() {
+            if (root.mode === "emoji") move(cols);
+            else if (home && selected < tiles) { if (count > tiles) selected = tiles; }
+            else move(1);
+        }
+        function up() {
+            if (root.mode === "emoji") move(-cols);
+            else if (home && selected < tiles) { if (count > tiles) selected = count - 1; }
+            else if (home && selected === tiles) selected = 0;
+            else move(-1);
+        }
         function nextMode() {
             const order = ["apps", "clip", "emoji"];
             root.mode = order[(order.indexOf(root.mode) + 1) % order.length];
         }
+        readonly property string nextName: root.mode === "apps" ? "Portapapeles" : root.mode === "clip" ? "Emojis" : "Apps"
 
-        onVisibleChanged: if (visible) { input.text = ""; selected = 0; input.forceActiveFocus(); if (root.mode === "clip") clipList.running = true; }
+        onVisibleChanged: if (visible) {
+            input.text = ""; selected = 0; root.allApps = false; wipe.ask = false; input.forceActiveFocus();
+            if (root.mode === "clip") clipList.running = true;
+            recentFind.running = true;
+        }
         Connections {
             target: root
             function onModeChanged() {
-                win.selected = 0; input.text = ""; if (root.mode === "clip") clipList.running = true;
+                win.selected = 0; input.text = ""; root.allApps = false; wipe.ask = false; if (root.mode === "clip") clipList.running = true;
                 if (A11y.reader) input.Accessible.announce(root.mode === "clip" ? "Portapapeles" : root.mode === "emoji" ? "Emojis" : "Apps");
             }
+            function onAllAppsChanged() { win.selected = 0; }
         }
 
         MouseArea { anchors.fill: parent; onClicked: Ui.launcherOpen = false }
 
+        RectangularShadow {
+            anchors.fill: card
+            offset.y: 24
+            radius: card.radius; blur: 60; spread: 0
+            color: Qt.rgba(0, 0, 0, Theme.light ? 0.22 : 0.5)
+        }
         Rectangle {
-            width: Math.min(640, parent.width - 32)
+            id: card
+            width: Math.min(660, parent.width - 32)
             height: column.implicitHeight
             x: (parent.width - width) / 2
             y: parent.height * 0.18
-            radius: 16
-            color: Theme.surfaceSolid
+            radius: 18
+            color: Theme.window
             border { width: 1; color: Theme.border }
             MouseArea { anchors.fill: parent }
 
@@ -250,127 +376,166 @@ Scope {
                 id: column
                 width: parent.width
 
+                // búsqueda y modos
                 Item {
                     width: parent.width
                     height: 60
+                    Item {
+                        id: lens
+                        anchors { left: parent.left; leftMargin: 20; verticalCenter: parent.verticalCenter }
+                        width: 20; height: 20
+                        Image {
+                            anchors.fill: parent
+                            source: Qt.resolvedUrl("icons/search.svg")
+                            sourceSize { width: 40; height: 40 }
+                            layer.enabled: true
+                            layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.dim }
+                        }
+                    }
                     TextInput {
                         id: input
-                        anchors { fill: parent; leftMargin: 22; rightMargin: 22 }
+                        anchors { left: lens.right; leftMargin: 12; right: modes.left; rightMargin: 12; top: parent.top; bottom: parent.bottom }
                         verticalAlignment: TextInput.AlignVCenter
                         color: Theme.text
                         selectionColor: Theme.alpha(Theme.accent, 0.4)
-                        font { family: Theme.ui; pixelSize: Theme.px(20); weight: Font.Medium }
+                        font { family: Theme.ui; pixelSize: Theme.px(18); weight: Font.Medium }
                         clip: true
-                        Accessible.name: root.mode === "clip" ? "Buscar en lo copiado" : root.mode === "emoji" ? "Buscar emojis" : "Buscar apps y archivos, o hacer cuentas"
+                        Accessible.name: root.mode === "clip" ? "Buscar en lo copiado" : root.mode === "emoji" ? "Buscar emojis" : "Buscar apps, archivos y ajustes, o hacer cuentas"
                         Accessible.description: "Flechas para elegir, Intro para abrir, Tab para cambiar entre Apps, Portapapeles y Emojis"
                         onTextChanged: { win.selected = 0; fileLater.restart(); }
                         Keys.onEscapePressed: Ui.launcherOpen = false
                         Keys.onReturnPressed: win.activate()
                         Keys.onEnterPressed: win.activate()
                         Keys.onTabPressed: win.nextMode()
-                        Keys.onDownPressed: win.move(root.mode === "emoji" ? win.cols : 1)
-                        Keys.onUpPressed: win.move(root.mode === "emoji" ? -win.cols : -1)
+                        Keys.onDownPressed: win.down()
+                        Keys.onUpPressed: win.up()
                         Keys.onPressed: event => {
-                            if (root.mode !== "emoji") return;
-                            if (event.key === Qt.Key_Right && cursorPosition === text.length) { win.move(1); event.accepted = true; }
-                            else if (event.key === Qt.Key_Left && cursorPosition === 0) { win.move(-1); event.accepted = true; }
+                            // en la fila de sugeridas y entre los emojis, también a izquierda y derecha
+                            const grid = root.mode === "emoji" || win.home && win.selected < win.tiles;
+                            if (grid && event.key === Qt.Key_Right && cursorPosition === text.length) {
+                                if (root.mode === "emoji") win.move(1); else win.selected = (win.selected + 1) % win.tiles;
+                                event.accepted = true;
+                            } else if (grid && event.key === Qt.Key_Left && cursorPosition === 0) {
+                                if (root.mode === "emoji") win.move(-1); else win.selected = (win.selected - 1 + win.tiles) % win.tiles;
+                                event.accepted = true;
+                            } else if (event.key === Qt.Key_Backspace && text.length === 0 && root.allApps) {
+                                root.allApps = false; event.accepted = true;
+                            }
                         }
                     }
                     Text {
                         anchors { fill: input }
                         verticalAlignment: Text.AlignVCenter
                         visible: input.text.length === 0
-                        text: root.mode === "clip" ? "Buscar en lo copiado…" : root.mode === "emoji" ? "Buscar emojis…" : "Buscar apps y archivos, o hacer cuentas…"
+                        elide: Text.ElideRight
+                        text: root.mode === "clip" ? "Buscar en lo copiado…" : root.mode === "emoji" ? "Buscar emojis…" : "Buscar apps, archivos y ajustes…"
                         color: Theme.dim
                         font: input.font
                     }
-                }
-
-                // modos
-                Row {
-                    x: 16; spacing: 6; bottomPadding: 10
-                    Repeater {
-                        model: [{ key: "apps", name: "Apps" }, { key: "clip", name: "Portapapeles" }, { key: "emoji", name: "Emojis" }]
-                        Rectangle {
-                            required property var modelData
-                            readonly property bool on: root.mode === modelData.key
-                            width: tabText.implicitWidth + 22; height: 28; radius: 8
-                            color: on ? Theme.alpha(Theme.accent, 0.16) : tabArea.containsMouse ? Theme.hover : "transparent"
-                            Text { id: tabText; anchors.centerIn: parent; text: modelData.name; color: parent.on ? Theme.accent : Theme.dim
-                                font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.Medium } }
-                            MouseArea { id: tabArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                onClicked: { root.mode = modelData.key; input.forceActiveFocus(); } }
+                    Row {
+                        id: modes
+                        anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                        spacing: 12
+                        Repeater {
+                            model: [{ key: "apps", name: "Apps" }, { key: "clip", name: "Portapapeles" }, { key: "emoji", name: "Emojis" }]
+                            Rectangle {
+                                required property var modelData
+                                readonly property bool on: root.mode === modelData.key
+                                width: tabText.implicitWidth + 20; height: 26; radius: 8
+                                color: on ? Theme.alpha(Theme.accent, 0.14) : tabArea.containsMouse ? Theme.hover : "transparent"
+                                Accessible.role: Accessible.Button
+                                Accessible.name: modelData.name + (on ? ", elegido" : "")
+                                Accessible.onPressAction: root.mode = modelData.key
+                                Text { id: tabText; anchors.centerIn: parent; text: modelData.name; color: parent.on ? Theme.accent : Theme.dim
+                                    font { family: Theme.ui; pixelSize: Theme.px(12.5); weight: Font.Medium } }
+                                MouseArea { id: tabArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: { root.mode = modelData.key; input.forceActiveFocus(); } }
+                            }
                         }
                     }
                 }
 
                 Rectangle { width: parent.width; height: 1; color: Theme.line }
 
-                Item { width: 1; height: 6 }
+                // al abrir: lo que más se usa y lo último
+                Column {
+                    visible: win.home
+                    width: column.width
+                    SectionLabel { text: "Sugeridas"; topPadding: 14; bottomPadding: 8 }
+                    Row {
+                        x: 14
+                        Repeater {
+                            model: win.home ? win.results.slice(0, win.tiles) : []
+                            Rectangle {
+                                id: tile
+                                required property var modelData
+                                required property int index
+                                width: (column.width - 28) / 6; height: 102; radius: 12
+                                color: index === win.selected ? Theme.alpha(Theme.accent, 0.12) : "transparent"
+                                Column {
+                                    anchors.centerIn: parent
+                                    spacing: 8
+                                    Plate {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        width: 52; height: 52; radius: 14
+                                        item: tile.modelData; glyph: 26; picture: 36
+                                    }
+                                    Text {
+                                        width: tile.width - 8
+                                        horizontalAlignment: Text.AlignHCenter
+                                        elide: Text.ElideRight
+                                        text: tile.modelData.name
+                                        color: Theme.text
+                                        font { family: Theme.ui; pixelSize: Theme.px(12.5) }
+                                    }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onPositionChanged: win.selected = tile.index
+                                    onClicked: { win.selected = tile.index; win.activate(); }
+                                }
+                            }
+                        }
+                    }
+                    SectionLabel { visible: win.count > win.tiles; text: "Reciente" }
+                    Repeater {
+                        model: win.home ? win.results.slice(win.tiles) : []
+                        ResultRow {
+                            required property var modelData
+                            required property int index
+                            item: modelData; at: win.tiles + index
+                        }
+                    }
+                }
 
-                // Apps y Portapapeles. Sin buscar salen todas las apps: la lista se desplaza y sigue a la
-                // selección del teclado
+                // Apps (al escribir, o todas) y Portapapeles: la lista se desplaza y sigue a la selección del teclado
                 Item {
                     width: column.width
                     height: resultList.height
-                    visible: root.mode !== "emoji"
+                    visible: root.mode !== "emoji" && !win.home
                     ListView {
                         id: resultList
                         width: column.width
-                        height: Math.min(contentHeight, 48 * 8)
-                        visible: root.mode !== "emoji"
+                        height: Math.min(contentHeight, 404)
                         clip: true
                         interactive: contentHeight > height
                         boundsBehavior: Flickable.StopAtBounds
-                        model: root.mode === "emoji" ? [] : win.results
+                        model: root.mode === "emoji" || win.home ? [] : win.results
                         Connections {
                             target: win
                             function onSelectedChanged() { resultList.positionViewAtIndex(win.selected, ListView.Contain) }
                         }
                         onModelChanged: positionViewAtBeginning()
-                        delegate: Item {
-                            id: row
+                        delegate: Column {
+                            id: entry
                             required property var modelData
                             required property int index
                             width: column.width
-                            height: 48
-                            Rectangle {
-                                anchors { fill: parent; leftMargin: 6; rightMargin: 6 }
-                                radius: 10
-                                color: row.index === win.selected ? Theme.alpha(Theme.accent, 0.14) : "transparent"
-                                IconImage {
-                                    id: icon
-                                    anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter }
-                                    implicitSize: 24
-                                    source: Quickshell.iconPath(row.modelData.icon, "text-x-generic")
-                                }
-                                Text {
-                                    id: rowName
-                                    anchors { left: icon.right; leftMargin: 14; verticalCenter: parent.verticalCenter }
-                                    width: Math.min(implicitWidth, parent.width - 14 - 24 - 14 - 16 - Math.min(rowDetail.implicitWidth, parent.width * 0.4) - 16)
-                                    elide: Text.ElideRight
-                                    text: row.modelData.name
-                                    color: Theme.text
-                                    font { family: Theme.ui; pixelSize: Theme.px(15); weight: Font.Medium }
-                                }
-                                Text {
-                                    id: rowDetail
-                                    anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
-                                    width: Math.min(implicitWidth, parent.width * 0.4)
-                                    elide: Text.ElideLeft
-                                    horizontalAlignment: Text.AlignRight
-                                    text: row.modelData.detail
-                                    color: Theme.dim
-                                    font { family: Theme.ui; pixelSize: Theme.px(13) }
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    // solo al mover el ratón: que el puntero esté encima al abrir no cambia la selección
-                                    onPositionChanged: win.selected = row.index
-                                    onClicked: { win.selected = row.index; win.activate(); }
-                                }
-                            }
+                            SectionLabel { visible: entry.modelData.label !== ""; text: entry.modelData.label; topPadding: entry.modelData.best ? 12 : entry.index === 0 ? 12 : 10 }
+                            Item { visible: entry.index === 0 && entry.modelData.label === ""; width: 1; height: 8 }
+                            ResultRow { item: entry.modelData; at: entry.index }
                         }
                     }
 
@@ -385,17 +550,18 @@ Scope {
                     }
                 }
                 // Emojis
+                Item { visible: root.mode === "emoji"; width: 1; height: 8 }
                 Grid {
                     visible: root.mode === "emoji"
-                    x: 10
+                    x: 14
                     columns: win.cols
                     Repeater {
                         model: win.emojiResults
                         Rectangle {
                             required property var modelData
                             required property int index
-                            width: (column.width - 20) / win.cols; height: 52; radius: 10
-                            color: index === win.selected ? Theme.alpha(Theme.accent, 0.18) : "transparent"
+                            width: (column.width - 28) / win.cols; height: 52; radius: 10
+                            color: index === win.selected ? Theme.alpha(Theme.accent, 0.14) : "transparent"
                             Text { anchors.centerIn: parent; text: parent.modelData[0]; font { family: "Noto Color Emoji"; pixelSize: Theme.px(28) } }
                             MouseArea {
                                 anchors.fill: parent
@@ -418,30 +584,170 @@ Scope {
                     font { family: Theme.ui; pixelSize: Theme.px(15) }
                 }
 
-                // pie: qué hace Intro y, en el portapapeles, borrar
+                Item { width: 1; height: 8 }
+                Rectangle { width: parent.width; height: 1; color: Theme.line }
+
+                // pie: las teclas y, a la derecha, lo propio de cada modo
                 Item {
-                    visible: root.mode !== "apps"
-                    width: parent.width; height: 38
-                    Text {
-                        anchors { left: parent.left; leftMargin: 22; verticalCenter: parent.verticalCenter }
-                        text: root.mode === "emoji"
-                            ? (win.emojiResults[win.selected] ? win.emojiResults[win.selected][1] + "  ·  " : "") + "Intro lo copia; pégalo con Ctrl + V"
-                            : "Intro lo copia; pégalo con Ctrl + V"
-                        color: Theme.dim
-                        font { family: Theme.ui; pixelSize: Theme.px(12) }
+                    width: parent.width; height: 40
+                    Row {
+                        anchors { left: parent.left; leftMargin: 20; verticalCenter: parent.verticalCenter }
+                        spacing: 8
+                        KeyChip { text: "Intro" }
+                        FootText { text: root.mode === "apps" ? "Abrir" : "Copiar (se pega con Ctrl + V)" }
+                        Item { width: 2; height: 1 }
+                        KeyChip { text: win.home ? "Tab" : "↑ ↓" }
+                        FootText { text: win.home ? win.nextName : "Elegir" }
+                        Item { visible: !win.home && win.q === ""; width: 2; height: 1 }
+                        KeyChip { visible: !win.home && win.q === ""; text: "Tab" }
+                        FootText { visible: !win.home && win.q === ""; text: win.nextName }
+                        Item { width: 2; height: 1 }
+                        KeyChip { text: "Esc" }
+                        FootText { text: "Cerrar" }
                     }
+                    // Apps: de las sugeridas a la lista entera, y vuelta
+                    Item {
+                        visible: root.mode === "apps" && win.q === ""
+                        anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
+                        width: allRow.implicitWidth; height: 28
+                        Accessible.role: Accessible.Button
+                        Accessible.name: root.allApps ? "Volver a las sugeridas" : "Todas las apps"
+                        Accessible.onPressAction: root.allApps = !root.allApps
+                        Row {
+                            id: allRow
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 4
+                            layoutDirection: root.allApps ? Qt.RightToLeft : Qt.LeftToRight
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: root.allApps ? "Sugeridas" : "Todas las apps"
+                                color: Theme.text
+                                font { family: Theme.ui; pixelSize: Theme.px(12.5); weight: Font.Medium; underline: allArea.containsMouse }
+                            }
+                            Item {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 14; height: 14
+                                rotation: root.allApps ? 180 : 0
+                                Image {
+                                    anchors.fill: parent
+                                    source: Qt.resolvedUrl("icons/chevron.svg")
+                                    sourceSize { width: 28; height: 28 }
+                                    layer.enabled: true
+                                    layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.text }
+                                }
+                            }
+                        }
+                        MouseArea { id: allArea; anchors { fill: parent; margins: -6 } hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: { root.allApps = !root.allApps; input.forceActiveFocus(); } }
+                    }
+                    // Emojis: el nombre del elegido
+                    FootText {
+                        visible: root.mode === "emoji" && !!win.emojiResults[win.selected]
+                        anchors { right: parent.right; rightMargin: 16 }
+                        text: win.emojiResults[win.selected] ? win.emojiResults[win.selected][1] : ""
+                    }
+                    // Portapapeles: borrar el historial, con un segundo clic para confirmar
                     Text {
+                        id: wipe
+                        property bool ask: false
                         visible: root.mode === "clip" && root.clips.length > 0
-                        anchors { right: parent.right; rightMargin: 22; verticalCenter: parent.verticalCenter }
-                        text: "Borrar historial"
-                        color: wipeArea.containsMouse ? Theme.text : Theme.dim
-                        font { family: Theme.ui; pixelSize: Theme.px(12); underline: wipeArea.containsMouse }
+                        anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
+                        text: ask ? "¿Borrar todo lo copiado? Pulsa otra vez" : "Borrar historial"
+                        color: ask || wipeArea.containsMouse ? Theme.text : Theme.dim
+                        font { family: Theme.ui; pixelSize: Theme.px(12); weight: ask ? Font.DemiBold : Font.Normal; underline: wipeArea.containsMouse }
+                        Accessible.role: Accessible.Button
+                        Accessible.name: text
+                        Timer { interval: 4000; running: wipe.ask; onTriggered: wipe.ask = false }
                         MouseArea { id: wipeArea; anchors { fill: parent; margins: -6 } hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                            onClicked: { Quickshell.execDetached(["cliphist", "wipe"]); root.clips = []; input.forceActiveFocus(); } }
+                            onClicked: {
+                                input.forceActiveFocus();
+                                if (!wipe.ask) { wipe.ask = true; return; }
+                                wipe.ask = false; Quickshell.execDetached(["cliphist", "wipe"]); root.clips = [];
+                            } }
                     }
                 }
+            }
+        }
+    }
 
-                Item { width: 1; height: 6 }
+    component FootText: Text {
+        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+        color: Theme.dim
+        font { family: Theme.ui; pixelSize: Theme.px(12) }
+    }
+
+    // fila de resultado: placa con icono, nombre y detalle a la derecha; el mejor resultado, más alto y
+    // con el detalle debajo. La elegida va con fondo teñido, sin contorno
+    component ResultRow: Item {
+        id: row
+        property var item
+        property int at: 0
+        readonly property bool best: !!item && !!item.best
+        readonly property bool chosen: at === win.selected
+        width: column.width
+        height: best ? 64 : 44
+        Rectangle {
+            anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
+            radius: row.best ? 12 : 10
+            color: row.chosen ? Theme.alpha(Theme.accent, row.best ? 0.12 : 0.13) : "transparent"
+            Plate {
+                id: icon
+                anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
+                width: row.best ? 40 : 28; height: width; radius: row.best ? 11 : 8
+                item: row.item; glyph: row.best ? 22 : 16; picture: row.best ? 30 : 22
+            }
+            // el mejor: nombre y, debajo, de qué es
+            Column {
+                visible: row.best
+                anchors { left: icon.right; leftMargin: 14; right: enter.visible ? enter.left : parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                spacing: 1
+                Text {
+                    width: parent.width; elide: Text.ElideRight
+                    text: row.item ? row.item.name : ""
+                    color: Theme.text
+                    font { family: Theme.ui; pixelSize: Theme.px(15); weight: Font.DemiBold }
+                }
+                Text {
+                    width: parent.width; elide: Text.ElideMiddle
+                    text: row.item ? root.bestNote(row.item) : ""
+                    color: Theme.contrast ? Theme.dim : Theme.alpha(Theme.text, 0.74)
+                    font { family: Theme.ui; pixelSize: Theme.px(12.5) }
+                }
+            }
+            KeyChip {
+                id: enter
+                visible: row.best && row.chosen
+                anchors { right: parent.right; rightMargin: 14 }
+                text: "Intro"
+                ink: Theme.contrast ? Theme.dim : Theme.alpha(Theme.text, 0.74)
+            }
+            Text {
+                id: rowName
+                visible: !row.best
+                anchors { left: icon.right; leftMargin: 12; verticalCenter: parent.verticalCenter }
+                width: Math.min(implicitWidth, parent.width - 12 - 28 - 12 - 12 - Math.min(rowDetail.implicitWidth, parent.width * 0.45) - 12)
+                elide: Text.ElideRight
+                text: row.item ? row.item.name : ""
+                color: Theme.text
+                font { family: Theme.ui; pixelSize: Theme.px(14.5); weight: Font.Medium }
+            }
+            Text {
+                id: rowDetail
+                visible: !row.best
+                anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                width: Math.min(implicitWidth, parent.width * 0.45)
+                elide: Text.ElideLeft
+                horizontalAlignment: Text.AlignRight
+                text: row.item ? row.item.detail : ""
+                color: Theme.dim
+                font { family: Theme.ui; pixelSize: Theme.px(12.5) }
+            }
+            MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                // solo al mover el ratón: que el puntero esté encima al abrir no cambia la selección
+                onPositionChanged: win.selected = row.at
+                onClicked: { win.selected = row.at; win.activate(); }
             }
         }
     }

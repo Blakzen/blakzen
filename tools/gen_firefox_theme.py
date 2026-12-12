@@ -30,7 +30,7 @@ THEMES = {
         "frame": "#07080b", "tab": "#14161d", "toolbar": "#0b0c11", "text": "#e9ebf1", "dim": "#9ba1b1",
         "sep": "#1b1e27", "field": "#14161d", "icons": "#c9cdd8", "hover": "#1b1e27", "active": "#242833",
         "popup": "#14161d", "sidebar": "#090a0e", "ntp": "#07080b", "card": "#14161d"}),
-    "tema-claro@blakzen.os": ("Blakzen claro", "light", "#0b9a72", "#ffffff", {
+    "tema-claro@blakzen.os": ("Blakzen claro", "light", "#09805e", "#ffffff", {
         "frame": "#e6e9ef", "tab": "#ffffff", "toolbar": "#f7f8fa", "text": "#14161d", "dim": "#5c6271",
         "sep": "#dde1e8", "field": "#ffffff", "icons": "#3a3f4b", "hover": "#e6e9ef", "active": "#d8dce4",
         "popup": "#ffffff", "sidebar": "#eef0f4", "ntp": "#eef0f4", "card": "#ffffff"}),

@@ -79,7 +79,7 @@ Singleton {
             property real zoomLevel: 2              // último aumento de la lupa
             // panel rápido: qué casillas y barras se ven, en orden (Ajustes → Panel rápido)
             property var quickTiles: prefs.defaultTiles
-            property var quickRows: ["volume", "brightness", "accent"]
+            property var quickRows: ["volume", "brightness"]
             // versión de quickTiles: al subirla se añade lo nuevo a quien ya tenía su lista guardada
             property int quickTilesVersion: 0
             // barra oculta (asoma al acercar el ratón al borde)
@@ -109,7 +109,7 @@ Singleton {
         ];
         const m = a.monitors || {};
         for (const name in m)
-            out.push("hl.monitor({ output = " + q(name) + ", mode = " + q(m[name].mode || "preferred")
+            out.push("hl.monitor({ output = " + q(name) + ", mode = " + q(m[name].mode || "highrr")
                 + ", position = \"auto\", scale = " + (Number(m[name].scale) || 1) + " })");
         return out.join("\n") + "\n";
     }
@@ -123,8 +123,8 @@ Singleton {
     }
 
     // ── panel rápido ──────────────────────────────────────────
-    // el Monitor se abre con clic derecho en la barra; su hueco es para «Ocultar la barra»
-    readonly property var defaultTiles: ["wifi", "bt", "dnd", "mute", "light", "night", "tiling", "awake", "record", "bar"]
+    // las cuatro primeras son las casillas grandes del panel; el resto, la fila de interruptores
+    readonly property var defaultTiles: ["wifi", "bt", "dnd", "night", "mute", "light", "tiling", "awake", "record"]
     // todo lo que puede ir en el panel; lo que se ve y su orden está en data.quickTiles/quickRows
     readonly property var quickCatalog: ({
         tiles: [
@@ -133,12 +133,11 @@ Singleton {
             { key: "mic", name: "Micrófono" }, { key: "light", name: "Modo claro" },
             { key: "night", name: "Luz nocturna" }, { key: "tiling", name: "Ordenar ventanas" },
             { key: "awake", name: "No suspender" }, { key: "record", name: "Grabar pantalla" },
-            { key: "monitor", name: "Monitor" }, { key: "zoom", name: "Lupa" },
-            { key: "bar", name: "Ocultar la barra" }
+            { key: "monitor", name: "Monitor" }, { key: "zoom", name: "Lupa" }
         ],
         rows: [
             { key: "volume", name: "Volumen" }, { key: "brightness", name: "Brillo" },
-            { key: "mic", name: "Micrófono" }, { key: "accent", name: "Color de acento" }
+            { key: "mic", name: "Micrófono" }
         ]
     })
     // lo que se ve, sin claves desconocidas (de versiones futuras o borradas)
@@ -158,20 +157,19 @@ Singleton {
         list.splice(i, 1); list.splice(j, 0, key);
         if (kind === "tiles") adapter.quickTiles = list; else adapter.quickRows = list;
     }
-    // listas del panel guardadas con versiones anteriores: «Ocultar la barra» ocupa el sitio del Monitor
+    // listas guardadas con versiones anteriores: «Ocultar la barra» y el color de acento ya solo están
+    // en Ajustes › Apariencia; quien no había cambiado el orden recibe el nuevo (luz nocturna entre las grandes)
     function migrate() {
-        if (adapter.quickTilesVersion >= 2) return;
-        const list = (adapter.quickTiles || []).slice();
-        if (list.indexOf("bar") < 0) {
-            const i = list.indexOf("monitor");
-            if (i >= 0) list[i] = "bar"; else list.push("bar");
-            adapter.quickTiles = list;
-        }
-        adapter.quickTilesVersion = 2;
+        if (adapter.quickTilesVersion >= 3) return;
+        const old = ["wifi", "bt", "dnd", "mute", "light", "night", "tiling", "awake", "record"];
+        const list = (adapter.quickTiles || []).filter(k => k !== "bar");
+        adapter.quickTiles = list.join() === old.join() ? defaultTiles : list;
+        adapter.quickRows = (adapter.quickRows || []).filter(k => k !== "accent");
+        adapter.quickTilesVersion = 3;
     }
     function resetQuick() {
         adapter.quickTiles = defaultTiles;
-        adapter.quickRows = ["volume", "brightness", "accent"];
+        adapter.quickRows = ["volume", "brightness"];
     }
 
     // apps de la bandeja: la clave es el título (las apps de Electron comparten el mismo id)

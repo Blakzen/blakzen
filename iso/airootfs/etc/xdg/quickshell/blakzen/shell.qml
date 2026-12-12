@@ -13,6 +13,8 @@ ShellRoot {
     readonly property bool reader: A11y.reader
     // las actualizaciones buscan solas: el singleton tiene que existir desde el principio
     readonly property int updatesCount: Updates.count
+    // y la pantalla de inicio recibe el aspecto elegido (fondo, modo, acento)
+    readonly property bool aspecto: Aspecto.ready
     Component.onCompleted: Updates.readHistory()
     Connections { target: A11y; function onNotice(icon, value, label) { osd.show(icon, value, label); } }
     Launcher { id: launcher }
@@ -32,6 +34,8 @@ ShellRoot {
     IpcHandler {
         target: "firstrun"
         function open(): void { firstRun.page = 0; firstRun.open = true }
+        function close(): void { firstRun.open = false }
+        function go(page: int): void { firstRun.page = Math.max(0, Math.min(firstRun.pages - 1, page)) }
     }
     Idle {}
     // la energía vigila el bloqueo antes de dormir desde el arranque
@@ -41,6 +45,11 @@ ShellRoot {
     IpcHandler {
         target: "panel"
         function toggle(): void { Ui.togglePanel("") }
+    }
+    // avisos y calendario: qs -c blakzen ipc call agenda toggle
+    IpcHandler {
+        target: "agenda"
+        function toggle(): void { Ui.toggleAgenda("") }
     }
     IpcHandler {
         target: "theme"
@@ -68,9 +77,16 @@ ShellRoot {
             Ui.snapActive = active;
         }
     }
+    // qs -c blakzen ipc call welcome open  (la bienvenida del USB)
+    IpcHandler {
+        target: "welcome"
+        function open(): void { Ui.welcomeOpen = true }
+        function close(): void { Ui.welcomeOpen = false }
+    }
     IpcHandler {
         target: "installer"
         function open(): void { Ui.installerOpen = true }
+        function close(): void { Ui.installerOpen = false }
     }
     IpcHandler {
         target: "calculator"
@@ -147,6 +163,7 @@ ShellRoot {
             Wallpaper { screen: perScreen.modelData }
             Bar { id: bar; screen: perScreen.modelData }
             QuickPanel { screen: perScreen.modelData; bar: bar }
+            Agenda { screen: perScreen.modelData; bar: bar }
             SnapOverlay { screen: perScreen.modelData }
             FadeIn { screen: perScreen.modelData }
             Dim { screen: perScreen.modelData }

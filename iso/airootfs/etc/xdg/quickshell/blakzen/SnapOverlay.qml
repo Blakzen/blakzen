@@ -24,10 +24,16 @@ PanelWindow {
         [["max", 0, 0, 1, 1]],
         [["grid", 0, 0, 1, 1]]
     ]
-    readonly property bool inBar: {
-        for (const l of layouts) for (const c of l) if (c[0] === Ui.snapZone) return true;
-        return false;
-    }
+    readonly property var names: ({
+        left: "Mitad izquierda", right: "Mitad derecha",
+        l23: "Dos tercios a la izquierda", r13: "Un tercio a la derecha",
+        l13: "Un tercio a la izquierda", r23: "Dos tercios a la derecha",
+        tl: "Cuarto de arriba a la izquierda", tr: "Cuarto de arriba a la derecha",
+        bl: "Cuarto de abajo a la izquierda", br: "Cuarto de abajo a la derecha",
+        max: "Pantalla completa", grid: "Volver al mosaico", tile: "Hueco del mosaico"
+    })
+    // lo que pasará al soltar (también vale para las zonas de los bordes de la pantalla)
+    readonly property string chosen: Ui.snapAlt ? "" : (names[Ui.snapZone] ?? "")
 
     Item {
         id: content
@@ -44,9 +50,10 @@ PanelWindow {
             width: Ui.snapRect.width
             height: Ui.snapRect.height
             radius: 14
-            color: Theme.alpha(Theme.accent, Theme.light ? 0.16 : 0.12)
-            border.color: Theme.alpha(Theme.accent, 0.75)
-            border.width: 2
+            // teñida con el acento y con un borde fino claro, como el marco de las ventanas
+            color: Theme.alpha(Theme.accent, Theme.light ? 0.22 : 0.18)
+            border.color: Theme.light ? Qt.rgba(0, 0, 0, 0.26) : Qt.rgba(1, 1, 1, 0.34)
+            border.width: 1
             opacity: shown ? 1 : 0
             scale: shown ? 1 : 0.97
             Behavior on x { enabled: preview.opacity > 0.5; NumberAnimation { duration: Theme.dur(160); easing.type: Easing.OutCubic } }
@@ -65,59 +72,77 @@ PanelWindow {
             }
         }
 
-        // barra de distribuciones
+        // barra de distribuciones: opaca, con el nombre de la elegida debajo de los dibujos
         Rectangle {
             id: bar
             readonly property int tileW: 84
             readonly property int tileH: 54
+            readonly property int gap: 10
             readonly property int pad: 10
+            readonly property int split: 11      // hueco de más antes de «pantalla completa» y «mosaico»
+            readonly property int splitAt: 4     // índice de la primera de las dos
+            readonly property int label: 24
+            readonly property int count: overlay.layouts.length
             anchors.horizontalCenter: parent.horizontalCenter
             y: 14
-            width: row.width + 2 * pad
-            height: tileH + 2 * pad
+            width: count * tileW + (count - 1) * gap + split + 2 * pad
+            height: tileH + 2 * pad + label
             radius: 18
-            color: Theme.alpha(Theme.surfaceSolid, Theme.light ? 0.92 : 0.86)
+            color: Theme.alpha(Theme.window, Theme.contrast ? 1 : 0.94)
             border.color: Theme.border
             border.width: 1
-            opacity: Ui.snapAlt ? 0.25 : (overlay.inBar ? 1 : 0.8)
+            opacity: Ui.snapAlt ? 0.25 : 1
             Behavior on opacity { NumberAnimation { duration: Theme.dur(120) } }
 
-            Row {
-                id: row
-                x: bar.pad; y: bar.pad
-                spacing: 10
-                Repeater {
-                    model: overlay.layouts
-                    Item {
-                        id: tile
-                        required property var modelData
-                        width: bar.tileW; height: bar.tileH
-                        Repeater {
-                            model: tile.modelData
-                            Rectangle {
-                                required property var modelData
-                                readonly property bool hot: Ui.snapZone === modelData[0]
-                                x: modelData[1] * tile.width + (modelData[1] > 0 ? 2 : 0)
-                                y: modelData[2] * tile.height + (modelData[2] > 0 ? 2 : 0)
-                                width: modelData[3] * tile.width - (modelData[1] > 0 ? 2 : 0) - (modelData[1] + modelData[3] < 0.999 ? 2 : 0)
-                                height: modelData[4] * tile.height - (modelData[2] > 0 ? 2 : 0) - (modelData[2] + modelData[4] < 0.999 ? 2 : 0)
-                                radius: 7
-                                color: hot ? Theme.accent : Theme.alpha(Theme.text, Theme.light ? 0.08 : 0.07)
-                                border.color: hot ? Theme.accent : Theme.alpha(Theme.text, 0.18)
-                                border.width: 1
-                                Behavior on color { ColorAnimation { duration: Theme.dur(100) } }
+            Repeater {
+                model: overlay.layouts
+                Item {
+                    id: tile
+                    required property var modelData
+                    required property int index
+                    x: bar.pad + index * (bar.tileW + bar.gap) + (index >= bar.splitAt ? bar.split : 0)
+                    y: bar.pad
+                    width: bar.tileW; height: bar.tileH
+                    Repeater {
+                        model: tile.modelData
+                        Rectangle {
+                            id: cell
+                            required property var modelData
+                            readonly property bool hot: Ui.snapZone === modelData[0] && !Ui.snapAlt
+                            readonly property color ink: hot ? Theme.onAccent : Theme.alpha(Theme.text, 0.72)
+                            x: modelData[1] * tile.width + (modelData[1] > 0 ? 2 : 0)
+                            y: modelData[2] * tile.height + (modelData[2] > 0 ? 2 : 0)
+                            width: modelData[3] * tile.width - (modelData[1] > 0 ? 2 : 0) - (modelData[1] + modelData[3] < 0.999 ? 2 : 0)
+                            height: modelData[4] * tile.height - (modelData[2] > 0 ? 2 : 0) - (modelData[2] + modelData[4] < 0.999 ? 2 : 0)
+                            radius: 7
+                            color: hot ? Theme.accent : Theme.alpha(Theme.text, Theme.contrast ? 0.3 : 0.12)
+                            Behavior on color { ColorAnimation { duration: Theme.dur(100) } }
 
-                                // la celda de «mosaico» lleva un dibujo de cuadrícula
-                                Grid {
-                                    visible: modelData[0] === "grid"
-                                    anchors.centerIn: parent
-                                    columns: 2; spacing: 3
-                                    Repeater {
-                                        model: 4
-                                        Rectangle {
-                                            width: 12; height: 8; radius: 2
-                                            color: parent.parent.hot ? Theme.onAccent : Theme.alpha(Theme.text, 0.45)
-                                        }
+                            // «mosaico»: una cuadrícula
+                            Grid {
+                                visible: cell.modelData[0] === "grid"
+                                anchors.centerIn: parent
+                                columns: 2; spacing: 3
+                                Repeater {
+                                    model: 4
+                                    Rectangle { width: 12; height: 8; radius: 2; color: cell.ink }
+                                }
+                            }
+                            // «pantalla completa»: cuatro esquinas
+                            Item {
+                                visible: cell.modelData[0] === "max"
+                                anchors.centerIn: parent
+                                width: 16; height: 16
+                                Repeater {
+                                    model: 4
+                                    Item {
+                                        required property int index
+                                        readonly property bool r: index % 2 === 1
+                                        readonly property bool b: index >= 2
+                                        x: r ? 10 : 0; y: b ? 10 : 0
+                                        width: 6; height: 6
+                                        Rectangle { x: 0; y: parent.b ? 4 : 0; width: 6; height: 2; radius: 1; color: cell.ink }
+                                        Rectangle { x: parent.r ? 4 : 0; y: 0; width: 2; height: 6; radius: 1; color: cell.ink }
                                     }
                                 }
                             }
@@ -125,23 +150,57 @@ PanelWindow {
                     }
                 }
             }
+            // raya que aparta «pantalla completa» y «mosaico» de las distribuciones
+            Rectangle {
+                x: bar.pad + bar.splitAt * (bar.tileW + bar.gap)
+                y: bar.pad + 6
+                width: 1; height: bar.tileH - 12
+                color: Theme.line
+            }
+            Text {
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: bar.pad - 2; leftMargin: 12; rightMargin: 12 }
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                text: overlay.chosen !== "" ? overlay.chosen : "Suéltala sobre una distribución"
+                color: overlay.chosen !== "" ? Theme.text : Theme.dim
+                font { family: Theme.ui; pixelSize: Theme.px(12.5); weight: Font.Medium }
+            }
         }
 
-        // pista de teclado
+        // pista de teclado, con la tecla en una ficha
         Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.top: bar.bottom
             anchors.topMargin: 8
-            width: hint.implicitWidth + 22
-            height: 26
-            radius: 13
-            color: Theme.alpha(Theme.surfaceSolid, 0.8)
-            Text {
-                id: hint
-                anchors.centerIn: parent
-                text: Ui.snapAlt ? "Libre · suelta donde quieras" : "Mantén Alt para soltarla libre"
-                color: Theme.dim
-                font { family: Theme.ui; pixelSize: Theme.px(12) }
+            width: hintRow.implicitWidth + 20
+            height: Math.max(28, hintRow.implicitHeight + 8)
+            radius: height / 2
+            color: Theme.alpha(Theme.window, Theme.contrast ? 1 : 0.94)
+            Row {
+                id: hintRow
+                x: 8
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 8
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: altKey.implicitWidth + 12; height: altKey.implicitHeight + 4
+                    radius: 6
+                    color: Ui.snapAlt ? Theme.alpha(Theme.accent, 0.13) : "transparent"
+                    border { width: 1; color: Theme.alpha(Theme.text, 0.3) }
+                    Text {
+                        id: altKey
+                        anchors.centerIn: parent
+                        text: "Alt"
+                        color: Theme.text
+                        font { family: Theme.ui; pixelSize: Theme.px(11); weight: Font.DemiBold }
+                    }
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: Ui.snapAlt ? "pulsada: suéltala donde quieras" : "para soltarla libre, sin encajar"
+                    color: Theme.contrast ? Theme.text : Theme.light ? "#3b404c" : "#c9cdd6"
+                    font { family: Theme.ui; pixelSize: Theme.px(12) }
+                }
             }
         }
     }

@@ -1,5 +1,5 @@
 diff --git a/hyprbars/barDeco.cpp b/hyprbars/barDeco.cpp
-index 218b809..9f6fea7 100644
+index 218b809..9cf448a 100644
 --- a/hyprbars/barDeco.cpp
 +++ b/hyprbars/barDeco.cpp
 @@ -26,10 +26,20 @@
@@ -155,7 +155,7 @@ index 2911644..70565f6 100644
  };
  
 diff --git a/hyprbars/main.cpp b/hyprbars/main.cpp
-index 3d88b57..857809e 100644
+index 3d88b57..94e4e7e 100644
 --- a/hyprbars/main.cpp
 +++ b/hyprbars/main.cpp
 @@ -38,7 +38,11 @@ static void onNewWindow(PHLWINDOW window) {
@@ -170,7 +170,30 @@ index 3d88b57..857809e 100644
      }
  }
  
-@@ -197,6 +201,10 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
+@@ -140,6 +144,22 @@ int newLuaButton(lua_State* L) {
+     return 0;
+ }
+ 
++// Blakzen: quita los botones para volver a ponerlos con otros colores (modo claro u oscuro):
++// add_button solo añade, y cada botón lleva sus colores puestos.
++int clearLuaButtons(lua_State* L) {
++    g_pGlobalState->buttons.clear();
++
++    for (auto& b : g_pGlobalState->bars) {
++        if (!b)
++            continue;
++
++        b->m_bButtonsDirty = true;
++        b->damageEntire();
++    }
++
++    return 0;
++}
++
+ int setLuaTitle(lua_State* L) {
+     const auto WINDOW = Config::Lua::Bindings::Internal::windowFromLuaSelectorOrObject(L, 1, "hl.plugin.hyprbars.set_title");
+     if (!WINDOW)
+@@ -197,6 +217,10 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
          "plugin:hyprbars:buttons_on_hover", "Whether the buttons are only drawn while the cursor is over the bar", false);
      g_pGlobalState->config.onDoubleClick       = makeShared<Config::Values::CStringValue>("plugin:hyprbars:on_double_click", "Action to execute on double click of the bar", "");
  
@@ -181,3 +204,11 @@ index 3d88b57..857809e 100644
      HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.barColor);
      HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.textColor);
      HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.inactiveButtonColor);
+@@ -219,6 +243,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
+ 
+     HyprlandAPI::addLuaFunction(PHANDLE, "hyprbars", "add_button", ::newLuaButton);
+     HyprlandAPI::addLuaFunction(PHANDLE, "hyprbars", "set_title", ::setLuaTitle);
++    HyprlandAPI::addLuaFunction(PHANDLE, "hyprbars", "clear_buttons", ::clearLuaButtons);
+ 
+     static auto P4 = Event::bus()->m_events.config.preReload.listen([&] { onPreConfigReload(); });
+     static auto P5 = Event::bus()->m_events.config.reloaded.listen([&] { onConfigReloaded(); });

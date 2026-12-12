@@ -1,6 +1,7 @@
 pragma Singleton
 
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import QtQuick
 
@@ -67,7 +68,33 @@ Singleton {
         return Quickshell.iconPath(e && e.icon ? e.icon : id, "application-x-executable");
     }
 
+    // cuántas veces se ha abierto cada app, para las «Sugeridas» del lanzador (uso.json, junto a los ajustes)
+    property var uses: ({})
+    FileView {
+        id: usesFile
+        path: Prefs.dir + "/uso.json"
+        printErrors: false
+        onLoaded: { try { dock.uses = JSON.parse(text()) || {}; } catch (e) {} }
+    }
+    function used(id) {
+        if (!id) return;
+        const u = Object.assign({}, uses);
+        u[id] = (u[id] || 0) + 1;
+        uses = u;
+        usesFile.setText(JSON.stringify(u));
+    }
+    // las seis que más se abren; hasta que haya costumbre, las ancladas y las de casa
+    readonly property var suggested: {
+        const u = uses, out = [];
+        const add = id => { if (out.length < 6 && out.indexOf(id) < 0 && (known[id] ? known[id].command || known[id].open : entry(id))) out.push(id); };
+        Object.keys(u).sort((a, b) => u[b] - u[a]).forEach(add);
+        pinned.forEach(add);
+        ["firefox", "org.gnome.Nautilus", "foot", "blakzen-settings", "blakzen-store", "blakzen-monitor", "blakzen-calculator"].forEach(add);
+        return out;
+    }
+
     function launch(id) {
+        used(id);
         const k = known[id];
         if (k && k.open) k.open();
         else if (k) Quickshell.execDetached(k.command);

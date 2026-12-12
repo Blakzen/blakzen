@@ -26,15 +26,20 @@ Singleton {
 
     // Cada acento tiene dos tonos: el claro luce sobre fondo oscuro y el profundo sobre fondo claro.
     readonly property list<color> accentsDark: ["#7cf5c8", "#8ab4ff", "#c6a8ff", "#ff9d6e", "#f2f2f2"]
-    readonly property list<color> accentsLight: ["#0b9a72", "#2f6fe0", "#7a4fd6", "#d2591f", "#2c3039"]
+    // (menta y naranja, oscurecidos para que el texto blanco encima llegue a 4,5:1)
+    readonly property list<color> accentsLight: ["#09805e", "#2f6fe0", "#7a4fd6", "#bd4c18", "#2c3039"]
     readonly property list<color> accents: light ? accentsLight : accentsDark
     readonly property color accent: accents[Math.max(0, Math.min(accents.length - 1, accentIndex))]
-    readonly property color onAccent: light ? "#ffffff" : "#06120d"
+    // tinta sobre el acento. Con una propiedad «accent» al lado, Qt 6.12 toma «onAccent: …» por un
+    // manejador de señal y deja el color en negro: el valor va en accentInk y onAccent es su alias
+    readonly property color accentInk: light ? "#ffffff" : "#06120d"
+    readonly property alias onAccent: theme.accentInk
 
-    // accesibilidad (Ajustes › Accesibilidad); en la pantalla de inicio, los valores de fábrica
-    readonly property real textScale: greeter ? 1 : (Prefs.data.textScale || 1)
-    readonly property bool contrast: greeter ? false : Prefs.data.highContrast
-    readonly property bool reduceMotion: greeter ? false : Prefs.data.reduceMotion
+    // accesibilidad (Ajustes › Accesibilidad); en la pantalla de inicio, los del usuario elegido
+    // (greeter.qml los pone en sus propios Prefs, que viven en /tmp)
+    readonly property real textScale: Prefs.data.textScale || 1
+    readonly property bool contrast: Prefs.data.highContrast
+    readonly property bool reduceMotion: Prefs.data.reduceMotion
     function px(n) { return Math.round(n * textScale) }       // tamaños de letra
     function dur(ms) { return reduceMotion ? 0 : ms }          // duración de las animaciones
 

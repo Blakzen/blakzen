@@ -30,3 +30,5 @@ usr/local/share/applications/qvidcap.desktop
 # arranque de actualización («Reiniciar y actualizar» en Ajustes)
 usr/lib/systemd/system/blakzen-actualizacion.service
 usr/lib/systemd/system/system-update.target.wants/blakzen-actualizacion.service
+# carpeta donde cada sesión deja su aspecto (fondo, modo, acento) a la vista de la pantalla de inicio
+usr/lib/tmpfiles.d/blakzen-aspecto.conf

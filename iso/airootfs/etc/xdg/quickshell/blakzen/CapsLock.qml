@@ -8,6 +8,13 @@ Item {
     id: caps
     property bool active: true
     property bool on: false
+    // distribución del teclado en uso («es», «cat»): el inicio y el bloqueo la enseñan en su barra
+    property string layout: ""
+    property string variant: ""
+    readonly property string layoutName: {
+        const l = Prefs.layouts.find(x => x.layout === layout && x.variant === variant) ?? Prefs.layouts.find(x => x.layout === layout);
+        return l ? l.name : layout.toUpperCase();
+    }
 
     function check() { if (!probe.running) probe.running = true }
 
@@ -19,6 +26,8 @@ Item {
                 try {
                     const kb = JSON.parse(text).keyboards ?? [];
                     caps.on = kb.some(k => k.capsLock);
+                    const main = kb.find(k => k.main) ?? kb[0];
+                    if (main) { caps.layout = (main.layout || "").split(",")[0]; caps.variant = (main.variant || "").split(",")[0]; }
                 } catch (e) {}
             }
         }

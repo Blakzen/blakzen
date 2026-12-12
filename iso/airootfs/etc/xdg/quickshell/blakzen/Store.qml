@@ -1,6 +1,8 @@
 import Quickshell
 import Quickshell.Io
+import Quickshell.Widgets
 import QtQuick
+import QtQuick.Effects
 
 // Tienda: apps de Flathub (catálogo por su API web) instaladas con Flatpak en la cuenta del usuario,
 // así no hace falta clave de administrador. Secciones: Descubrir, categorías, Instaladas y Actualizaciones.
@@ -8,8 +10,8 @@ FloatingWindow {
     id: store
     title: "Tienda"
     visible: Ui.storeOpen
-    implicitWidth: 1080
-    implicitHeight: 720
+    implicitWidth: 1180
+    implicitHeight: 760
     // por debajo de esto la barra lateral no deja sitio al contenido
     minimumSize: Qt.size(760, 480)
     color: Theme.window
@@ -23,17 +25,19 @@ FloatingWindow {
     readonly property string lang: (Qt.locale().name || "es").split("_")[0]
 
     readonly property var sections: [
-        { key: "inicio", name: "Descubrir", icon: "store" },
-        { key: "instaladas", name: "Instaladas", icon: "apps" },
-        { key: "actualizaciones", name: "Actualizaciones", icon: "install" }
+        { key: "inicio", name: "Descubrir", icon: "compass" },
+        { key: "instaladas", name: "Instaladas", icon: "check-circle" },
+        { key: "actualizaciones", name: "Actualizaciones", icon: "refresh" }
     ]
     readonly property var categories: [
-        { key: "office", name: "Oficina" }, { key: "graphics", name: "Gráficos y fotos" },
-        { key: "audiovideo", name: "Música y vídeo" }, { key: "network", name: "Internet" },
-        { key: "game", name: "Juegos" }, { key: "development", name: "Desarrollo" },
-        { key: "education", name: "Educación" }, { key: "science", name: "Ciencia" },
-        { key: "utility", name: "Utilidades" }, { key: "system", name: "Sistema" }
+        { key: "office", name: "Oficina", icon: "document" }, { key: "graphics", name: "Gráficos y fotos", icon: "image" },
+        { key: "audiovideo", name: "Música y vídeo", icon: "video" }, { key: "network", name: "Internet", icon: "globe" },
+        { key: "game", name: "Juegos", icon: "gamepad" }, { key: "development", name: "Desarrollo", icon: "code" },
+        { key: "education", name: "Educación", icon: "book" }, { key: "science", name: "Ciencia", icon: "flask" },
+        { key: "utility", name: "Utilidades", icon: "sliders" }, { key: "system", name: "Sistema", icon: "chip" }
     ]
+    // nombre de lo que se está viendo (título de la cabecera y destino del botón de volver)
+    readonly property string sectionName: (sections.concat(categories).find(c => c.key === section) || {}).name || ""
 
     property string section: "inicio"
     property string query: ""
@@ -57,7 +61,7 @@ FloatingWindow {
             + "<p>Anthropic la publica para Debian y Ubuntu: Blakzen la descarga de su servidor (downloads.claude.ai), comprueba que está firmada por Anthropic y la instala para todo el equipo. Se actualiza con las demás apps. Hace falta una cuenta de Claude.</p>" } },
       { id: "visual-studio-code", name: "Visual Studio Code", native: true, verified: true, dev: "Microsoft", installs: 0,
         summary: "El editor de código de Microsoft, con su tienda de extensiones",
-        icon: "https://code.visualstudio.com/assets/images/code-stable.png", cats: ["development"],
+        icon: "https://code.visualstudio.com/apple-touch-icon.png", cats: ["development"],
         script: "/usr/local/bin/bzn-vscode", cmd: "code",
         info: { project_license: "Propietaria (Microsoft)", screenshots: [], description:
             "<p>Editor de código ligero y potente: depuración, Git integrado, terminal y miles de extensiones (lenguajes, Copilot, desarrollo remoto…).</p>"
@@ -67,6 +71,12 @@ FloatingWindow {
 
     property var detail: null      // app abierta (lo que viene en las listas)
     property var info: null        // su ficha completa (appstream)
+    property var size: null        // { download, installed } en bytes, si Flathub lo da
+    property int featured: 0       // cuál de las destacadas se ve
+    property bool allPopular: false
+    property bool descOpen: false
+    property string shotOpen: ""   // captura ampliada
+    property real backY: 0         // por dónde iba la lista al abrir una ficha
 
     // ── catálogo (API de Flathub) ─────────────────────────────
     function request(method, url, body, cb) {
@@ -114,8 +124,16 @@ FloatingWindow {
             checkUpdates();
         }
     }
+    function back() {
+        detail = null;
+        shotOpen = "";
+        page.contentY = backY;
+    }
     function go(key) {
         detail = null;
+        shotOpen = "";
+        allPopular = false;
+        page.contentY = 0;
         query = "";
         searchField.text = "";
         section = key;
@@ -124,6 +142,8 @@ FloatingWindow {
     function search(q) {
         query = q.trim();
         detail = null;
+        shotOpen = "";
+        page.contentY = 0;
         if (query === "") { loadSection(section); return; }
         list = [];
         const nat = nativeMatch(query);
@@ -132,8 +152,13 @@ FloatingWindow {
     Timer { id: searchLater; interval: 350; onTriggered: store.search(searchField.text) }
 
     function open(app) {
+        if (!detail) backY = page.contentY;
+        page.contentY = 0;
         detail = app;
         info = null;
+        size = null;
+        descOpen = false;
+        shotOpen = "";
         if (app.native || nativeApp(app.id)) { info = (app.native ? app : nativeApp(app.id)).info; if (!app.native) detail = nativeApp(app.id); return; }
         const x = new XMLHttpRequest();
         const id = app.id;
@@ -143,13 +168,51 @@ FloatingWindow {
         };
         x.open("GET", api + "/appstream/" + id + "?locale=" + lang);
         x.send();
+        // el tamaño va aparte (summary); si no llega, la ficha sale sin él
+        const y = new XMLHttpRequest();
+        y.onreadystatechange = () => {
+            if (y.readyState !== XMLHttpRequest.DONE || y.status !== 200 || !store.detail || store.detail.id !== id) return;
+            try {
+                const d = JSON.parse(y.responseText);
+                const b = d.download_size ? d : d.branches ? (d.branches.stable || d.branches[Object.keys(d.branches)[0]]) : null;
+                if (b && b.download_size) store.size = { download: b.download_size, installed: b.installed_size || 0 };
+            } catch (e) {}
+        };
+        y.open("GET", api + "/summary/" + id);
+        y.send();
     }
-    // la captura de tamaño medio (o la primera que haya)
-    function screenshot(i) {
-        const s = (i && i.screenshots || [])[0];
-        if (!s || !s.sizes) return "";
-        const mid = s.sizes.find(z => Number(z.width) >= 700 && Number(z.width) <= 1300);
-        return (mid || s.sizes[0]).src;
+    // capturas: la miniatura (la más pequeña que no se vea borrosa) y la grande para ampliarla
+    function shots(i) {
+        return (i && i.screenshots || []).filter(s => s.sizes && s.sizes.length).map(s => {
+            const by = s.sizes.slice().sort((a, b) => Number(a.width) - Number(b.width));
+            const thumb = by.find(z => Number(z.width) >= 600) || by[by.length - 1];
+            const full = by.find(z => Number(z.width) >= 1100) || by[by.length - 1];
+            return { thumb: thumb.src, full: full.src, caption: s.caption || "" };
+        });
+    }
+    function sizeStr(b) {
+        const u = ["B", "kB", "MB", "GB"];
+        let i = 0;
+        while (b >= 1000 && i < u.length - 1) { b /= 1000; i++; }
+        return Number(b).toLocaleString(Qt.locale("es_ES"), "f", b >= 100 || i < 2 ? 0 : 1) + " " + u[i];
+    }
+    function license(i) {
+        const l = String(i && i.project_license || "");
+        if (l === "") return "Desconocida";
+        if (/^LicenseRef-proprietary/i.test(l)) return "Propietaria";
+        return l.replace(/-(only|or-later)\b/g, "") + (i.is_free_license ? ", software libre" : "");
+    }
+    // datos de la ficha, arriba: solo los que se saben
+    readonly property var facts: {
+        if (!detail) return [];
+        const f = [], inst = installed[detail.id];
+        if (size) f.push({ k: "Tamaño", v: sizeStr(size.download) + " de descarga" });
+        const rel = info && info.releases && info.releases[0] ? info.releases[0].version : "";
+        if (inst && inst.version) f.push({ k: "Versión instalada", v: inst.version });
+        else if (rel) f.push({ k: "Versión", v: rel });
+        if (info) f.push({ k: "Licencia", v: license(info) });
+        if (detail.installs) f.push({ k: "Descargas", v: detail.installs.toLocaleString(Qt.locale("es_ES"), "f", 0) + " al mes" });
+        return f;
     }
     // Text.StyledText entiende p, ul, li, b, i y em; lo demás se quita
     function cleanHtml(h) {
@@ -299,53 +362,99 @@ FloatingWindow {
     function launch(id) { Quickshell.execDetached(nativeApp(id) ? [nativeApp(id).cmd || id] : ["flatpak", "run", id]); }
 
     // ── piezas ──────────────────────────────────────────────
+    readonly property color danger: Theme.light ? "#b3261e" : "#ff8a8a"
+    // el contenido no se estira con la ventana: columna centrada de ancho cómodo
+    readonly property real colW: Math.max(200, Math.min(main.width - 56, 1100))
+    readonly property real colX: Math.round((main.width - colW) / 2)
+
+    // icono de trazo de shell/icons, teñido
+    component Glyph: Item {
+        id: icon
+        property string name
+        property color color: Theme.text
+        property int size: 16
+        width: size; height: size
+        Image {
+            anchors.fill: parent
+            source: icon.name ? Qt.resolvedUrl("icons/" + icon.name + ".svg") : ""
+            sourceSize { width: icon.size * 2; height: icon.size * 2 }
+            layer.enabled: true
+            layer.effect: MultiEffect { colorization: 1; colorizationColor: icon.color }
+        }
+    }
+
     component Btn: Rectangle {
         id: btn
         property string text
         property bool primary: false
         property bool danger: false
+        property int h: 32
         signal clicked()
-        width: Math.max(92, btnText.implicitWidth + 28); height: 34; radius: 10
+        width: Math.max(84, btnText.implicitWidth + (h >= 38 ? 32 : 28)); height: h; radius: h >= 42 ? 12 : h >= 38 ? 11 : 10
         color: primary ? (btnArea.containsMouse ? Qt.lighter(Theme.accent, 1.08) : Theme.accent)
-             : btnArea.containsMouse ? Theme.alpha(Theme.text, 0.14) : Theme.alpha(Theme.text, 0.07)
+             : Theme.alpha(Theme.text, btnArea.pressed ? 0.18 : btnArea.containsMouse ? 0.14 : 0.08)
+        border { width: Theme.contrast ? 1 : 0; color: Theme.border }
+        Accessible.role: Accessible.Button
+        Accessible.name: text
+        Accessible.onPressAction: clicked()
         Text { id: btnText; anchors.centerIn: parent; text: btn.text
-            color: btn.primary ? Theme.onAccent : btn.danger ? "#ff8a8a" : Theme.text
-            font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.DemiBold } }
+            color: btn.primary ? Theme.onAccent : btn.danger ? store.danger : Theme.text
+            font { family: Theme.ui; pixelSize: Theme.px(btn.h >= 42 ? 15 : 13); weight: btn.primary ? Font.DemiBold : Font.Medium } }
         MouseArea { id: btnArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: btn.clicked() }
     }
 
-    // botón de la app según su estado: Instalar / progreso / Abrir
+    // «Quitar» pide un segundo clic: borra la app sin más preguntas
+    component RemoveBtn: Btn {
+        id: rm
+        required property var app
+        property bool sure: false
+        danger: true
+        text: sure ? "¿Quitar " + app.name + "?" : "Quitar"
+        onClicked: { if (sure) { sure = false; store.enqueue("remove", app.id, app.name); } else { sure = true; unsure.restart(); } }
+        Timer { id: unsure; interval: 4000; onTriggered: rm.sure = false }
+    }
+
+    // botón de la app según su estado: Instalar / progreso con relleno / En cola / Abrir.
+    // Neutro en las tarjetas; de acento (primary) solo el de la destacada y el de la ficha.
     component Action: Item {
         id: act
         required property var app
+        property bool primary: false
+        property int h: 32
         readonly property var job: store.jobFor(app.id)
-        width: job ? 120 : actBtn.width; height: 34
-        Btn {
-            id: actBtn
-            visible: !act.job
-            primary: !store.isInstalled(act.app.id)
-            text: store.isInstalled(act.app.id) ? "Abrir" : "Instalar"
-            onClicked: store.isInstalled(act.app.id) ? store.launch(act.app.id) : store.enqueue("install", act.app.id, act.app.name)
-        }
-        Rectangle {
-            visible: !!act.job
-            anchors.fill: parent; radius: 10
-            color: Theme.alpha(Theme.text, 0.07)
+        readonly property bool mine: !!job && store.current === job
+        readonly property bool inst: store.isInstalled(app.id)
+        readonly property string label: !job ? (inst ? "Abrir" : "Instalar")
+            : !mine ? "En cola"
+            : job.op === "install" ? (store.progress >= 0 ? store.progress + " %" : "Instalando…")
+            : job.op === "remove" ? "Quitando…" : "Actualizando…"
+        width: Math.max(84, actText.implicitWidth + (h >= 42 ? 52 : h >= 38 ? 40 : 28)); height: h
+        Accessible.role: Accessible.Button
+        Accessible.name: label + ": " + app.name
+        Accessible.onPressAction: if (!job) run()
+        function run() { if (inst) store.launch(app.id); else store.enqueue("install", app.id, app.name); }
+        ClippingRectangle {
+            anchors.fill: parent
+            radius: act.h >= 42 ? 12 : act.h >= 38 ? 11 : 10
+            color: act.job ? Theme.alpha(Theme.text, 0.08)
+                 : act.primary ? (actArea.containsMouse ? Qt.lighter(Theme.accent, 1.08) : Theme.accent)
+                 : Theme.alpha(Theme.text, actArea.pressed ? 0.18 : actArea.containsMouse ? 0.14 : 0.08)
+            border { width: Theme.contrast ? 1 : 0; color: Theme.border }
             Rectangle {
-                height: parent.height; radius: 10
-                width: store.current === act.job && store.progress >= 0 ? parent.width * store.progress / 100 : 0
+                height: parent.height
+                width: act.mine && store.progress >= 0 ? parent.width * store.progress / 100 : 0
                 color: Theme.alpha(Theme.accent, 0.28)
                 Behavior on width { NumberAnimation { duration: Theme.dur(200) } }
             }
-            Text {
-                anchors.centerIn: parent
-                text: store.current !== act.job ? "En cola"
-                    : act.job.op === "install" ? (store.progress >= 0 ? store.progress + " %" : "Instalando…")
-                    : act.job.op === "remove" ? "Quitando…" : "Actualizando…"
-                color: Theme.text
-                font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.Medium }
-            }
         }
+        Text {
+            id: actText
+            anchors.centerIn: parent
+            text: act.label
+            color: act.job ? (act.mine ? Theme.text : Theme.dim) : act.primary ? Theme.onAccent : Theme.text
+            font { family: Theme.ui; pixelSize: Theme.px(act.h >= 42 ? 15 : 13); weight: Font.DemiBold; features: { "tnum": 1 } }
+        }
+        MouseArea { id: actArea; anchors.fill: parent; enabled: !act.job; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: act.run() }
     }
 
     component AppIcon: Item {
@@ -368,39 +477,54 @@ FloatingWindow {
         }
     }
 
+    // tarjeta ancha: icono, nombre, resumen en una línea y la acción; el clic en el resto abre la ficha
     component Card: Rectangle {
         id: card
         required property var modelData
-        readonly property int cols: Math.max(1, Math.floor(((parent ? parent.width : 900) + 14) / 290))
-        width: ((parent ? parent.width : 900) - (cols - 1) * 14) / cols; height: 96; radius: 14
-        color: cardArea.containsMouse ? Theme.alpha(Theme.text, 0.075) : Theme.alpha(Theme.text, 0.045)
-        border { width: 1; color: Theme.alpha(Theme.text, 0.06) }
+        height: 72; radius: 14
+        color: Theme.alpha(Theme.text, cardArea.containsMouse ? 0.075 : 0.045)
+        border { width: Theme.contrast ? 1 : 0; color: Theme.border }
+        Accessible.role: Accessible.Button
+        Accessible.name: modelData.name + ". " + modelData.summary
+        Accessible.onPressAction: store.open(modelData)
         MouseArea { id: cardArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: store.open(card.modelData) }
-        AppIcon { id: ic; x: 16; anchors.verticalCenter: parent.verticalCenter; width: 56; height: 56; source: card.modelData.icon; appId: card.modelData.id }
+        AppIcon { id: ic; x: 14; anchors.verticalCenter: parent.verticalCenter; width: 44; height: 44; source: card.modelData.icon; appId: card.modelData.id }
         Column {
-            anchors { left: ic.right; leftMargin: 14; right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
-            spacing: 4
-            Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.StyledText
-                text: card.modelData.name.replace(/&/g, "&amp;").replace(/</g, "&lt;")
-                    + (store.isInstalled(card.modelData.id) ? "  <font color='" + Theme.accent + "'>✓</font>" : "")
-                color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(15); weight: Font.DemiBold } }
-            Text { width: parent.width; text: card.modelData.summary; elide: Text.ElideRight; maximumLineCount: 2; wrapMode: Text.WordWrap
-                color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) } }
+            anchors { left: ic.right; leftMargin: 12; right: cardAct.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+            spacing: 1
+            Text { width: parent.width; elide: Text.ElideRight; text: card.modelData.name
+                color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14.5); weight: Font.DemiBold } }
+            Text { width: parent.width; text: card.modelData.summary; elide: Text.ElideRight; maximumLineCount: 1
+                color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12.5) } }
+        }
+        Action { id: cardAct; app: card.modelData; anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } }
+    }
+
+    // rejilla de tarjetas: 2 columnas a 1180 px, las que quepan con otro ancho
+    component Cards: Grid {
+        id: cards
+        property var apps: []
+        width: parent.width
+        columns: Math.max(1, Math.floor((width + 12) / 340))
+        columnSpacing: 12; rowSpacing: 10
+        Repeater {
+            model: cards.visible ? cards.apps : []
+            Card { width: (cards.width - (cards.columns - 1) * 12) / cards.columns }
         }
     }
 
     component Heading: Text {
         color: Theme.text
         topPadding: 8
-        font { family: Theme.ui; pixelSize: Theme.px(20); weight: Font.Bold }
+        font { family: Theme.ui; pixelSize: Theme.px(15); weight: Font.DemiBold }
     }
 
     // ── ventana ─────────────────────────────────────────────
-    // marco (debajo de todo: la búsqueda va en la franja de arriba, que se arrastra por los huecos)
+    // marco (debajo de todo: la cabecera es la barra de la ventana y se arrastra por los huecos)
     WinChrome {
         id: chrome
         window: store
-        strip: 60
+        strip: 52
         onCloseRequested: Ui.storeOpen = false
     }
 
@@ -409,41 +533,157 @@ FloatingWindow {
         // panel redondeado dentro de la ventana, sin barra de título encima (WinChrome)
         width: 222
         anchors { top: parent.top; bottom: parent.bottom; left: parent.left; margins: 8 }
-        radius: 10
+        radius: 12
         color: Theme.sidebar
         border { width: 1; color: Theme.sidebarEdge }
 
+        // búsqueda
+        Rectangle {
+            id: searchBox
+            anchors { top: parent.top; left: parent.left; right: parent.right; margins: 10 }
+            height: 34; radius: 9
+            color: Theme.alpha(Theme.text, 0.06)
+            border { width: searchField.activeFocus || Theme.contrast ? 1 : 0; color: searchField.activeFocus ? Theme.accent : Theme.border }
+            Glyph { id: lens; x: 10; anchors.verticalCenter: parent.verticalCenter; name: "search"; color: Theme.dim }
+            TextInput {
+                id: searchField
+                anchors { left: lens.right; leftMargin: 9; right: clearBtn.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13.5) }
+                selectionColor: Theme.alpha(Theme.accent, 0.4); selectedTextColor: Theme.text
+                clip: true
+                Accessible.role: Accessible.EditableText
+                Accessible.name: "Buscar apps"
+                onTextEdited: searchLater.restart()
+                onAccepted: { searchLater.stop(); store.search(text); }
+                Keys.onEscapePressed: { text = ""; store.search(""); }
+                Text { visible: !parent.text; anchors.verticalCenter: parent.verticalCenter; text: "Buscar apps…"; color: Theme.dim; font: parent.font }
+            }
+            Item {
+                id: clearBtn
+                visible: searchField.text !== ""
+                anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                width: visible ? 26 : 0; height: 26
+                Accessible.role: Accessible.Button
+                Accessible.name: "Borrar la búsqueda"
+                Accessible.onPressAction: { searchField.text = ""; store.search(""); }
+                Glyph { anchors.centerIn: parent; name: "x"; size: 14; color: Theme.dim }
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { searchField.text = ""; store.search(""); } }
+            }
+        }
+
         Flickable {
-            anchors { fill: parent; topMargin: 16; bottomMargin: 16 }
+            anchors { top: searchBox.bottom; topMargin: 8; left: parent.left; right: parent.right; bottom: jobCard.visible ? jobCard.top : parent.bottom; bottomMargin: 10 }
             contentHeight: sideCol.height
             clip: true
+            boundsBehavior: Flickable.StopAtBounds
             Column {
                 id: sideCol
-                x: 16; width: parent.width - 32
-                spacing: 2
-                Row {
-                    spacing: 10; leftPadding: 8
-                    Image { anchors.verticalCenter: parent.verticalCenter; source: Quickshell.iconPath("blakzen-store"); width: 26; height: 26; sourceSize { width: 52; height: 52 } }
-                    Text { text: "Tienda"; color: Theme.text; anchors.verticalCenter: parent.verticalCenter; font { family: Theme.ui; pixelSize: Theme.px(18); weight: Font.Bold } }
-                }
-                Item { width: 1; height: 16 }
+                x: 10; width: parent.width - 20
                 Repeater {
                     model: store.sections.concat([{ key: "", name: "Categorías", header: true }]).concat(store.categories)
                     Rectangle {
+                        id: nav
                         required property var modelData
-                        readonly property bool on: !modelData.header && store.section === modelData.key && store.query === "" && !store.detail
-                        width: sideCol.width; height: modelData.header ? 38 : 38; radius: 10
-                        color: modelData.header ? "transparent" : on ? Theme.alpha(Theme.text, 0.08) : itemArea.containsMouse ? Theme.hover : "transparent"
+                        readonly property bool head: !!modelData.header
+                        readonly property bool on: !head && store.section === modelData.key && store.query === "" && !store.detail
+                        readonly property bool badge: modelData.key === "actualizaciones" && store.updates.length > 0
+                        width: sideCol.width; height: head ? 26 : 30; radius: 8
+                        color: head ? "transparent" : on ? Theme.alpha(Theme.accent, 0.13) : itemArea.containsMouse ? Theme.hover : "transparent"
+                        Accessible.role: head ? Accessible.StaticText : Accessible.Button
+                        Accessible.name: modelData.name + (badge ? ", " + store.updates.length + " pendientes" : "")
+                        Accessible.onPressAction: if (!head) store.go(modelData.key)
                         Text {
-                            anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter; verticalCenterOffset: modelData.header ? 6 : 0 }
-                            text: modelData.name
-                                + (modelData.key === "actualizaciones" && store.updates.length ? "  ·  " + store.updates.length : "")
-                            color: modelData.header ? Theme.dim : parent.on ? Theme.accent : Theme.text
-                            font: modelData.header ? Qt.font({ family: Theme.mono, pixelSize: Theme.px(11), letterSpacing: 1.3, capitalization: Font.AllUppercase })
-                                                   : Qt.font({ family: Theme.ui, pixelSize: Theme.px(14), weight: parent.on ? Font.DemiBold : Font.Normal })
+                            visible: nav.head
+                            x: 10; y: 9
+                            text: nav.modelData.name; color: Theme.dim
+                            font { family: Theme.ui; pixelSize: Theme.px(11.5); weight: Font.DemiBold }
                         }
-                        MouseArea { id: itemArea; anchors.fill: parent; enabled: !modelData.header; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: store.go(modelData.key) }
+                        Glyph { id: navIcon; visible: !nav.head; x: 10; anchors.verticalCenter: parent.verticalCenter; name: nav.modelData.icon || ""; color: nav.on ? Theme.accent : Theme.dim }
+                        Text {
+                            visible: !nav.head
+                            anchors { left: navIcon.right; leftMargin: 10; right: pill.visible ? pill.left : parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                            text: nav.modelData.name; color: Theme.text; elide: Text.ElideRight
+                            font { family: Theme.ui; pixelSize: Theme.px(13.5); weight: nav.on ? Font.DemiBold : Font.Normal }
+                        }
+                        Rectangle {
+                            id: pill
+                            visible: nav.badge
+                            anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                            width: Math.max(20, pillText.implicitWidth + 12); height: 18; radius: 9
+                            color: Theme.accent
+                            Text { id: pillText; anchors.centerIn: parent; text: store.updates.length; color: Theme.onAccent
+                                font { family: Theme.ui; pixelSize: Theme.px(11.5); weight: Font.Bold } }
+                        }
+                        MouseArea { id: itemArea; anchors.fill: parent; enabled: !nav.head; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: store.go(nav.modelData.key) }
                     }
+                }
+            }
+        }
+
+        // lo que se está instalando, siempre a la vista mientras haya algo en cola
+        Rectangle {
+            id: jobCard
+            readonly property var doing: store.current || store.queue[0] || null
+            visible: !!doing
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 10 }
+            height: jobCol.height + 20; radius: 10
+            color: Theme.alpha(Theme.text, 0.06)
+            border { width: Theme.contrast ? 1 : 0; color: Theme.border }
+            Column {
+                id: jobCol
+                anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 12; rightMargin: 12; topMargin: 10 }
+                spacing: 7
+                Item {
+                    width: parent.width; height: jobName.height
+                    Text {
+                        id: jobName
+                        anchors { left: parent.left; right: jobPct.left; rightMargin: jobPct.text ? 8 : 0 }
+                        elide: Text.ElideRight
+                        text: !jobCard.doing ? "" : (jobCard.doing.op === "install" ? "Instalando " : jobCard.doing.op === "remove" ? "Quitando " : "Actualizando ")
+                            + (jobCard.doing.id === "*" ? "las apps" : jobCard.doing.name)
+                        color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(12.5); weight: Font.DemiBold }
+                    }
+                    Text {
+                        id: jobPct
+                        anchors.right: parent.right
+                        text: store.current && store.progress >= 0 ? store.progress + " %" : ""
+                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12.5); features: { "tnum": 1 } }
+                    }
+                }
+                Rectangle {
+                    id: jobBar
+                    width: parent.width; height: 4; radius: 2
+                    color: Theme.alpha(Theme.text, 0.12)
+                    clip: true
+                    // con porcentaje, la barra; sin él (preparando, quitando), un tramo que va y viene
+                    Rectangle {
+                        visible: store.progress >= 0
+                        width: parent.width * Math.max(0, store.progress) / 100; height: parent.height; radius: 2
+                        color: Theme.accent
+                        Behavior on width { NumberAnimation { duration: Theme.dur(200) } }
+                    }
+                    Rectangle {
+                        id: runner
+                        property real phase: 0
+                        visible: store.progress < 0
+                        x: (parent.width - width) * phase
+                        width: parent.width * 0.3; height: parent.height; radius: 2
+                        color: Theme.accent
+                        opacity: Theme.reduceMotion ? 0.5 : 1
+                        SequentialAnimation on phase {
+                            running: store.progress < 0 && (!!store.current || store.queue.length > 0) && store.visible && !Theme.reduceMotion
+                            loops: Animation.Infinite
+                            NumberAnimation { from: 0; to: 1; duration: 900; easing.type: Easing.InOutQuad }
+                            NumberAnimation { from: 1; to: 0; duration: 900; easing.type: Easing.InOutQuad }
+                        }
+                    }
+                }
+                Text {
+                    readonly property var rest: store.current ? store.queue : store.queue.slice(1)
+                    visible: rest.length > 0
+                    width: parent.width; elide: Text.ElideRight
+                    text: rest.length ? "Después: " + (rest[0].id === "*" ? "actualizar las apps" : rest[0].name) + (rest.length > 1 ? " y " + (rest.length - 1) + " más" : "") : ""
+                    color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) }
                 }
             }
         }
@@ -452,147 +692,302 @@ FloatingWindow {
     Item {
         id: main
         anchors { top: parent.top; bottom: parent.bottom; left: side.right; leftMargin: 8; right: parent.right }
+        focus: true
+        Keys.onEscapePressed: { if (store.shotOpen) store.shotOpen = ""; else if (store.detail) store.back(); }
 
-        // búsqueda
-        Rectangle {
-            id: searchBox
-            anchors { top: parent.top; topMargin: 10; left: parent.left; leftMargin: 24; right: parent.right; rightMargin: 88 }
-            height: 40; radius: 12
-            color: Theme.hover
-            border { width: 1; color: searchField.activeFocus ? Theme.alpha(Theme.accent, 0.7) : "transparent" }
-            Image { id: lens; x: 12; anchors.verticalCenter: parent.verticalCenter; width: 18; height: 18
-                source: Quickshell.shellDir + "/icons/search.svg"; sourceSize { width: 36; height: 36 }
-                opacity: 0.7 }
-            TextInput {
-                id: searchField
-                anchors { left: lens.right; leftMargin: 10; right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
-                color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(15) }
-                clip: true
-                onTextEdited: searchLater.restart()
-                onAccepted: { searchLater.stop(); store.search(text); }
-                Keys.onEscapePressed: { text = ""; store.search(""); }
-                Text { visible: !parent.text; anchors.verticalCenter: parent.verticalCenter; text: "Buscar apps en Flathub"; color: Theme.alpha(Theme.dim, 0.8); font: parent.font }
+        // cabecera: el título de lo que se ve o, en una ficha, el botón que vuelve (y dice adónde).
+        // La esquina derecha (80 px) es de los botones de la ventana
+        Item {
+            id: header
+            anchors { top: parent.top; left: parent.left; right: parent.right; rightMargin: 80 }
+            height: 52
+            Text {
+                visible: !store.detail
+                x: store.colX; width: Math.max(0, parent.width - x)
+                anchors.verticalCenter: parent.verticalCenter
+                elide: Text.ElideRight
+                text: store.query !== "" ? "Resultados de «" + store.query + "»" : store.sectionName
+                color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(17); weight: Font.DemiBold }
+            }
+            Rectangle {
+                id: backBtn
+                visible: !!store.detail
+                x: store.colX - 6
+                anchors.verticalCenter: parent.verticalCenter
+                width: backRow.width + 18; height: 30; radius: 15
+                color: Theme.alpha(Theme.text, backArea.pressed ? 0.18 : backArea.containsMouse ? 0.14 : 0.08)
+                border { width: Theme.contrast ? 1 : 0; color: Theme.border }
+                Accessible.role: Accessible.Button
+                Accessible.name: "Volver a " + backLabel.text
+                Accessible.onPressAction: store.back()
+                Row {
+                    id: backRow
+                    x: 6; anchors.verticalCenter: parent.verticalCenter
+                    spacing: 4
+                    Glyph { name: "chevron"; size: 18; rotation: 180; color: Theme.text; anchors.verticalCenter: parent.verticalCenter }
+                    Text { id: backLabel; anchors.verticalCenter: parent.verticalCenter
+                        text: store.query !== "" ? "Resultados" : store.sectionName
+                        color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13.5); weight: Font.Medium } }
+                }
+                MouseArea { id: backArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: store.back() }
             }
         }
 
-        // aviso de la tarea en curso o del último error
+        // aviso del último error
         Rectangle {
             id: banner
             visible: store.jobError !== ""
-            anchors { top: searchBox.bottom; topMargin: 12; left: searchBox.left; right: searchBox.right }
-            height: visible ? 40 : 0; radius: 10
-            color: Theme.alpha("#ff6b6b", 0.12)
-            Text { anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter } text: store.jobError; color: "#ff8a8a"; font { family: Theme.ui; pixelSize: Theme.px(13) } }
-            Text { anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } text: "×"; color: Theme.dim; font.pixelSize: Theme.px(18)
-                MouseArea { anchors { fill: parent; margins: -8 } cursorShape: Qt.PointingHandCursor; onClicked: store.jobError = "" } }
+            x: store.colX; width: store.colW
+            anchors { top: header.bottom; topMargin: 2 }
+            height: visible ? Math.max(40, bannerText.implicitHeight + 16) : 0; radius: 10
+            color: Theme.alpha(store.danger, 0.12)
+            Text { id: bannerText; anchors { left: parent.left; leftMargin: 14; right: bannerX.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                text: store.jobError; wrapMode: Text.WordWrap; color: store.danger; font { family: Theme.ui; pixelSize: Theme.px(13) } }
+            Item {
+                id: bannerX
+                anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                width: 28; height: 28
+                Accessible.role: Accessible.Button
+                Accessible.name: "Cerrar el aviso"
+                Accessible.onPressAction: store.jobError = ""
+                Glyph { anchors.centerIn: parent; name: "x"; size: 14; color: Theme.dim }
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: store.jobError = "" }
+            }
         }
 
         Flickable {
             id: page
-            anchors { top: banner.visible ? banner.bottom : searchBox.bottom; topMargin: 16; left: parent.left; right: parent.right; bottom: parent.bottom }
+            anchors { top: banner.visible ? banner.bottom : header.bottom; topMargin: banner.visible ? 12 : 0; left: parent.left; right: parent.right; bottom: parent.bottom }
             contentHeight: content.height + 40
             clip: true
             boundsBehavior: Flickable.StopAtBounds
 
             Column {
                 id: content
-                x: 32; width: page.width - 64
+                x: store.colX; width: store.colW
                 spacing: 14
 
                 // ── ficha de una app ──
                 Column {
                     visible: !!store.detail
-                    width: parent.width; spacing: 18
-                    Text {
-                        text: "‹  Volver"; color: Theme.accent
-                        font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.Medium }
-                        MouseArea { anchors { fill: parent; margins: -6 } cursorShape: Qt.PointingHandCursor; onClicked: store.detail = null }
-                    }
-                    Row {
-                        spacing: 20; width: parent.width
-                        AppIcon { width: 96; height: 96; source: store.detail ? store.detail.icon : ""; appId: store.detail ? store.detail.id : "" }
+                    width: parent.width; spacing: 22
+                    topPadding: 8
+                    Item {
+                        width: parent.width; height: Math.max(88, heroText.height)
+                        AppIcon { id: bigIcon; width: 88; height: 88; anchors.verticalCenter: parent.verticalCenter; source: store.detail ? store.detail.icon : ""; appId: store.detail ? store.detail.id : "" }
                         Column {
-                            spacing: 6; width: parent.width - 96 - 20 - actions.width - 20
-                            anchors.verticalCenter: parent.verticalCenter
-                            Text { width: parent.width; text: store.detail ? store.detail.name : ""; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(24); weight: Font.Bold } }
-                            Text { width: parent.width; text: store.detail ? store.detail.summary : ""; wrapMode: Text.WordWrap; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(15) } }
-                            Text {
-                                visible: text !== ""
-                                text: store.detail ? (store.detail.dev ? store.detail.dev : "") + (store.detail.verified ? "  ·  ✓ Verificada" : "") : ""
-                                color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
+                            id: heroText
+                            spacing: 3
+                            anchors { left: bigIcon.right; leftMargin: 22; right: actions.left; rightMargin: 22; verticalCenter: parent.verticalCenter }
+                            Text { width: parent.width; text: store.detail ? store.detail.name : ""; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(24); weight: Font.DemiBold } }
+                            Text { width: parent.width; text: store.detail ? store.detail.summary : ""; wrapMode: Text.WordWrap; color: Theme.alpha(Theme.text, 0.86); font { family: Theme.ui; pixelSize: Theme.px(14) } }
+                            Row {
+                                spacing: 6
+                                visible: !!store.detail && (!!store.detail.dev || store.detail.verified)
+                                Text { visible: text !== ""; text: store.detail ? store.detail.dev || "" : ""; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) } }
+                                Glyph { visible: !!store.detail && store.detail.verified; name: "check-circle"; size: 15; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
+                                Text { visible: !!store.detail && store.detail.verified; text: "Verificada"; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) } }
                             }
                         }
                         Row {
                             id: actions
-                            spacing: 10
-                            anchors.verticalCenter: parent.verticalCenter
-                            Btn {
-                                visible: !!store.detail && store.isInstalled(store.detail.id) && !store.busy(store.detail.id)
-                                text: "Quitar"; danger: true
-                                onClicked: store.enqueue("remove", store.detail.id, store.detail.name)
+                            spacing: 8
+                            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                            Loader {
+                                active: !!store.detail && store.isInstalled(store.detail.id) && !store.busy(store.detail.id)
+                                visible: active
+                                sourceComponent: RemoveBtn { app: store.detail; h: 42 }
                             }
                             Loader {
                                 active: !!store.detail
-                                sourceComponent: Action { app: store.detail }
+                                sourceComponent: Action { app: store.detail; primary: true; h: 42 }
                             }
                         }
                     }
+
+                    // datos, arriba
                     Rectangle {
-                        visible: shot.source != ""
-                        width: parent.width; height: Math.min(440, width * 9 / 16); radius: 14
-                        color: Theme.alpha(Theme.text, 0.04)
-                        clip: true
-                        Image {
-                            id: shot
-                            anchors { fill: parent; margins: 10 }
-                            source: store.screenshot(store.info)
-                            fillMode: Image.PreserveAspectFit
-                            asynchronous: true
+                        visible: store.facts.length > 0
+                        width: parent.width; height: 62; radius: 14
+                        color: Theme.alpha(Theme.text, 0.045)
+                        border { width: Theme.contrast ? 1 : 0; color: Theme.border }
+                        Row {
+                            anchors.fill: parent
+                            Repeater {
+                                model: store.facts
+                                Item {
+                                    required property var modelData
+                                    required property int index
+                                    width: parent.width / store.facts.length; height: parent.height
+                                    Rectangle { visible: parent.index > 0; width: 1; height: parent.height; color: Theme.alpha(Theme.text, Theme.contrast ? 0.5 : 0.1) }
+                                    Column {
+                                        anchors { left: parent.left; right: parent.right; leftMargin: 18; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                                        spacing: 2
+                                        Text { width: parent.width; elide: Text.ElideRight; text: modelData.k; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) } }
+                                        Text { width: parent.width; elide: Text.ElideRight; text: modelData.v; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14.5); weight: Font.DemiBold } }
+                                    }
+                                }
+                            }
                         }
-                        Text { anchors.centerIn: parent; visible: shot.status === Image.Loading; text: "Cargando captura…"; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) } }
                     }
-                    Text {
-                        width: parent.width
-                        visible: !!store.info
-                        text: store.info ? store.cleanHtml(store.info.description) : ""
-                        textFormat: Text.StyledText
-                        wrapMode: Text.WordWrap
-                        lineHeight: 1.3
-                        color: Theme.text
-                        font { family: Theme.ui; pixelSize: Theme.px(14) }
+
+                    // capturas en fila (se arrastran; el clic amplía)
+                    Item {
+                        visible: shotList.count > 0
+                        width: main.width - store.colX; height: 236
+                        ListView {
+                            id: shotList
+                            anchors.fill: parent
+                            orientation: ListView.Horizontal
+                            spacing: 12
+                            clip: true
+                            boundsBehavior: Flickable.StopAtBounds
+                            rightMargin: 28
+                            model: store.detail ? store.shots(store.info) : []
+                            delegate: ClippingRectangle {
+                                id: shot
+                                required property var modelData
+                                required property int index
+                                width: 420; height: 236; radius: 12
+                                color: Theme.alpha(Theme.text, 0.05)
+                                border { width: 1; color: Theme.alpha(Theme.text, Theme.contrast ? 0.5 : 0.08) }
+                                Accessible.role: Accessible.Button
+                                Accessible.name: "Captura " + (index + 1) + " de " + shotList.count + (modelData.caption ? ": " + modelData.caption : "")
+                                Accessible.onPressAction: store.shotOpen = modelData.full
+                                Image { id: shotImg; anchors.fill: parent; source: shot.modelData.thumb; fillMode: Image.PreserveAspectCrop; asynchronous: true
+                                    sourceSize { width: 840; height: 472 } }
+                                Text { anchors.centerIn: parent; visible: shotImg.status !== Image.Ready
+                                    text: shotImg.status === Image.Error ? "No se pudo cargar" : "Captura " + (shot.index + 1) + " de " + shotList.count
+                                    color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) } }
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: store.shotOpen = shot.modelData.full }
+                            }
+                        }
+                        // con ratón de rueda no hay cómo pasar de lado: flechas
+                        Repeater {
+                            model: [-1, 1]
+                            Rectangle {
+                                required property int modelData
+                                visible: modelData < 0 ? shotList.contentX > shotList.originX + 1 : shotList.contentX < shotList.originX + shotList.contentWidth + 28 - shotList.width - 1
+                                x: modelData < 0 ? 10 : Math.min(parent.width, store.colW) - width - 10
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 34; height: 34; radius: 17
+                                color: Theme.alpha(Theme.window, 0.86)
+                                border { width: 1; color: Theme.border }
+                                Accessible.role: Accessible.Button
+                                Accessible.name: modelData < 0 ? "Capturas anteriores" : "Más capturas"
+                                Accessible.onPressAction: shotList.flick(-modelData * 1600, 0)
+                                Glyph { anchors.centerIn: parent; name: "chevron"; size: 18; rotation: parent.modelData < 0 ? 180 : 0 }
+                                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: shotList.flick(-parent.modelData * 1600, 0) }
+                            }
+                        }
                     }
-                    Text {
-                        visible: !store.info
-                        text: "Cargando la ficha…"; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
-                    }
-                    Text {
-                        visible: !!store.info
-                        width: parent.width; wrapMode: Text.WordWrap
-                        text: store.info ? ["Licencia: " + (store.info.project_license || "desconocida"),
-                                            store.detail && store.detail.installs ? store.detail.installs.toLocaleString(Qt.locale("es_ES"), "f", 0) + " descargas el último mes" : "",
-                                            store.isInstalled(store.detail ? store.detail.id : "") ? "Versión instalada: " + (store.installed[store.detail.id].version || "?") : ""]
-                                            .filter(s => s).join("   ·   ") : ""
-                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
+
+                    // descripción, a un ancho que se lee
+                    Column {
+                        width: Math.min(parent.width, 640); spacing: 10
+                        Text {
+                            id: desc
+                            width: parent.width
+                            visible: !!store.info
+                            text: store.info ? store.cleanHtml(store.info.description) : ""
+                            textFormat: Text.StyledText
+                            wrapMode: Text.WordWrap
+                            maximumLineCount: store.descOpen ? 2000 : 6
+                            elide: Text.ElideRight
+                            lineHeight: 1.5
+                            color: Theme.alpha(Theme.text, 0.86)
+                            font { family: Theme.ui; pixelSize: Theme.px(14) }
+                        }
+                        Text {
+                            visible: !!store.info && (desc.truncated || store.descOpen)
+                            text: store.descOpen ? "Leer menos" : "Leer más"
+                            color: Theme.text
+                            font { family: Theme.ui; pixelSize: Theme.px(13.5); weight: Font.DemiBold; underline: true }
+                            Accessible.role: Accessible.Button
+                            Accessible.name: text
+                            Accessible.onPressAction: store.descOpen = !store.descOpen
+                            MouseArea { anchors { fill: parent; margins: -6 } cursorShape: Qt.PointingHandCursor; onClicked: store.descOpen = !store.descOpen }
+                        }
+                        Text {
+                            visible: !store.info
+                            text: "Cargando la ficha…"; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
+                        }
                     }
                 }
 
                 // ── listas ──
                 Column {
+                    id: lists
                     visible: !store.detail
-                    width: parent.width; spacing: 14
+                    width: parent.width; spacing: 10
+                    readonly property bool home: store.query === "" && store.section === "inicio"
 
-                    Heading { visible: store.query === "" && store.section === "inicio"; text: "Destacadas" }
-                    Flow {
-                        visible: store.query === "" && store.section === "inicio"
-                        width: parent.width; spacing: 14
-                        Repeater { model: parent.visible ? store.nativeApps : []; Card {} }
+                    // destacada, a lo ancho (las apps que Blakzen instala de su fabricante)
+                    Rectangle {
+                        id: hero
+                        readonly property var app: store.nativeApps[Math.min(store.featured, store.nativeApps.length - 1)]
+                        visible: lists.home
+                        width: parent.width; height: 164; radius: 16
+                        color: Theme.alpha(Theme.text, heroArea.containsMouse ? 0.065 : 0.05)
+                        border { width: Theme.contrast ? 1 : 0; color: Theme.border }
+                        MouseArea { id: heroArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: store.open(hero.app) }
+                        AppIcon { id: heroIcon; x: 26; anchors.verticalCenter: parent.verticalCenter; width: 88; height: 88; source: hero.app.icon; appId: hero.app.id }
+                        Column {
+                            anchors { left: heroIcon.right; leftMargin: 22; right: heroSide.left; rightMargin: 22; verticalCenter: parent.verticalCenter }
+                            spacing: 3
+                            Text { text: "Destacada"; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.DemiBold } }
+                            Text { width: parent.width; elide: Text.ElideRight; text: hero.app.name; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(24); weight: Font.DemiBold } }
+                            Text { width: parent.width; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight; text: hero.app.summary
+                                color: Theme.alpha(Theme.text, 0.86); font { family: Theme.ui; pixelSize: Theme.px(14) } }
+                        }
+                        Column {
+                            id: heroSide
+                            anchors { right: parent.right; rightMargin: 26; verticalCenter: parent.verticalCenter }
+                            spacing: 18
+                            Row {
+                                anchors.right: parent.right
+                                spacing: 8
+                                Btn { h: 38; text: "Ver ficha"; onClicked: store.open(hero.app) }
+                                Loader { sourceComponent: Action { app: hero.app; primary: true; h: 38 } }
+                            }
+                            // de una destacada a otra, a mano (no gira sola)
+                            Row {
+                                visible: store.nativeApps.length > 1
+                                anchors.right: parent.right
+                                spacing: 6
+                                Repeater {
+                                    model: store.nativeApps.length
+                                    Rectangle {
+                                        required property int index
+                                        readonly property bool on: index === store.featured
+                                        width: on ? 18 : 6; height: 6; radius: 3
+                                        color: on ? Theme.text : Theme.alpha(Theme.text, dotArea.containsMouse ? 0.5 : 0.3)
+                                        Accessible.role: Accessible.Button
+                                        Accessible.name: "Destacada " + (index + 1) + " de " + store.nativeApps.length + ": " + store.nativeApps[index].name
+                                        Accessible.onPressAction: store.featured = index
+                                        Behavior on width { NumberAnimation { duration: Theme.dur(140) } }
+                                        MouseArea { id: dotArea; anchors { fill: parent; margins: -7 } hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: store.featured = parent.index }
+                                    }
+                                }
+                            }
+                        }
                     }
-                    Heading {
-                        text: store.query !== "" ? "Resultados de «" + store.query + "»"
-                            : store.section === "inicio" ? "Populares"
-                            : store.section === "instaladas" ? "Instaladas"
-                            : store.section === "actualizaciones" ? "Actualizaciones"
-                            : (store.categories.find(c => c.key === store.section) || {}).name || ""
+
+                    Item {
+                        visible: lists.home
+                        width: parent.width; height: popHead.height
+                        Heading { id: popHead; text: "Populares"; topPadding: 12 }
+                        Text {
+                            visible: store.popular.length > 8
+                            anchors { right: parent.right; baseline: popHead.baseline }
+                            text: store.allPopular ? "Ver menos" : "Ver todas"
+                            color: allArea.containsMouse ? Theme.text : Theme.dim
+                            font { family: Theme.ui; pixelSize: Theme.px(13) }
+                            Accessible.role: Accessible.Button
+                            Accessible.name: text + " las populares"
+                            Accessible.onPressAction: store.allPopular = !store.allPopular
+                            MouseArea { id: allArea; anchors { fill: parent; margins: -6 } hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: store.allPopular = !store.allPopular }
+                        }
                     }
 
                     Text {
@@ -609,35 +1004,30 @@ FloatingWindow {
                     }
 
                     // Descubrir, categorías y búsqueda
-                    Flow {
+                    Cards {
                         id: grid
                         visible: store.section !== "instaladas" && store.section !== "actualizaciones" || store.query !== ""
-                        width: parent.width; spacing: 14
-                        Repeater {
-                            model: grid.visible ? (store.query === "" && store.section === "inicio" ? store.popular : store.list) : []
-                            Card {}
-                        }
+                        apps: lists.home ? (store.allPopular ? store.popular : store.popular.slice(0, 8)) : store.list
                     }
                     Text {
                         visible: grid.visible && !store.loading && !store.netError && store.query !== "" && store.list.length === 0
                         text: "No hay apps que coincidan."; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(14) }
                     }
-                    Heading { visible: store.query === "" && store.section === "inicio" && store.trending.length > 0; text: "En tendencia" }
-                    Flow {
-                        visible: store.query === "" && store.section === "inicio"
-                        width: parent.width; spacing: 14
-                        Repeater { model: parent.visible ? store.trending : []; Card {} }
+                    Heading { visible: lists.home && store.trending.length > 0; text: "En tendencia"; topPadding: 12 }
+                    Cards {
+                        visible: lists.home
+                        apps: store.trending
                     }
 
                     // Instaladas y Actualizaciones
                     Row {
                         visible: store.query === "" && store.section === "actualizaciones"
-                        spacing: 12
-                        Btn { text: store.checkingUpdates ? "Buscando…" : "Buscar de nuevo"; onClicked: store.checkUpdates() }
+                        spacing: 8
                         Btn { visible: store.updates.length > 0; primary: true; text: "Actualizar todo"; onClicked: {
                             store.enqueue("update", "*", "todo");
                             for (const id of store.updates) { const a = store.nativeApp(id); if (a) store.enqueue("update", id, a.name); }
                         } }
+                        Btn { text: store.checkingUpdates ? "Buscando…" : "Buscar de nuevo"; onClicked: store.checkUpdates() }
                     }
                     Text {
                         visible: store.query === "" && (store.section === "instaladas" && Object.keys(store.installed).length === 0
@@ -652,28 +1042,44 @@ FloatingWindow {
                             id: row
                             required property string modelData
                             readonly property var app: store.nativeApp(modelData) || ({ id: modelData, name: (store.installed[modelData] || {}).name || modelData, summary: "", icon: "", dev: "", verified: false })
-                            width: content.width; height: 64; radius: 12
-                            color: Theme.alpha(Theme.text, 0.04)
+                            width: content.width; height: 64; radius: 14
+                            color: Theme.alpha(Theme.text, rowArea.containsMouse ? 0.075 : 0.045)
+                            border { width: Theme.contrast ? 1 : 0; color: Theme.border }
+                            MouseArea { id: rowArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: store.open(row.app) }
                             AppIcon { id: rowIcon; x: 14; anchors.verticalCenter: parent.verticalCenter; width: 40; height: 40; source: row.app.native ? row.app.icon : ""; appId: row.modelData }
                             Column {
-                                anchors { left: rowIcon.right; leftMargin: 14; verticalCenter: parent.verticalCenter }
-                                Text { text: row.app.name; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(15); weight: Font.DemiBold } }
-                                Text { text: ((store.installed[row.modelData] || {}).version || "") + (row.app.native ? "  ·  de " + row.app.dev : (store.installed[row.modelData] || {}).system ? "  ·  para todo el equipo" : "")
-                                    visible: text !== ""; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) } }
+                                anchors { left: rowIcon.right; leftMargin: 12; right: rowBtns.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                                spacing: 1
+                                Text { width: parent.width; elide: Text.ElideRight; text: row.app.name; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14.5); weight: Font.DemiBold } }
+                                Text { width: parent.width; elide: Text.ElideRight
+                                    text: ((store.installed[row.modelData] || {}).version || "") + (row.app.native ? "  ·  de " + row.app.dev : (store.installed[row.modelData] || {}).system ? "  ·  para todo el equipo" : "")
+                                    visible: text !== ""; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12.5) } }
                             }
                             Row {
+                                id: rowBtns
                                 anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
-                                spacing: 10
-                                Btn { visible: !store.busy(row.modelData) && store.section === "instaladas"; text: "Quitar"; danger: true
-                                    onClicked: store.enqueue("remove", row.modelData, row.app.name) }
-                                Btn { visible: !store.busy(row.modelData) && store.section === "actualizaciones"; text: "Actualizar"; primary: true
+                                spacing: 8
+                                Loader { active: !store.busy(row.modelData) && store.section === "instaladas"; visible: active
+                                    sourceComponent: RemoveBtn { app: row.app } }
+                                Btn { visible: !store.busy(row.modelData) && store.section === "actualizaciones"; text: "Actualizar"
                                     onClicked: store.enqueue("update", row.modelData, row.app.name) }
-                                Loader { active: store.busy(row.modelData) || store.section === "instaladas"; sourceComponent: Action { app: row.app } }
+                                Loader { active: store.busy(row.modelData) || store.section === "instaladas"; visible: active; sourceComponent: Action { app: row.app } }
                             }
                         }
                     }
                 }
             }
+        }
+
+        // captura ampliada: clic o Esc para cerrarla
+        Rectangle {
+            visible: store.shotOpen !== ""
+            anchors.fill: parent
+            color: Theme.alpha(Theme.window, 0.96)
+            MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: store.shotOpen = ""; onWheel: wheel => wheel.accepted = true }
+            Image { id: bigShot; anchors { fill: parent; margins: 28; topMargin: 56 } source: store.shotOpen; fillMode: Image.PreserveAspectFit; asynchronous: true }
+            Text { anchors.centerIn: parent; visible: bigShot.status === Image.Loading; text: "Cargando captura…"; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) } }
+            Text { anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 20 } text: "Clic o Esc para cerrar"; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12.5) } }
         }
     }
 }

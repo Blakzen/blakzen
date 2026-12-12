@@ -11,7 +11,7 @@ Singleton {
     id: notifs
 
     // historial: lo más reciente primero. «live» son las de esta sesión (con acciones);
-    // «old», las que quedaron en el panel la última vez (solo texto, de notificaciones.json)
+    // «old», las que quedaron en el panel de avisos la última vez (solo texto, de notificaciones.json)
     readonly property var live: server.trackedNotifications.values.slice().reverse()
     property var old: []
     readonly property var list: live.concat(old)
@@ -28,7 +28,7 @@ Singleton {
     // avisos emergentes en pantalla (los que siguen vivos)
     property var popups: []
     readonly property var shown: popups.filter(p => p && list.indexOf(p) >= 0)
-    // sin ver desde la última vez que se abrió el panel rápido
+    // sin ver desde la última vez que se abrió el panel de avisos y calendario (Agenda)
     property int unread: 0
     // hora de llegada por id, para «hace 5 min»
     property var times: ({})

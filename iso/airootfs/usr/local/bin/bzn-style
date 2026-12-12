@@ -4,7 +4,7 @@
 # Lo llama el shell al arrancar y cada vez que se cambia algo en el panel rápido.
 set -u
 cd "$HOME" 2>/dev/null || cd /   # find falla si se lanza desde una carpeta sin permisos
-mode="${1:-dark}" idx="${2:-0}" dark="${3:-#7cf5c8}" light="${4:-#0b9a72}"
+mode="${1:-dark}" idx="${2:-0}" dark="${3:-#7cf5c8}" light="${4:-#09805e}"
 dark="$(echo "$dark" | tr 'A-F' 'a-f')" light="$(echo "$light" | tr 'A-F' 'a-f')"
 [[ "$mode" =~ ^(dark|light)$ ]] || { echo "modo no válido: $mode" >&2; exit 1; }
 [[ "$idx" =~ ^[0-9]$ ]] || { echo "índice no válido: $idx" >&2; exit 1; }
@@ -64,7 +64,8 @@ gsettings set org.gnome.desktop.wm.preferences button-layout ":maximize,close" 2
 
 # ── terminal (foot) ───────────────────────────────────────
 mkdir -p "$cfg/foot"
-printf '# Generado por bzn-style: el resto de ajustes vienen del archivo del sistema.\n[main]\ninclude=/etc/xdg/foot/foot.ini\ninitial-color-theme=%s\n' "$mode" > "$cfg/foot/foot.ini"
+# (la opacidad va también aquí: /etc/xdg/foot/foot.ini no se actualiza en un sistema ya instalado)
+printf '# Generado por bzn-style: el resto de ajustes vienen del archivo del sistema.\n[main]\ninclude=/etc/xdg/foot/foot.ini\ninitial-color-theme=%s\n\n[colors-dark]\nalpha=0.95\n\n[colors-light]\nalpha=0.96\n' "$mode" > "$cfg/foot/foot.ini"
 if [ "$mode" = light ]; then pkill -USR2 -x foot; else pkill -USR1 -x foot; fi 2>/dev/null
 
 # ── iconos ────────────────────────────────────────────────
@@ -82,8 +83,12 @@ elif [ -d "$src" ]; then
 fi
 
 # ── compositor ────────────────────────────────────────────
+# Marco, sombra y barra de título de las ventanas: los pone windows.lua según el modo (el acento ya
+# no es el color del borde). Si la sesión arrancó con un windows.lua anterior, sin blakzen.style,
+# se queda como estaba hasta que se vuelva a entrar: solo cambian el fondo y los colores del modo.
 if [ "$mode" = light ]; then bg=0xffeef0f4 shadow=0x30101420 barbg=f7f8fa bartx=2a2f3a; else bg=0xff07080b shadow=0x99000000 barbg=0b0c11 bartx=c9cdd6; fi
-hyprctl eval "hl.config({ general = { col = { active_border = \"rgba(${acc#\#}cc)\" } }, misc = { background_color = $bg }, decoration = { shadow = { color = $shadow } } })" >/dev/null 2>&1
-# barras de título (si el plugin está cargado)
-hyprctl eval "if hl.plugin and hl.plugin.hyprbars then hl.config({ plugin = { hyprbars = { bar_color = \"rgb($barbg)\", [\"col.text\"] = \"rgb($bartx)\" } } }) end" >/dev/null 2>&1
+hyprctl eval "if blakzen and blakzen.style then blakzen.style(\"$mode\") else
+  hl.config({ misc = { background_color = $bg }, decoration = { shadow = { color = $shadow } } })
+  if hl.plugin and hl.plugin.hyprbars then hl.config({ plugin = { hyprbars = { bar_color = \"rgb($barbg)\", [\"col.text\"] = \"rgb($bartx)\" } } }) end
+end" >/dev/null 2>&1
 exit 0

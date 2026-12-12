@@ -7,7 +7,7 @@ import Quickshell.Services.SystemTray
 import QtQuick
 import QtQuick.Effects
 
-// Barra única: lanzador y espacios · apps · estado y hora.
+// Barra única: buscar y escritorios · apps · segundo plano, controles y fecha y hora.
 // Con "Ocultar barra" se reduce a una franja de 3 px en el borde y reaparece al acercar el ratón.
 // Al reaparecer reserva su espacio (las ventanas se encogen, no quedan tapadas) y no se vuelve a
 // ocultar hasta que el ratón se aleja dos alturas de barra por encima de ella.
@@ -18,13 +18,18 @@ PanelWindow {
     IdleInhibitor { window: bar; enabled: Ui.keepAwake }
 
     property bool hovering: false
-    readonly property bool revealed: !Ui.barHidden || hovering || Ui.panelOpen && Ui.panelScreen === bar.screen.name || Ui.launcherOpen || menu.visible || trayPop.visible
+    readonly property bool revealed: !Ui.barHidden || hovering || Ui.panelOpen && Ui.panelScreen === bar.screen.name || Ui.agendaOpen && Ui.agendaScreen === bar.screen.name || Ui.launcherOpen || menu.visible || trayPop.visible
 
     // apps en segundo plano (bandeja del sistema): las que piden atención, primero
     readonly property var trayItems: SystemTray.items.values
         .filter(i => i.status !== Status.Passive && !Prefs.trayIsHidden(i))
         .slice().sort((a, b) => (b.status === Status.NeedsAttention) - (a.status === Status.NeedsAttention))
     readonly property bool trayAttention: trayItems.some(i => i.status === Status.NeedsAttention)
+    // escritorios con alguna ventana
+    function wsBusy(n) {
+        const w = Hyprland.workspaces.values.find(w => w.id === n);
+        return !!w && w.toplevels.values.length > 0;
+    }
     function trayName(i) { return i.title || i.tooltipTitle || i.id || "App"; }
     function trayNote(i) {
         const t = (i.tooltipDescription || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
@@ -45,22 +50,33 @@ PanelWindow {
         readonly property string src: bar.trayIcon(item)
         width: size; height: size
         // un nombre de icono que no está en el tema llega como imagen vacía, que Quickshell pinta
-        // con el damero magenta de «falta textura»: se detecta leyendo cuatro píxeles
+        // con el damero magenta de «falta textura»: se detecta leyendo unos píxeles. De paso se mira
+        // si el icono es de un solo tono (casi todos los de bandeja, y blancos): en la barra esos se
+        // tiñen con el color del texto, para que también se vean en claro
         property bool missing: false
-        onSrcChanged: missing = false
+        property bool mono: false
+        property bool tinted: false
+        property color tint: Theme.dim
+        onSrcChanged: { missing = false; mono = false; }
         Canvas {
-            width: 2; height: 2; visible: false
-            readonly property string probe: ti.src.startsWith("image://qspixmap/") ? ti.src : ""
+            width: 8; height: 8; visible: false
+            readonly property string probe: ti.src
             onProbeChanged: if (probe) loadImage(probe)
             onImageLoaded: requestPaint()
             onPaint: {
                 if (!probe || !isImageLoaded(probe)) return;
                 const ctx = getContext("2d");
-                ctx.clearRect(0, 0, 2, 2);
-                ctx.drawImage(probe, 0, 0, 2, 2);
-                const d = ctx.getImageData(0, 0, 2, 2).data;
-                for (let k = 0; k < 16; k += 4)
-                    if (d[k] > 170 && d[k + 1] < 40 && d[k + 2] > 170) { ti.missing = true; return; }
+                ctx.clearRect(0, 0, 8, 8);
+                ctx.drawImage(probe, 0, 0, 8, 8);
+                const d = ctx.getImageData(0, 0, 8, 8).data;
+                let seen = 0, colored = false;
+                for (let k = 0; k < d.length; k += 4) {
+                    if (d[k] > 170 && d[k + 1] < 40 && d[k + 2] > 170 && probe.startsWith("image://qspixmap/")) { ti.missing = true; return; }
+                    if (d[k + 3] < 60) continue;
+                    seen++;
+                    if (Math.max(d[k], d[k + 1], d[k + 2]) - Math.min(d[k], d[k + 1], d[k + 2]) > 36) colored = true;
+                }
+                ti.mono = seen > 0 && !colored;
             }
         }
         Image {
@@ -70,6 +86,8 @@ PanelWindow {
             source: ti.src
             sourceSize.width: ti.size * 2; sourceSize.height: ti.size * 2
             smooth: true
+            layer.enabled: ti.tinted && ti.mono
+            layer.effect: MultiEffect { colorization: 1; colorizationColor: ti.tint }
         }
         Rectangle {
             visible: !tiImg.visible
@@ -292,7 +310,8 @@ PanelWindow {
 
     WlrLayershell.namespace: "blakzen-bar"
     anchors { bottom: true; left: true; right: true }
-    margins { left: Theme.gap; right: Theme.gap }
+    // sin márgenes: la superficie llega a los bordes de la pantalla para que los botones se puedan
+    // pulsar desde ellos; el hueco de alrededor lo deja el cuerpo
     implicitHeight: revealed ? Theme.barHeight + Theme.gap : 3
     exclusionMode: ExclusionMode.Normal
     exclusiveZone: revealed ? Theme.barHeight + Theme.gap : 0
@@ -379,24 +398,61 @@ PanelWindow {
         }
     }
 
+    // tecla dibujada («Super»)
+    component KeyChip: Rectangle {
+        property alias text: chipText.text
+        width: chipText.implicitWidth + 12; height: chipText.implicitHeight + 2
+        radius: 6; color: "transparent"
+        border { width: 1; color: Theme.alpha(Theme.text, Theme.contrast ? 0.6 : Theme.light ? 0.2 : 0.14) }
+        Text { id: chipText; anchors.centerIn: parent; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(11); weight: Font.Medium } }
+    }
+
+    // icono de trazo de icons/, teñido
+    component BarIcon: Item {
+        id: barIcon
+        property string icon: ""
+        property int size: 20
+        property color tint: Theme.text
+        width: size; height: size
+        Image {
+            anchors.fill: parent
+            source: barIcon.icon ? Qt.resolvedUrl("icons/" + barIcon.icon + ".svg") : ""
+            sourceSize { width: barIcon.size * 2; height: barIcon.size * 2 }
+            layer.enabled: true
+            layer.effect: MultiEffect { colorization: 1; colorizationColor: barIcon.tint }
+        }
+    }
+
     component BarButton: Rectangle {
         id: button
         signal clicked()
         property bool active: false
         property string label: ""          // para el lector de pantalla
+        property color rest: "transparent"
+        property color lit: Theme.hover
+        // la zona de clic llega al borde de la pantalla (y a la esquina, en el primero y el último):
+        // la barra flota, pero basta con llevar el ratón hasta abajo
+        property real reachLeft: 1
+        property real reachRight: 1
         Accessible.role: Accessible.Button
         Accessible.name: label
         Accessible.onPressAction: button.clicked()
         readonly property bool hovered: area.containsMouse
         default property alias content: holder.data
+        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
         height: 38
         radius: 11
-        color: area.containsMouse || active ? Theme.hover : "transparent"
+        color: area.containsMouse || active ? lit : rest
         Behavior on color { ColorAnimation { duration: Theme.dur(150) } }
         Item { id: holder; anchors.fill: parent }
         MouseArea {
             id: area
-            anchors.fill: parent
+            anchors {
+                fill: parent
+                topMargin: -(Theme.barHeight - button.height) / 2
+                bottomMargin: -((Theme.barHeight - button.height) / 2 + Theme.gap)
+                leftMargin: -button.reachLeft; rightMargin: -button.reachRight
+            }
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: button.clicked()
@@ -436,39 +492,44 @@ PanelWindow {
         function onBarHiddenChanged() { bar.hovering = false }
     }
 
+    // clic derecho en un hueco de la barra (también en el margen hasta el borde de la pantalla): su menú
+    MouseArea {
+        anchors.fill: parent
+        enabled: bar.revealed
+        acceptedButtons: Qt.RightButton
+        onClicked: mouse => menu.showBar(body, mouse.x - body.x)
+    }
+
     Rectangle {
         id: body
-        anchors { left: parent.left; right: parent.right; top: parent.top }
+        anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: Theme.gap; rightMargin: Theme.gap }
         height: Theme.barHeight
         radius: 16
-        color: Theme.surface
-        border { width: 1; color: Theme.line }
+        // oscura de verdad (o clara casi opaca): el fondo de pantalla ya no la tiñe
+        color: Theme.alpha(Theme.window, Theme.contrast ? 1 : Theme.light ? 0.88 : 0.9)
+        border { width: 1; color: Theme.contrast ? Theme.line : Theme.light ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.1) }
         visible: bar.revealed
         opacity: bar.revealed ? 1 : 0
         transform: Translate { y: bar.revealed ? 0 : 14; Behavior on y { NumberAnimation { duration: Theme.dur(180); easing.type: Easing.OutCubic } } }
         Behavior on opacity { NumberAnimation { duration: Theme.dur(180) } }
 
-        // clic derecho en un hueco de la barra: su menú (los botones con menú propio lo atienden ellos)
-        MouseArea {
-            anchors.fill: parent
-            acceptedButtons: Qt.RightButton
-            onClicked: mouse => menu.showBar(body, mouse.x)
-        }
-
-        // izquierda: lanzador y espacios de trabajo
+        // izquierda: buscar o abrir (el lanzador) y los escritorios
         Row {
             anchors { left: parent.left; leftMargin: 6; verticalCenter: parent.verticalCenter }
-            spacing: 12
+            spacing: 8
 
             BarButton {
-                width: label.implicitWidth + 24
+                width: label.implicitWidth + 18
+                rest: Theme.alpha(Theme.text, Theme.light ? 0.05 : 0.06)
+                lit: Theme.alpha(Theme.text, 0.12)
                 active: Ui.launcherOpen
-                label: "Lanzador de apps"
+                reachLeft: 6 + Theme.gap
+                label: "Buscar o abrir, Super + Espacio"
                 onClicked: Ui.launcherOpen = !Ui.launcherOpen
                 Row {
                     id: label
                     anchors.centerIn: parent
-                    spacing: 8
+                    spacing: 10
                     Image {
                         anchors.verticalCenter: parent.verticalCenter
                         source: Qt.resolvedUrl("icons/logo.png")
@@ -480,30 +541,49 @@ PanelWindow {
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "blakzen"
-                        color: Theme.text
-                        font { family: Theme.ui; pixelSize: Theme.px(16); weight: Font.DemiBold }
+                        width: Math.round(132 * Theme.textScale)
+                        text: "Buscar o abrir…"
+                        color: Theme.dim
+                        font { family: Theme.ui; pixelSize: Theme.px(14) }
                     }
+                    KeyChip { anchors.verticalCenter: parent.verticalCenter; text: "Super" }
                 }
             }
 
+            // escritorios: píldora de acento el activo, punto relleno los que tienen ventanas, anillo los vacíos
             Row {
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 6
+                leftPadding: 4; rightPadding: 4
+                spacing: 2
                 Repeater {
                     model: 4
-                    Rectangle {
+                    Item {
+                        id: ws
                         required property int index
                         readonly property bool active: Hyprland.focusedWorkspace !== null && Hyprland.focusedWorkspace.id === index + 1
-                        width: active ? 26 : 8
-                        height: 8
-                        radius: 4
-                        color: active ? Theme.accent : Theme.alpha(Theme.dim, 0.45)
-                        Behavior on width { NumberAnimation { duration: Theme.dur(200); easing.type: Easing.OutCubic } }
+                        readonly property bool busy: bar.wsBusy(index + 1)
+                        width: mark.width + 8; height: 30
+                        Accessible.role: Accessible.Button
+                        Accessible.name: "Escritorio " + (index + 1) + (active ? ", activo" : busy ? ", con ventanas" : ", vacío")
+                        Accessible.onPressAction: go()
+                        function go() { Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.focus({ workspace = " + (index + 1) + " })"]); }
+                        Rectangle {
+                            id: mark
+                            anchors.centerIn: parent
+                            width: ws.active ? 28 : 8
+                            height: 8
+                            radius: 4
+                            color: ws.active ? Theme.accent : ws.busy ? Theme.alpha(Theme.text, wsArea.containsMouse ? 1 : Theme.light ? 0.74 : 0.82) : "transparent"
+                            border { width: ws.active || ws.busy ? 0 : 1.5; color: wsArea.containsMouse ? Theme.text : Theme.alpha(Theme.dim, Theme.contrast ? 1 : Theme.light ? 0.75 : 0.6) }
+                            Behavior on width { NumberAnimation { duration: Theme.dur(200); easing.type: Easing.OutCubic } }
+                        }
                         MouseArea {
-                            anchors { fill: parent; margins: -6 }
+                            id: wsArea
+                            // hasta el borde de la pantalla
+                            anchors { fill: parent; topMargin: -10; bottomMargin: -(10 + Theme.gap); leftMargin: -1; rightMargin: -1 }
+                            hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.focus({ workspace = " + (parent.index + 1) + " })"])
+                            onClicked: ws.go()
                         }
                     }
                 }
@@ -520,18 +600,14 @@ PanelWindow {
                 anchors.verticalCenter: parent.verticalCenter
                 width: instRow.implicitWidth + 26; height: 34; radius: 10
                 color: instArea.containsMouse ? Qt.lighter(Theme.accent, 1.08) : Theme.accent
+                Accessible.role: Accessible.Button
+                Accessible.name: "Instalar Blakzen"
+                Accessible.onPressAction: Ui.installerOpen = true
                 Row {
                     id: instRow
                     anchors.centerIn: parent
                     spacing: 8
-                    Image {
-                        anchors.verticalCenter: parent.verticalCenter
-                        source: Qt.resolvedUrl("icons/install.svg")
-                        sourceSize { width: 36; height: 36 }
-                        width: 18; height: 18
-                        layer.enabled: true
-                        layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.onAccent }
-                    }
+                    BarIcon { anchors.verticalCenter: parent.verticalCenter; icon: "install"; size: 18; tint: Theme.onAccent }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: "Instalar Blakzen"
@@ -539,7 +615,11 @@ PanelWindow {
                         font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.DemiBold }
                     }
                 }
-                MouseArea { id: instArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Ui.installerOpen = true }
+                MouseArea {
+                    id: instArea
+                    anchors { fill: parent; topMargin: -8; bottomMargin: -(8 + Theme.gap) }
+                    hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Ui.installerOpen = true
+                }
             }
             Item { visible: Ui.live; width: 10; height: 1 }
 
@@ -552,229 +632,215 @@ PanelWindow {
                     readonly property bool running: wins.length > 0
                     readonly property bool focused: wins.some(t => t.activated)
                     readonly property string own: Dock.ownIcon(modelData)
-                    width: 46
-                    active: focused
-                    label: Dock.name(modelData) + (running ? (wins.length > 1 ? ", " + wins.length + " ventanas" : ", abierta") : "")
+                    width: 46; height: 46
+                    lit: "transparent"
+                    label: Dock.name(modelData) + (running ? (wins.length > 1 ? ", " + wins.length + " ventanas" : ", abierta") + (focused ? ", en primer plano" : "") : "")
                     onClicked: Dock.activate(modelData)
                     MouseArea {
-                        anchors.fill: parent
+                        anchors { fill: parent; topMargin: -2; bottomMargin: -(2 + Theme.gap); leftMargin: -1; rightMargin: -1 }
                         acceptedButtons: Qt.RightButton | Qt.MiddleButton
                         onClicked: mouse => mouse.button === Qt.MiddleButton ? Dock.launch(appButton.modelData) : menu.show(appButton.modelData, appButton)
                     }
-                    Image {
-                        anchors.centerIn: parent
-                        source: appButton.own || Dock.themeIcon(appButton.modelData)
-                        sourceSize { width: 44; height: 44 }
-                        width: 22; height: 22
-                        opacity: appButton.running ? 1 : 0.6
-                        // los SVG propios son claros: se tiñen con el color de texto para que sirvan en ambos modos
-                        layer.enabled: appButton.own !== ""
-                        layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.text }
-                    }
-                    // un punto por ventana (hasta tres); más ancho el de la app activa
-                    Row {
-                        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 1 }
-                        spacing: 3
-                        Repeater {
-                            model: Math.min(3, appButton.wins.length)
-                            Rectangle {
-                                width: appButton.focused ? 10 : 5; height: 5; radius: 2.5
-                                color: appButton.focused ? Theme.accent : Theme.alpha(Theme.text, 0.55)
-                                Behavior on width { NumberAnimation { duration: Theme.dur(150) } }
-                            }
-                        }
-                    }
-                    ToolTipText { target: appButton; text: Dock.name(appButton.modelData); shown: appButton.hovered }
-                }
-            }
-        }
-
-        // grabando la pantalla: punto rojo y tiempo; un clic la para
-        BarButton {
-            id: recButton
-            visible: Recorder.recording
-            anchors { right: statusButton.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
-            width: recRow.implicitWidth + 24
-            label: "Grabando la pantalla, " + Recorder.elapsed + ". Parar"
-            onClicked: Recorder.stop()
-            Row {
-                id: recRow
-                anchors.centerIn: parent
-                spacing: 8
-                Rectangle {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 10; height: 10; radius: 5
-                    color: "#ff5f5f"
-                    SequentialAnimation on opacity {
-                        running: Recorder.recording && !Theme.reduceMotion; loops: Animation.Infinite
-                        NumberAnimation { to: 0.35; duration: Theme.dur(700); easing.type: Easing.InOutSine }
-                        NumberAnimation { to: 1; duration: Theme.dur(700); easing.type: Easing.InOutSine }
-                    }
-                }
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: Recorder.elapsed
-                    color: Theme.text
-                    font { family: Theme.mono; pixelSize: Theme.px(13); weight: Font.Medium }
-                }
-                Rectangle {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 10; height: 10; radius: 2
-                    color: Theme.dim
-                }
-            }
-        }
-
-        // apps en segundo plano: sus iconos apilados (tres como mucho y «+N»); un clic abre la lista
-        BarButton {
-            id: trayButton
-            visible: bar.trayItems.length > 0
-            anchors { right: recButton.visible ? recButton.left : statusButton.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
-            width: trayRowBar.implicitWidth + 20
-            active: trayPop.visible
-            label: "En segundo plano: " + bar.trayItems.map(i => bar.trayName(i)).join(", ")
-            onClicked: trayPop.visible ? trayPop.visible = false : trayPop.show(trayButton)
-            Row {
-                id: trayRowBar
-                anchors.centerIn: parent
-                spacing: 6
-                Row {
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: -7
-                    Repeater {
-                        model: bar.trayItems.slice(0, 3)
-                        Rectangle {
-                            id: chip
-                            required property var modelData
-                            required property int index
-                            z: 3 - index
-                            width: 26; height: 26; radius: 13
-                            color: Theme.light ? "#e7e9ee" : "#1c1f28"
-                            border { width: 2; color: Theme.light ? "#f6f7f9" : "#0d0f14" }
-                            TrayIcon { anchors.centerIn: parent; item: chip.modelData; size: 16 }
-                        }
-                    }
-                }
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: bar.trayItems.length > 3
-                    text: "+" + (bar.trayItems.length - 3)
-                    color: Theme.dim
-                    font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.DemiBold }
-                }
-            }
-            // alguna pide atención: punto de color (su icono ya está el primero)
-            Rectangle {
-                visible: bar.trayAttention
-                x: 8; y: 5
-                width: 9; height: 9; radius: 4.5
-                color: Theme.accent
-                border { width: 1.5; color: Theme.surfaceSolid }
-                SequentialAnimation on scale {
-                    running: bar.trayAttention; loops: 3
-                    NumberAnimation { to: 1.4; duration: Theme.dur(300); easing.type: Easing.OutQuad }
-                    NumberAnimation { to: 1; duration: Theme.dur(300); easing.type: Easing.InQuad }
-                }
-            }
-        }
-
-        // derecha: estado y hora; abre el panel rápido
-        BarButton {
-            id: statusButton
-            anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
-            width: status.implicitWidth + 24
-            active: Ui.panelOpen && Ui.panelScreen === bar.screen.name
-            label: "Panel rápido. Son las " + Qt.formatDateTime(clock.date, "HH:mm")
-                   + (Power.hasBattery ? ", batería al " + Power.percent + " %" : "")
-                   + (Notifs.unread > 0 ? ", " + Notifs.unread + (Notifs.unread === 1 ? " aviso sin ver" : " avisos sin ver") : "")
-            onClicked: Ui.togglePanel(bar.screen.name)
-            Row {
-                id: status
-                anchors.centerIn: parent
-                spacing: 10
-                // campana: tachada con «No molestar»; con punto si hay notificaciones sin ver
-                Item {
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: Notifs.dnd || Notifs.unread > 0
-                    width: 20; height: 20
-                    Image {
-                        anchors.fill: parent
-                        source: Qt.resolvedUrl(Notifs.dnd ? "icons/bell-off.svg" : "icons/bell.svg")
-                        sourceSize { width: 40; height: 40 }
-                        layer.enabled: true
-                        layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.text }
-                    }
+                    // la misma placa neutra para todas: las propias con su icono de trazo, las demás con el suyo
                     Rectangle {
-                        visible: Notifs.unread > 0
-                        anchors { right: parent.right; top: parent.top; rightMargin: -1; topMargin: -1 }
-                        width: 8; height: 8; radius: 4
-                        color: Theme.accent
-                        border { width: 1.5; color: Theme.surfaceSolid }
+                        anchors.centerIn: parent
+                        width: 34; height: 34; radius: 10
+                        color: Theme.alpha(Theme.text, appButton.focused ? (Theme.light ? 0.12 : 0.15) : appButton.hovered ? 0.11 : Theme.light ? 0.06 : 0.07)
+                        Behavior on color { ColorAnimation { duration: Theme.dur(150) } }
+                        Image {
+                            anchors.centerIn: parent
+                            source: appButton.own || Dock.themeIcon(appButton.modelData)
+                            sourceSize { width: 52; height: 52 }
+                            width: appButton.own ? 20 : 26; height: width
+                            // los SVG propios son claros: se tiñen con el color de texto para que sirvan en ambos modos
+                            layer.enabled: appButton.own !== ""
+                            layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.text }
+                        }
+                    }
+                    // marca de app abierta; más ancha y en acento la que tiene el foco
+                    Rectangle {
+                        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 1 }
+                        visible: appButton.running
+                        width: appButton.focused ? 14 : 4; height: 3; radius: 2
+                        color: appButton.focused ? Theme.accent : Theme.alpha(Theme.text, Theme.contrast ? 1 : Theme.light ? 0.6 : 0.75)
+                        Behavior on width { NumberAnimation { duration: Theme.dur(150) } }
+                    }
+                    ToolTipText {
+                        target: appButton; shown: appButton.hovered
+                        text: Dock.name(appButton.modelData) + (appButton.wins.length > 1 ? " · " + appButton.wins.length + " ventanas" : "")
                     }
                 }
-                Image {
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: Bt.icon !== ""
-                    source: Bt.icon ? Qt.resolvedUrl("icons/" + Bt.icon + ".svg") : ""
-                    sourceSize { width: 40; height: 40 }
-                    width: 20; height: 20
-                    opacity: Bt.connected.length ? 1 : 0.55
-                    layer.enabled: true
-                    layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.text }
-                }
-                // VPN conectada
-                Image {
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: Net.vpnActive !== null
-                    source: Qt.resolvedUrl("icons/vpn.svg")
-                    sourceSize { width: 40; height: 40 }
-                    width: 18; height: 18
-                    layer.enabled: true
-                    layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.accent }
-                }
-                Image {
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: Net.devices.length > 0
-                    source: Qt.resolvedUrl("icons/" + Net.icon + ".svg")
-                    sourceSize { width: 40; height: 40 }
-                    width: 20; height: 20
-                    layer.enabled: true
-                    layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.text }
-                }
-                // batería (solo en portátiles): icono y porcentaje
+            }
+        }
+
+        // derecha: grabación · segundo plano | controles · fecha y hora
+        Row {
+            anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
+            spacing: 2
+
+            // grabando la pantalla: punto rojo y tiempo; un clic la para
+            BarButton {
+                id: recButton
+                visible: Recorder.recording
+                width: recRow.implicitWidth + 24
+                label: "Grabando la pantalla, " + Recorder.elapsed + ". Parar"
+                onClicked: Recorder.stop()
                 Row {
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: Power.hasBattery
-                    spacing: 4
-                    Image {
+                    id: recRow
+                    anchors.centerIn: parent
+                    spacing: 8
+                    Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
-                        source: Power.icon ? Qt.resolvedUrl("icons/" + Power.icon + ".svg") : ""
-                        sourceSize { width: 40; height: 40 }
-                        width: 20; height: 20
-                        layer.enabled: true
-                        layer.effect: MultiEffect { colorization: 1; colorizationColor: Power.unplugged && Power.percent <= 15 ? "#ff8a8a" : Theme.text }
+                        width: 10; height: 10; radius: 5
+                        color: "#ff5f5f"
+                        SequentialAnimation on opacity {
+                            running: Recorder.recording && !Theme.reduceMotion; loops: Animation.Infinite
+                            NumberAnimation { to: 0.35; duration: Theme.dur(700); easing.type: Easing.InOutSine }
+                            NumberAnimation { to: 1; duration: Theme.dur(700); easing.type: Easing.InOutSine }
+                        }
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: Power.percent + "%"
+                        text: Recorder.elapsed
                         color: Theme.text
-                        font { family: Theme.mono; pixelSize: Theme.px(12) }
+                        font { family: Theme.mono; pixelSize: Theme.px(13); weight: Font.Medium }
+                    }
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 10; height: 10; radius: 2
+                        color: Theme.dim
                     }
                 }
-                Image {
-                    anchors.verticalCenter: parent.verticalCenter
-                    readonly property bool muted: Pipewire.defaultAudioSink?.audio?.muted ?? false
-                    source: Qt.resolvedUrl(muted ? "icons/muted.svg" : "icons/volume.svg")
-                    sourceSize { width: 40; height: 40 }
-                    width: 20; height: 20
-                    layer.enabled: true
-                    layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.text }
+            }
+
+            // apps en segundo plano: sus iconos, sin adorno (tres como mucho y «+N»); un clic abre la lista
+            BarButton {
+                id: trayButton
+                visible: bar.trayItems.length > 0
+                width: trayRowBar.implicitWidth + 20
+                active: trayPop.visible
+                label: "En segundo plano: " + bar.trayItems.map(i => bar.trayName(i)).join(", ")
+                onClicked: trayPop.visible ? trayPop.visible = false : trayPop.show(trayButton)
+                Row {
+                    id: trayRowBar
+                    anchors.centerIn: parent
+                    spacing: 12
+                    Repeater {
+                        model: bar.trayItems.slice(0, 3)
+                        TrayIcon {
+                            required property var modelData
+                            anchors.verticalCenter: parent.verticalCenter
+                            item: modelData; size: 18; tinted: true
+                        }
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: bar.trayItems.length > 3
+                        text: "+" + (bar.trayItems.length - 3)
+                        color: Theme.dim
+                        font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.DemiBold }
+                    }
                 }
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: Qt.formatDateTime(clock.date, "HH:mm")
-                    color: Theme.text
-                    font { family: Theme.mono; pixelSize: Theme.px(15); weight: Font.DemiBold }
+                // alguna pide atención: punto de color (su icono ya está el primero)
+                Rectangle {
+                    visible: bar.trayAttention
+                    x: 4; y: 5
+                    width: 9; height: 9; radius: 4.5
+                    color: Theme.accent
+                    border { width: 1.5; color: Theme.window }
+                    SequentialAnimation on scale {
+                        running: bar.trayAttention; loops: 3
+                        NumberAnimation { to: 1.4; duration: Theme.dur(300); easing.type: Easing.OutQuad }
+                        NumberAnimation { to: 1; duration: Theme.dur(300); easing.type: Easing.InQuad }
+                    }
+                }
+            }
+            Item {
+                visible: trayButton.visible
+                anchors.verticalCenter: parent.verticalCenter
+                width: 9; height: 20
+                Rectangle { anchors.centerIn: parent; width: 1; height: 20; color: Theme.contrast ? Theme.line : Theme.alpha(Theme.text, 0.1) }
+            }
+
+            // controles: red, sonido y batería; abre el panel rápido
+            BarButton {
+                id: statusButton
+                readonly property var sink: Pipewire.defaultAudioSink?.audio ?? null
+                readonly property bool muted: sink?.muted ?? false
+                width: status.implicitWidth + 24
+                active: Ui.panelOpen && Ui.panelScreen === bar.screen.name
+                label: "Controles: red, " + Net.summary
+                       + (Net.vpnActive !== null ? ", VPN conectada" : "")
+                       + (Bt.connected.length ? ", Bluetooth conectado" : "")
+                       + (!sink ? "" : muted ? ", sonido silenciado" : ", volumen al " + Math.round(sink.volume * 100) + " %")
+                       + (Power.hasBattery ? ", batería al " + Power.percent + " %" : "")
+                onClicked: Ui.togglePanel(bar.screen.name)
+                Row {
+                    id: status
+                    anchors.centerIn: parent
+                    spacing: 12
+                    // Bluetooth, solo con algo conectado
+                    BarIcon { anchors.verticalCenter: parent.verticalCenter; visible: Bt.connected.length > 0; icon: "bluetooth-connected" }
+                    // VPN conectada
+                    BarIcon { anchors.verticalCenter: parent.verticalCenter; visible: Net.vpnActive !== null; icon: "vpn"; size: 18; tint: Theme.accent }
+                    // red (o el avión del modo avión)
+                    BarIcon { anchors.verticalCenter: parent.verticalCenter; visible: Net.devices.length > 0 || Net.airplane; icon: Net.icon }
+                    BarIcon { anchors.verticalCenter: parent.verticalCenter; icon: statusButton.muted ? "muted" : "volume" }
+                    // batería (solo en portátiles): icono y porcentaje
+                    Row {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: Power.hasBattery
+                        spacing: 4
+                        BarIcon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            icon: Power.icon
+                            tint: Power.unplugged && Power.percent <= 15 ? (Theme.light ? "#c62828" : "#ff8a8a") : Theme.text
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: Power.percent + "%"
+                            color: Theme.text
+                            font { family: Theme.mono; pixelSize: Theme.px(12) }
+                        }
+                    }
+                }
+            }
+
+            // fecha y hora: abre los avisos y el calendario; punto si hay avisos sin ver
+            BarButton {
+                id: dateButton
+                readonly property var es: Qt.locale("es_ES")
+                width: dateRow.implicitWidth + 24
+                reachRight: 6 + Theme.gap
+                active: Ui.agendaOpen && Ui.agendaScreen === bar.screen.name
+                label: "Avisos y calendario: " + clock.date.toLocaleDateString(es, "dddd d 'de' MMMM") + ", " + Qt.formatDateTime(clock.date, "HH:mm")
+                       + (Notifs.unread > 0 ? ", " + Notifs.unread + (Notifs.unread === 1 ? " aviso sin ver" : " avisos sin ver") : "")
+                       + (Notifs.dnd ? ", No molestar activado" : "")
+                onClicked: Ui.toggleAgenda(bar.screen.name)
+                Row {
+                    id: dateRow
+                    anchors.centerIn: parent
+                    spacing: 10
+                    // «No molestar»: campana tachada en lugar del punto
+                    BarIcon { anchors.verticalCenter: parent.verticalCenter; visible: Notifs.dnd; icon: "bell-off"; size: 16; tint: Theme.dim }
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: Notifs.unread > 0 && !Notifs.dnd
+                        width: 7; height: 7; radius: 3.5
+                        color: Theme.accent
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: clock.date.toLocaleDateString(dateButton.es, "ddd d MMM").replace(/\./g, "")
+                        color: Theme.dim
+                        font { family: Theme.ui; pixelSize: Theme.px(13.5); features: ({ "tnum": 1 }) }
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: Qt.formatDateTime(clock.date, "HH:mm")
+                        color: Theme.text
+                        font { family: Theme.ui; pixelSize: Theme.px(15); weight: Font.DemiBold; features: ({ "tnum": 1 }) }
+                    }
                 }
             }
         }

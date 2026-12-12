@@ -8,7 +8,7 @@ import QtQuick
 Column {
     id: step
     property bool active: false
-    spacing: 26
+    spacing: 16
 
     property var drivers: []           // [{ key, name, why }] los que faltan
     property bool looked: false
@@ -54,39 +54,45 @@ Column {
         property string button: ""
         property bool busy: false
         signal clicked()
-        width: 640; height: Math.max(72, col.implicitHeight + 28); radius: 16
-        anchors.horizontalCenter: parent ? parent.horizontalCenter : undefined
-        color: Theme.alpha(Theme.text, 0.05)
-        border { width: 1; color: Theme.border }
+        width: parent ? parent.width : 480; height: Math.max(68, col.implicitHeight + 28); radius: 14
+        color: Theme.alpha(Theme.text, 0.04)
         Column {
             id: col
-            anchors { left: parent.left; leftMargin: 20; right: btn.left; rightMargin: 16; verticalCenter: parent.verticalCenter }
-            spacing: 4
+            anchors { left: parent.left; leftMargin: 16; right: btn.visible ? btn.left : parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
+            spacing: 3
             Text { width: parent.width; wrapMode: Text.WordWrap; text: r.title; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(15); weight: Font.DemiBold } }
             Text { width: parent.width; wrapMode: Text.WordWrap; visible: text !== ""; text: r.text; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) } }
         }
+        // botón neutro: el único de acento de la vista es «Siguiente», en el pie
         Rectangle {
             id: btn
             visible: r.button !== ""
-            anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
-            width: Math.max(110, bt.implicitWidth + 30); height: 38; radius: 11
-            color: Theme.accent
+            anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+            width: bt.implicitWidth + 32; height: 36; radius: 10
+            color: Theme.alpha(Theme.text, btnArea.containsMouse && !r.busy ? 0.14 : 0.09)
+            border { width: activeFocus ? 2 : 0; color: Theme.accent }
             opacity: r.busy ? 0.6 : 1
-            Text { id: bt; anchors.centerIn: parent; text: r.button; color: Theme.onAccent; font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.DemiBold } }
-            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: if (!r.busy) r.clicked() }
+            activeFocusOnTab: visible
+            Accessible.role: Accessible.Button
+            Accessible.name: r.button + ": " + r.title
+            Accessible.onPressAction: if (!r.busy) r.clicked()
+            Keys.onReturnPressed: if (!r.busy) r.clicked()
+            Keys.onSpacePressed: if (!r.busy) r.clicked()
+            Text { id: bt; anchors.centerIn: parent; text: r.button; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.DemiBold } }
+            MouseArea { id: btnArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: if (!r.busy) r.clicked() }
         }
     }
 
     Column {
-        anchors.horizontalCenter: parent.horizontalCenter
-        spacing: 8
-        Text { anchors.horizontalCenter: parent.horizontalCenter; text: "Actualizaciones y controladores"; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(28); weight: Font.DemiBold } }
-        Text { anchors.horizontalCenter: parent.horizontalCenter; text: "Puedes dejarlo para luego: está en Ajustes → Actualizaciones y Ajustes → Dispositivos."; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(15) } }
+        width: parent.width
+        spacing: 4
+        Text { width: parent.width; wrapMode: Text.WordWrap; text: "Actualizaciones y controladores"; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(22); weight: Font.DemiBold } }
+        Text { width: parent.width; wrapMode: Text.WordWrap; text: "Puedes dejarlo para luego: está en Ajustes → Actualizaciones y Ajustes → Dispositivos."; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13.5) } }
     }
 
     Column {
-        anchors.horizontalCenter: parent.horizontalCenter
-        spacing: 12
+        width: parent.width
+        spacing: 10
         Row2 {
             title: Updates.job === "reboot" ? "Descargando actualizaciones…"
                  : Updates.pending ? "Se instalarán al reiniciar"
@@ -123,7 +129,6 @@ Column {
         }
         Text {
             visible: step.message !== ""
-            anchors.horizontalCenter: parent.horizontalCenter
             text: step.message; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
         }
     }

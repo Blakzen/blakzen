@@ -6,6 +6,23 @@ base=/tmp/bzn-greeter
 mkdir -p "$base/cache" "$base/state" "$base/config"
 export XDG_CACHE_HOME="$base/cache" XDG_STATE_HOME="$base/state" XDG_CONFIG_HOME="$base/config"
 export BLAKZEN_GREETER=1
+# El aspecto (fondo, modo, acento, texto) de quien usó el equipo por última vez: su sesión lo deja en
+# /var/lib/blakzen/aspecto/USUARIO (bzn-aspecto) y aquí pasa a ser la configuración con la que arranca
+# el greeter, para que salga así desde el primer fotograma. Solo vale la carpeta cuyo dueño es ese
+# usuario. greeter.qml lo vuelve a leer (y lo comprueba) y lo cambia al elegir a otro usuario.
+rm -rf "$base/config/blakzen"; mkdir -p "$base/config/blakzen"
+last=; newest=0
+for d in /var/lib/blakzen/aspecto/*; do
+    f="$d/ajustes.json"
+    [ -d "$d" ] && [ ! -L "$d" ] && [ -f "$f" ] && [ ! -L "$f" ] || continue
+    [ "$(stat -c %U "$d")" = "${d##*/}" ] || continue
+    t=$(stat -c %Y "$f"); [ "$t" -gt "$newest" ] && { newest=$t; last=$d; }
+done
+if [ -n "$last" ]; then
+    for f in ajustes.json mode accent-index; do
+        [ -f "$last/$f" ] && [ ! -L "$last/$f" ] && head -c 4096 "$last/$f" > "$base/config/blakzen/$f"
+    done
+fi
 # recién arrancado, viene de la pantalla de carga: el greeter continúa su animación (greeter.qml)
 [ "$(cut -d. -f1 /proc/uptime)" -lt 120 ] && export BZN_INTRO=1
 export XCURSOR_THEME=Adwaita XCURSOR_SIZE=24 QT_QPA_PLATFORM=wayland

@@ -36,11 +36,11 @@ PanelWindow {
         // lector de pantalla: lo mismo, dicho (el lector ya anuncia él mismo que se activa)
         if (A11y.reader && i !== "accessibility") sayLater.restart();
     }
-    readonly property string spoken: (icon === "volume" ? "Volumen " : icon === "sun" ? "Brillo " : "") + label
+    readonly property string spoken: icon === "volume" ? "Volumen " + label : icon === "sun" ? "Brillo " + label : label
     Timer { id: sayLater; interval: 120; onTriggered: card.Accessible.announce(osd.spoken) }
     Timer { id: hide; interval: 1400; onTriggered: osd.shown = false }
 
-    function volumeLabel(a) { return a.muted ? "silencio" : Math.round(a.volume * 100) + " %"; }
+    function volumeLabel(a) { return a.muted ? "Silencio" : Math.round(a.volume * 100) + " %"; }
     function press(key) {
         const a = sink?.audio;
         switch (key) {
@@ -59,7 +59,7 @@ PanelWindow {
         case "mic-mute":
             if (!source?.audio) return;
             source.audio.muted = !source.audio.muted;
-            show("mic", source.audio.muted ? 0 : source.audio.volume, source.audio.muted ? "micrófono apagado" : "micrófono encendido");
+            show("mic", source.audio.muted ? 0 : source.audio.volume, source.audio.muted ? "Micrófono apagado" : "Micrófono encendido");
             break;
         case "brightness-up":
         case "brightness-down":
@@ -122,7 +122,7 @@ PanelWindow {
         id: card
         anchors.fill: parent
         radius: height / 2
-        color: Theme.surfaceSolid
+        color: Theme.window        // opaca: se lee igual sobre cualquier fondo
         border { width: 1; color: Theme.border }
         opacity: osd.shown ? 1 : 0
         scale: osd.shown ? 1 : 0.94
@@ -150,15 +150,18 @@ PanelWindow {
                 Behavior on width { NumberAnimation { duration: Theme.dur(90) } }
             }
         }
+        // la cifra, en Inter con números de ancho fijo (la monoespaciada no hace falta para «40 %»)
         Text {
             id: pct
             anchors { right: parent.right; rightMargin: 20; verticalCenter: parent.verticalCenter }
             anchors.left: track.visible ? undefined : ic.right
             anchors.leftMargin: 14
+            width: track.visible ? Math.max(Theme.px(34), implicitWidth) : undefined
+            horizontalAlignment: track.visible ? Text.AlignRight : Text.AlignLeft
             text: osd.label
             elide: Text.ElideRight
-            color: track.visible ? Theme.dim : Theme.text
-            font { family: track.visible ? Theme.mono : Theme.ui; pixelSize: Theme.px(track.visible ? 12 : 14); weight: track.visible ? Font.Normal : Font.Medium }
+            color: Theme.text
+            font { family: Theme.ui; pixelSize: Theme.px(track.visible ? 13 : 14); weight: Font.Medium; features: { "tnum": 1 } }
         }
     }
 }

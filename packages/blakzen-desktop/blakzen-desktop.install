@@ -34,5 +34,9 @@ _boot() {
     mountpoint -q /boot && mount -o remount,fmask=0077,dmask=0077 /boot 2>/dev/null
     return 0
 }
-post_install() { _plymouth; _llavero; _boot; }
-post_upgrade() { _plymouth; _llavero; _boot; }
+# Carpeta común donde cada sesión deja su aspecto (fondo, modo, acento) para la pantalla de inicio
+# (bzn-aspecto). También la crea tmpfiles.d/blakzen-aspecto.conf en cada arranque; aquí, para que
+# exista nada más actualizar, sin reiniciar.
+_aspecto() { install -d -m 755 /var/lib/blakzen && install -d -m 1777 /var/lib/blakzen/aspecto; }
+post_install() { _plymouth; _llavero; _boot; _aspecto; }
+post_upgrade() { _plymouth; _llavero; _boot; _aspecto; }

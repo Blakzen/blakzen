@@ -1,17 +1,20 @@
 import Quickshell
 import Quickshell.Io
+import Quickshell.Hyprland
+import Quickshell.Widgets
 import QtQuick
+import QtQuick.Effects
 
-// Monitor del sistema: rendimiento (CPU, memoria, disco, red, batería) y procesos.
+// Monitor del sistema: rendimiento (CPU, gráfica, memoria, disco, red, batería) y procesos por app.
 // Los datos vienen de bzn-stats, que solo corre mientras la ventana está abierta.
 FloatingWindow {
     id: win
     title: "Monitor del sistema"
     visible: Ui.monitorOpen
-    implicitWidth: 1040
-    implicitHeight: 680
-    // por debajo de esto la barra lateral no deja sitio al contenido
-    minimumSize: Qt.size(700, 460)
+    implicitWidth: 1120
+    implicitHeight: 720
+    // por debajo de esto la lista lateral no deja sitio al contenido
+    minimumSize: Qt.size(760, 480)
     color: Theme.window
     onVisibleChanged: if (!visible) Ui.monitorOpen = false
 
@@ -19,27 +22,33 @@ FloatingWindow {
     readonly property int capacity: 60
     property var s: null
     property int rev: 0
-    property var hist: ({ cpu: [], mem: [], rx: [], tx: [], rd: [], wr: [], cores: [] })
+    property var hist: ({ cpu: [], gpu: [], mem: [], rx: [], tx: [], rd: [], wr: [], io: [], bat: [] })
     property alias section: sectionProxy.value
     property alias tab: tabProxy.value
     QtObject { id: sectionProxy; property string value: Ui.monitorSection; onValueChanged: Ui.monitorSection = value }
     QtObject { id: tabProxy; property string value: Ui.monitorTab; onValueChanged: Ui.monitorTab = value }
+    // lo que se ve: si piden la gráfica o la batería y este equipo no da el dato, la CPU
+    readonly property bool hasGpu: !!(s && s.gpu)
+    readonly property bool hasBat: !!(s && s.battery)
+    readonly property string sec: (section === "gpu" && !hasGpu) || (section === "bat" && !hasBat)
+        || ["cpu", "gpu", "mem", "disk", "net", "bat"].indexOf(section) < 0 ? "cpu" : section
 
     function push(arr, v) { arr.push(v); if (arr.length > capacity) arr.shift(); }
 
     function update(d) {
         const h = hist;
         push(h.cpu, d.cpu);
+        if (d.gpu) push(h.gpu, d.gpu.usage);
         push(h.mem, d.mem.total ? (d.mem.total - d.mem.available) * 100 / d.mem.total : 0);
         push(h.rx, d.net.rx); push(h.tx, d.net.tx);
-        push(h.rd, d.disk.read); push(h.wr, d.disk.write);
-        while (h.cores.length < d.cores.length) h.cores.push([]);
-        d.cores.forEach((v, i) => push(h.cores[i], v));
+        push(h.rd, d.disk.read); push(h.wr, d.disk.write); push(h.io, d.disk.read + d.disk.write);
+        if (d.battery) push(h.bat, d.battery.capacity);
         s = d;
         rev++;
+        if (tab === "procs") procView.rebuild();
     }
 
-    function reset() { hist = { cpu: [], mem: [], rx: [], tx: [], rd: [], wr: [], cores: [] }; s = null; rev = 0; }
+    function reset() { hist = { cpu: [], gpu: [], mem: [], rx: [], tx: [], rd: [], wr: [], io: [], bat: [] }; s = null; rev = 0; }
 
     Process {
         running: win.visible
@@ -48,6 +57,50 @@ FloatingWindow {
         stdout: SplitParser {
             onRead: line => { try { win.update(JSON.parse(line)); } catch (e) { console.warn("bzn-stats:", e); } }
         }
+    }
+
+    // ventanas abiertas (pid → clase), para saber qué procesos son apps. Hyprland solo da los pid
+    // cuando se le piden: se refresca mientras se ve la lista
+    readonly property var windowPids: {
+        const m = {};
+        for (const t of Hyprland.toplevels.values) {
+            const o = t.lastIpcObject;
+            if (o && o.pid > 0) m[o.pid] = o.class || o.initialClass || "";
+        }
+        return m;
+    }
+    Timer {
+        running: win.visible && win.tab === "procs"
+        interval: 3000; repeat: true; triggeredOnStart: true
+        onTriggered: Hyprland.refreshToplevels()
+    }
+
+    // proceso ↔ app instalada: por el id del lanzador, la clase de su ventana o el programa que arranca
+    readonly property var appIndex: {
+        const m = {};
+        for (const e of DesktopEntries.applications.values) {
+            const keys = [e.id, e.startupClass, (e.command && e.command.length ? String(e.command[0]).split("/").pop() : "")];
+            for (const k of keys) {
+                const l = String(k || "").toLowerCase();
+                if (l && (!m[l] || (m[l].noDisplay && !e.noDisplay))) m[l] = e;
+            }
+        }
+        return m;
+    }
+    onAppIndexChanged: metaCache = ({})
+    property var metaCache: ({})       // nombre e icono ya resueltos (no se busca en cada muestra)
+    // (como texto: van a un ListModel)
+    readonly property string genericIcon: String(Qt.resolvedUrl("icons/process.svg"))
+    readonly property string desktopIcon: String(Qt.resolvedUrl("icons/logo.png"))
+    readonly property string systemIcon: String(Qt.resolvedUrl("icons/gear.svg"))
+    function metaOf(kind, id) {
+        const key = kind + id;
+        if (metaCache[key]) return metaCache[key];
+        let e = null;
+        if (kind === "w") e = DesktopEntries.byId(id) ?? DesktopEntries.heuristicLookup(id);
+        if (!e) e = appIndex[String(id).toLowerCase()] || null;
+        const icon = e && e.icon ? Quickshell.iconPath(e.icon, true) : "";
+        return metaCache[key] = { name: e ? e.name : "", icon: icon || genericIcon, own: !icon };
     }
 
     // ── formato ──────────────────────────────────────────────
@@ -64,6 +117,13 @@ FloatingWindow {
     function bytesStr(b, base) { const x = bytes(b, base); return x.n + " " + x.u; }
     function memStr(b) { return bytesStr(b, 1024); }
     function rateStr(b) { const x = bytes(b); return x.n + " " + x.u + "/s"; }
+    // «3,1 de 12 GB»: la unidad una sola vez si es la misma
+    function ofStr(a, b) { const x = bytes(a, 1024), y = bytes(b, 1024); return x.n + (x.u === y.u ? "" : " " + x.u) + " de " + round0(y.n + " " + y.u); }
+    function round0(t) { return t.replace(/,0(?= )/, ""); }
+    // «12th Gen Intel(R) Core(TM) i5-12600K» → «Intel Core i5-12600K»
+    function cleanModel(m) {
+        return String(m || "").replace(/\((R|TM|tm|r)\)/g, "").replace(/^\d+th Gen /, "").replace(/ CPU\b| Processor\b| @ .*$|\d+-Core/g, "").replace(/\s+/g, " ").trim();
+    }
     function duration(sec) {
         sec = Math.floor(sec || 0);
         const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60);
@@ -73,14 +133,33 @@ FloatingWindow {
     }
     readonly property real memUsed: s ? (s.mem.total - s.mem.available) * 1024 : 0
     readonly property real memTotal: s ? s.mem.total * 1024 : 0
+    readonly property real memPct: memTotal ? memUsed * 100 / memTotal : 0
+    readonly property color danger: Theme.light ? "#b3261e" : "#ff9c9c"
 
     // ── piezas ───────────────────────────────────────────────
+    // etiquetas en Inter; la monoespaciada queda para las cifras
     component Label: Text {
         color: Theme.dim
-        font { family: Theme.mono; pixelSize: Theme.px(11); weight: Font.Medium; letterSpacing: 1.3; capitalization: Font.AllUppercase }
+        font { family: Theme.ui; pixelSize: Theme.px(12) }
     }
 
-    // Gráfica: una o varias series, con relleno degradado en la primera.
+    // icono de trazo de shell/icons, teñido
+    component Glyph: Item {
+        id: glyph
+        property string name
+        property color color: Theme.text
+        property int size: 16
+        width: size; height: size
+        Image {
+            anchors.fill: parent
+            source: glyph.name ? Qt.resolvedUrl("icons/" + glyph.name + ".svg") : ""
+            sourceSize { width: glyph.size * 2; height: glyph.size * 2 }
+            layer.enabled: true
+            layer.effect: MultiEffect { colorization: 1; colorizationColor: glyph.color }
+        }
+    }
+
+    // Gráfica: una o varias series, con el área rellena bajo la primera.
     component Graph: Canvas {
         id: g
         property var series: []          // [{ values, color }]
@@ -88,23 +167,28 @@ FloatingWindow {
         property real floor: 1
         property bool grid: true
         property bool fill: true
+        property real fillAlpha: 0.12
         property real lineWidth: 2
+        // tope de la escala (para rotular la gráfica)
+        readonly property real peak: {
+            const r = win.rev;
+            if (max > 0) return max;
+            let t = floor;
+            series.forEach(sr => sr.values.forEach(v => { if (v > t) t = v; }));
+            return t * 1.15;
+        }
         readonly property int r: win.rev
         onRChanged: requestPaint()
         onWidthChanged: requestPaint()
         onHeightChanged: requestPaint()
-        Connections { target: Theme; function onAccentChanged() { g.requestPaint() } function onModeChanged() { g.requestPaint() } }
+        onSeriesChanged: requestPaint()
+        Connections { target: Theme; function onAccentChanged() { g.requestPaint() } function onModeChanged() { g.requestPaint() } function onContrastChanged() { g.requestPaint() } }
         onPaint: {
             const c = getContext("2d"), w = width, h = height;
             c.reset();
-            let top = max;
-            if (top <= 0) {
-                top = floor;
-                series.forEach(sr => sr.values.forEach(v => { if (v > top) top = v; }));
-                top *= 1.15;
-            }
+            const top = g.peak;
             if (grid) {
-                c.strokeStyle = Theme.line; c.lineWidth = 1;
+                c.strokeStyle = Theme.alpha(Theme.text, Theme.contrast ? 0.35 : 0.08); c.lineWidth = 1;
                 for (let i = 1; i < 4; i++) {
                     const y = Math.round(h * i / 4) + 0.5;
                     c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke();
@@ -115,45 +199,22 @@ FloatingWindow {
                 const v = sr.values, n = v.length;
                 if (n < 2) return;
                 const x0 = w - (n - 1) * step;
-                c.beginPath();
-                for (let i = 0; i < n; i++) {
-                    const x = x0 + i * step, y = h - Math.min(1, v[i] / top) * (h - 2) - 1;
-                    if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
-                }
-                if (fill && k === 0) {
-                    c.save();
-                    c.lineTo(w, h); c.lineTo(x0, h); c.closePath();
-                    const gr = c.createLinearGradient(0, 0, 0, h);
-                    gr.addColorStop(0, Theme.alpha(sr.color, 0.28));
-                    gr.addColorStop(1, Theme.alpha(sr.color, 0.0));
-                    c.fillStyle = gr; c.fill();
-                    c.restore();
+                const trace = () => {
                     c.beginPath();
                     for (let i = 0; i < n; i++) {
                         const x = x0 + i * step, y = h - Math.min(1, v[i] / top) * (h - 2) - 1;
                         if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
                     }
+                };
+                if (fill && k === 0) {
+                    trace();
+                    c.lineTo(w, h); c.lineTo(x0, h); c.closePath();
+                    c.fillStyle = Theme.alpha(sr.color, fillAlpha); c.fill();
                 }
+                trace();
                 c.strokeStyle = sr.color; c.lineWidth = lineWidth; c.lineJoin = "round";
                 c.stroke();
             });
-        }
-    }
-
-    // Cifra grande con unidad, como en el mock.
-    component Big: Row {
-        property string value
-        property string unit
-        property int size: 40
-        spacing: 4
-        Text {
-            text: parent.value; color: Theme.text
-            font { family: Theme.ui; pixelSize: parent.size; weight: Font.DemiBold; letterSpacing: -parent.size * 0.03; features: { "tnum": 1 } }
-        }
-        Text {
-            text: parent.unit; color: Theme.dim
-            anchors.baseline: parent.children[0].baseline
-            font { family: Theme.ui; pixelSize: Math.round(parent.size * 0.38); weight: Font.Medium }
         }
     }
 
@@ -161,7 +222,8 @@ FloatingWindow {
         property string label
         property string value
         property color dot: "transparent"
-        spacing: 4
+        height: 44
+        spacing: 2
         Row {
             spacing: 6
             Rectangle { visible: parent.parent.dot.a > 0; width: 8; height: 8; radius: 4; color: parent.parent.dot; anchors.verticalCenter: parent.verticalCenter }
@@ -170,11 +232,33 @@ FloatingWindow {
         Text {
             text: parent.value; color: Theme.text
             elide: Text.ElideRight; width: parent.width
-            font { family: Theme.ui; pixelSize: Theme.px(16); weight: Font.DemiBold; features: { "tnum": 1 } }
+            font { family: Theme.ui; pixelSize: Theme.px(15); weight: Font.DemiBold; features: { "tnum": 1 } }
         }
     }
 
-    // Elemento de la lista lateral: nombre, cifra y mini gráfica.
+    // rejilla de cifras: cuatro columnas, dos en media pantalla
+    component Stats: Grid {
+        readonly property int cols: width < 560 ? 2 : 4
+        readonly property real cw: (width - (cols - 1) * 16) / cols
+        width: parent.width; columns: cols; rowSpacing: 12; columnSpacing: 16
+    }
+
+    // barra de reparto (memoria, disco): tramos [{ part, color }] sobre el total
+    component Meter: ClippingRectangle {
+        id: meter
+        property var parts: []
+        width: parent.width; height: 10; radius: 5
+        color: Theme.alpha(Theme.text, Theme.contrast ? 0.3 : 0.1)
+        Row {
+            anchors.fill: parent
+            Repeater {
+                model: meter.parts
+                Rectangle { required property var modelData; width: meter.width * Math.max(0, Math.min(1, modelData.part)); height: parent.height; color: modelData.color }
+            }
+        }
+    }
+
+    // Elemento de la lista lateral: nombre, cifra, subtítulo y mini gráfica.
     component Resource: Rectangle {
         id: res
         property string key
@@ -183,28 +267,25 @@ FloatingWindow {
         property string sub
         property var values: []
         property real max: 0
-        readonly property bool selected: win.section === key
+        readonly property bool selected: win.sec === key
         width: parent.width
-        height: 74
-        radius: 12
-        color: selected ? Theme.alpha(Theme.accent, Theme.light ? 0.12 : 0.10) : area.containsMouse ? Theme.hover : "transparent"
-        Rectangle {
-            visible: res.selected
-            width: 3; height: 28; radius: 2
-            anchors { left: parent.left; leftMargin: 4; verticalCenter: parent.verticalCenter }
-            color: Theme.accent
-        }
+        height: 68
+        radius: 10
+        color: selected ? Theme.alpha(Theme.accent, 0.13) : area.containsMouse ? Theme.hover : "transparent"
+        Accessible.role: Accessible.Button
+        Accessible.name: label + ": " + value + (sub ? ", " + sub : "")
+        Accessible.onPressAction: { win.section = key; win.tab = "perf"; }
         Column {
-            anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
-            spacing: 3
-            Label { text: res.label; color: res.selected ? Theme.accent : Theme.dim }
-            Text { text: res.value; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(18); weight: Font.DemiBold; features: { "tnum": 1 } } }
-            Text { text: res.sub; color: Theme.dim; font { family: Theme.mono; pixelSize: Theme.px(11) } }
+            anchors { left: parent.left; leftMargin: 12; right: mini.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
+            Text { text: res.label; color: res.selected ? Theme.accent : Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.DemiBold } }
+            Text { width: parent.width; elide: Text.ElideRight; text: res.value; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(16); weight: Font.DemiBold; features: { "tnum": 1 } } }
+            Text { width: parent.width; elide: Text.ElideRight; text: res.sub; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12); features: { "tnum": 1 } } }
         }
         Graph {
-            anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
-            width: 84; height: 34
-            grid: false; lineWidth: 1.5
+            id: mini
+            anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+            width: 76; height: 30
+            grid: false; lineWidth: 1.6; fillAlpha: 0.14
             max: res.max
             series: [{ values: res.values, color: Theme.accent }]
         }
@@ -217,43 +298,71 @@ FloatingWindow {
         property string text
         property string key
         property bool alignRight: true
+        readonly property bool on: procView.sortKey === key
         height: parent.height
-        Label {
-            anchors { verticalCenter: parent.verticalCenter; left: hd.alignRight ? undefined : parent.left; right: hd.alignRight ? parent.right : undefined; leftMargin: 12; rightMargin: 12 }
-            text: hd.text + (procView.sortKey === hd.key ? (procView.desc ? "  ↓" : "  ↑") : "")
-            color: procView.sortKey === hd.key ? Theme.text : Theme.dim
+        Accessible.role: Accessible.Button
+        Accessible.name: text + (on ? (procView.desc ? ", ordenado de más a menos" : ", ordenado de menos a más") : "")
+        Accessible.onPressAction: sort()
+        function sort() {
+            if (procView.sortKey === key) procView.desc = !procView.desc;
+            else { procView.sortKey = key; procView.desc = key !== "name"; }
         }
-        MouseArea {
-            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-            onClicked: {
-                if (procView.sortKey === hd.key) procView.desc = !procView.desc;
-                else { procView.sortKey = hd.key; procView.desc = hd.key !== "name"; }
-            }
+        Row {
+            anchors { verticalCenter: parent.verticalCenter; left: hd.alignRight ? undefined : parent.left; right: hd.alignRight ? parent.right : undefined; rightMargin: 12 }
+            spacing: 4
+            Text { text: hd.text; color: hd.on ? Theme.text : Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.DemiBold } }
+            Glyph { visible: hd.on; name: "arrow-down"; size: 13; rotation: procView.desc ? 0 : 180; anchors.verticalCenter: parent.verticalCenter }
         }
+        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: hd.sort() }
     }
 
-    component Pill: Rectangle {
-        id: pill
+    // pestaña del control segmentado de la cabecera
+    component Seg: Rectangle {
+        id: seg
         property string text
         property bool on
         signal clicked()
-        width: label.implicitWidth + 28; height: 32; radius: 10
-        color: on ? Theme.alpha(Theme.text, Theme.light ? 0.09 : 0.11) : pillArea.containsMouse ? Theme.hover : "transparent"
-        Text { id: label; anchors.centerIn: parent; text: pill.text; color: pill.on ? Theme.text : Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.DemiBold } }
-        MouseArea { id: pillArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pill.clicked() }
+        width: segLabel.implicitWidth + 28; height: 26; radius: 8
+        color: on ? Theme.alpha(Theme.text, 0.13) : segArea.containsMouse ? Theme.alpha(Theme.text, 0.06) : "transparent"
+        Accessible.role: Accessible.PageTab
+        Accessible.name: text
+        Accessible.selected: on
+        Accessible.onPressAction: clicked()
+        Text { id: segLabel; anchors.centerIn: parent; text: seg.text; color: seg.on ? Theme.text : Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13.5); weight: seg.on ? Font.DemiBold : Font.Normal } }
+        MouseArea { id: segArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: seg.clicked() }
+    }
+
+    component DlgBtn: Rectangle {
+        id: btn
+        property string text
+        property bool danger: false
+        signal clicked()
+        width: Math.max(96, btnLabel.implicitWidth + 32); height: 36; radius: 10
+        color: danger ? Theme.alpha(win.danger, btnArea.containsMouse ? 0.26 : 0.15) : Theme.alpha(Theme.text, btnArea.containsMouse ? 0.14 : 0.08)
+        border { width: Theme.contrast ? 1 : 0; color: Theme.border }
+        Accessible.role: Accessible.Button
+        Accessible.name: text
+        Accessible.onPressAction: clicked()
+        Text { id: btnLabel; anchors.centerIn: parent; text: btn.text; color: btn.danger ? win.danger : Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13.5); weight: Font.DemiBold } }
+        MouseArea { id: btnArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: btn.clicked() }
     }
 
     // ── ventana ──────────────────────────────────────────────
     Item {
+        id: root
         anchors.fill: parent
         focus: true
-        Keys.onEscapePressed: Ui.monitorOpen = false
+        Keys.onEscapePressed: { if (procView.asking) procView.asking = null; else Ui.monitorOpen = false; }
+
+        // el contenido no se estira con la ventana: columna centrada de ancho cómodo
+        readonly property real bodyW: Math.min(width, 1240)
+        readonly property real bodyX: Math.round((width - bodyW) / 2)
 
         // marco (debajo de todo: la cabecera es la barra de la ventana y se arrastra por los huecos)
         WinChrome {
             id: chrome
             window: win
-            strip: 60
+            strip: 52
             onCloseRequested: Ui.monitorOpen = false
         }
 
@@ -261,25 +370,24 @@ FloatingWindow {
         Item {
             id: header
             anchors { left: parent.left; right: parent.right; top: parent.top }
-            height: 60
+            height: 52
             Row {
-                anchors { left: parent.left; leftMargin: 22; verticalCenter: parent.verticalCenter }
-                spacing: 18
-                Text { text: "Monitor"; color: Theme.text; anchors.verticalCenter: parent.verticalCenter; font { family: Theme.ui; pixelSize: Theme.px(18); weight: Font.Bold } }
-                Row {
-                    spacing: 4
-                    anchors.verticalCenter: parent.verticalCenter
-                    Pill { text: "Rendimiento"; on: win.tab === "perf"; onClicked: win.tab = "perf" }
-                    Pill { text: "Procesos"; on: win.tab === "procs"; onClicked: win.tab = "procs" }
-                }
-            }
-            Row {
-                anchors { right: parent.right; rightMargin: 84; verticalCenter: parent.verticalCenter }
+                x: root.bodyX + 20
+                anchors.verticalCenter: parent.verticalCenter
                 spacing: 16
-                Text {
+                Text { text: "Monitor"; color: Theme.text; anchors.verticalCenter: parent.verticalCenter; font { family: Theme.ui; pixelSize: Theme.px(15); weight: Font.Bold } }
+                Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: win.s ? win.s.host + " · encendido " + win.duration(win.s.uptime) : "midiendo…"
-                    color: Theme.dim; font { family: Theme.mono; pixelSize: Theme.px(12) }
+                    width: segs.width + 6; height: 32; radius: 10
+                    color: Theme.alpha(Theme.text, 0.06)
+                    border { width: Theme.contrast ? 1 : 0; color: Theme.border }
+                    Row {
+                        id: segs
+                        anchors.centerIn: parent
+                        spacing: 2
+                        Seg { text: "Rendimiento"; on: win.tab === "perf"; onClicked: win.tab = "perf" }
+                        Seg { text: "Procesos"; on: win.tab === "procs"; onClicked: win.tab = "procs" }
+                    }
                 }
             }
         }
@@ -287,251 +395,308 @@ FloatingWindow {
         // ── Rendimiento ──────────────────────────────────────
         Item {
             visible: win.tab === "perf"
-            anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom }
+            x: root.bodyX; width: root.bodyW
+            anchors { top: header.bottom; bottom: parent.bottom }
 
-            // panel redondeado como la barra lateral de Ajustes
+            // lista lateral, en panel redondeado como la barra lateral de Ajustes
             Rectangle {
+                id: side
                 anchors { left: parent.left; top: parent.top; bottom: parent.bottom; leftMargin: 8; bottomMargin: 8 }
-                width: side.width + 8
-                radius: 10
+                width: win.width < 900 ? 220 : 250
+                radius: 12
                 color: Theme.sidebar
                 border { width: 1; color: Theme.sidebarEdge }
+                Flickable {
+                    anchors { fill: parent; margins: 8 }
+                    contentHeight: sideCol.height
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    Column {
+                        id: sideCol
+                        width: parent.width
+                        spacing: 4
+                        Resource {
+                            key: "cpu"; label: "CPU"
+                            value: win.s ? win.fmt(win.s.cpu, 0) + " %" : "—"
+                            sub: win.s ? win.fmt(win.s.mhz / 1000, 1) + " GHz" + (win.s.temp !== null ? " · " + win.fmt(win.s.temp, 0) + " °C" : "") : ""
+                            values: win.hist.cpu; max: 100
+                        }
+                        Resource {
+                            visible: win.hasGpu
+                            key: "gpu"; label: "Gráfica"
+                            value: win.hasGpu ? win.s.gpu.usage + " %" : ""
+                            sub: !win.hasGpu ? "" : (win.s.gpu.memTotal > 0 ? win.ofStr(win.s.gpu.memUsed, win.s.gpu.memTotal) : "")
+                                + (win.s.gpu.temp !== null ? (win.s.gpu.memTotal > 0 ? " · " : "") + win.fmt(win.s.gpu.temp, 0) + " °C" : "")
+                            values: win.hist.gpu; max: 100
+                        }
+                        Resource {
+                            key: "mem"; label: "Memoria"
+                            value: win.s ? win.memStr(win.memUsed) : "—"
+                            sub: win.s ? "de " + win.round0(win.memStr(win.memTotal)) + " · " + win.fmt(win.memPct, 0) + " %" : ""
+                            values: win.hist.mem; max: 100
+                        }
+                        Resource {
+                            key: "disk"; label: "Disco"
+                            value: win.s ? win.rateStr(win.s.disk.read + win.s.disk.write) : "—"
+                            sub: win.s ? "lectura y escritura" : ""
+                            values: win.hist.io
+                        }
+                        Resource {
+                            key: "net"; label: "Red"
+                            value: win.s ? "↓ " + win.rateStr(win.s.net.rx) : "—"
+                            sub: win.s ? "↑ " + win.rateStr(win.s.net.tx) : ""
+                            values: win.hist.rx
+                        }
+                        Resource {
+                            visible: win.hasBat
+                            key: "bat"; label: "Batería"
+                            value: win.hasBat ? win.s.battery.capacity + " %" : ""
+                            sub: win.hasBat ? win.batStatus(win.s.battery.status) : ""
+                            values: win.hist.bat; max: 100
+                        }
+                    }
+                }
             }
 
-            Column {
-                id: side
-                anchors { left: parent.left; top: parent.top; bottom: parent.bottom; margins: 12 }
-                width: win.width < 1000 ? 220 : 270
-                spacing: 4
-                Resource {
-                    key: "cpu"; label: "CPU"
-                    value: win.s ? win.fmt(win.s.cpu, 0) + " %" : "—"
-                    sub: win.s ? win.fmt(win.s.mhz / 1000, 2) + " GHz" : ""
-                    values: win.hist.cpu; max: 100
-                }
-                Resource {
-                    key: "mem"; label: "Memoria"
-                    value: win.s ? win.memStr(win.memUsed) + " / " + win.memStr(win.memTotal) : "—"
-                    sub: win.s ? win.fmt(win.memUsed * 100 / win.memTotal, 0) + " % en uso" : ""
-                    values: win.hist.mem; max: 100
-                }
-                Resource {
-                    key: "disk"; label: "Disco"
-                    value: win.s ? win.rateStr(win.s.disk.read + win.s.disk.write) : "—"
-                    sub: win.s ? (win.s.disk.devices || "sistema en vivo") : ""
-                    values: win.hist.rd
-                }
-                Resource {
-                    key: "net"; label: "Red"
-                    value: win.s ? "↓ " + win.rateStr(win.s.net.rx) : "—"
-                    sub: win.s ? "↑ " + win.rateStr(win.s.net.tx) : ""
-                    values: win.hist.rx
-                }
-                Resource {
-                    visible: !!(win.s && win.s.battery)
-                    key: "bat"; label: "Batería"
-                    value: win.s && win.s.battery ? win.s.battery.capacity + " %" : ""
-                    sub: win.s && win.s.battery ? win.s.battery.status : ""
-                    values: []
-                }
-            }
-
-            Item { id: divider; anchors { left: side.right; leftMargin: 4; top: parent.top; bottom: parent.bottom } width: 1 }
-
-            // detalle del recurso elegido
-            Item {
+            // detalle del recurso elegido (se desplaza si la ventana es baja: la gráfica no se encoge)
+            Flickable {
                 id: detail
-                anchors { left: divider.right; right: parent.right; top: parent.top; bottom: parent.bottom; margins: 26 }
+                anchors { left: side.right; leftMargin: 20; right: parent.right; rightMargin: 28; top: parent.top; topMargin: 4; bottom: parent.bottom }
+                contentHeight: dcol.height + 16
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
 
-                // cabecera del detalle
                 Column {
-                    id: dhead
-                    anchors { left: parent.left; top: parent.top }
-                    spacing: 2
-                    Label {
-                        text: ({ cpu: "CPU", mem: "Memoria", disk: "Disco", net: "Red", bat: "Batería" })[win.section]
-                    }
-                    Big {
-                        value: !win.s ? "—" :
-                            win.section === "cpu" ? win.fmt(win.s.cpu, 0) :
-                            win.section === "mem" ? win.bytes(win.memUsed, 1024).n :
-                            win.section === "disk" ? win.bytes(win.s.disk.read + win.s.disk.write).n :
-                            win.section === "net" ? win.bytes(win.s.net.rx).n :
-                            (win.s.battery ? String(win.s.battery.capacity) : "—")
-                        unit: !win.s ? "" :
-                            win.section === "cpu" ? "%" :
-                            win.section === "mem" ? win.bytes(win.memUsed, 1024).u + " de " + win.memStr(win.memTotal) :
-                            win.section === "disk" ? win.bytes(win.s.disk.read + win.s.disk.write).u + "/s" :
-                            win.section === "net" ? win.bytes(win.s.net.rx).u + "/s de bajada" : "%"
-                    }
-                }
-                Column {
-                    anchors { right: parent.right; top: parent.top; topMargin: 4; left: dhead.right; leftMargin: 24 }
-                    spacing: 4
-                    Text {
-                        width: parent.width; horizontalAlignment: Text.AlignRight; elide: Text.ElideRight
-                        text: !win.s ? "" :
-                            win.section === "cpu" ? win.s.model :
-                            win.section === "mem" ? "Memoria del sistema" :
-                            win.section === "disk" ? (win.s.disk.devices ? "Discos: " + win.s.disk.devices : "Sin disco: sistema en vivo") :
-                            win.section === "net" ? (win.s.net.ifaces || "Sin conexión") : "Batería"
-                        color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.DemiBold }
-                    }
-                    Text {
-                        width: parent.width; horizontalAlignment: Text.AlignRight; elide: Text.ElideRight
-                        text: !win.s ? "" :
-                            win.section === "cpu" ? win.s.cores.length + " núcleos · Linux " + win.s.kernel :
-                            win.section === "mem" ? win.fmt(win.memUsed * 100 / win.memTotal, 0) + " % en uso" :
-                            win.section === "net" ? (win.s.net.ip ? "IP " + win.s.net.ip : "") : ""
-                        color: Theme.dim; font { family: Theme.mono; pixelSize: Theme.px(12) }
-                    }
-                }
+                    id: dcol
+                    width: parent.width
 
-                // gráfica grande
-                Rectangle {
-                    id: graphBox
-                    anchors { left: parent.left; right: parent.right; top: dhead.bottom; topMargin: 18 }
-                    height: Math.max(150, detail.height - dhead.height - 18 - stats.height - 26)
-                    radius: 14
-                    color: Theme.alpha(Theme.text, Theme.light ? 0.025 : 0.03)
-                    border { width: 1; color: Theme.line }
-                    Graph {
-                        anchors { fill: parent; margins: 1 }
-                        max: win.section === "cpu" || win.section === "mem" ? 100 : 0
-                        floor: 1024 * 16
-                        series: win.section === "cpu" ? [{ values: win.hist.cpu, color: Theme.accent }] :
-                                win.section === "mem" ? [{ values: win.hist.mem, color: Theme.accent }] :
-                                win.section === "disk" ? [{ values: win.hist.rd, color: Theme.accent }, { values: win.hist.wr, color: Theme.second }] :
-                                win.section === "net" ? [{ values: win.hist.rx, color: Theme.accent }, { values: win.hist.tx, color: Theme.second }] : []
+                    // nombre, cifra grande y modelo
+                    Item {
+                        width: parent.width; height: 68
+                        Column {
+                            id: dhead
+                            anchors { left: parent.left; bottom: parent.bottom }
+                            Text {
+                                text: ({ cpu: "CPU", gpu: "Gráfica", mem: "Memoria", disk: "Disco", net: "Red", bat: "Batería" })[win.sec]
+                                color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.DemiBold }
+                            }
+                            Row {
+                                spacing: 6
+                                Text {
+                                    id: bigValue
+                                    text: !win.s ? "—" :
+                                        win.sec === "cpu" ? win.fmt(win.s.cpu, 0) :
+                                        win.sec === "gpu" ? String(win.s.gpu.usage) :
+                                        win.sec === "mem" ? win.bytes(win.memUsed, 1024).n :
+                                        win.sec === "disk" ? win.bytes(win.s.disk.read + win.s.disk.write).n :
+                                        win.sec === "net" ? win.bytes(win.s.net.rx).n :
+                                        String(win.s.battery.capacity)
+                                    color: Theme.text
+                                    font { family: Theme.ui; pixelSize: 40; weight: Font.DemiBold; features: { "tnum": 1 } }
+                                }
+                                Text {
+                                    anchors.baseline: bigValue.baseline
+                                    text: !win.s ? "" :
+                                        win.sec === "mem" ? win.bytes(win.memUsed, 1024).u + " de " + win.memStr(win.memTotal) :
+                                        win.sec === "disk" ? win.bytes(win.s.disk.read + win.s.disk.write).u + "/s" :
+                                        win.sec === "net" ? win.bytes(win.s.net.rx).u + "/s de bajada" : "%"
+                                    color: Theme.dim; font { family: Theme.ui; pixelSize: 18; weight: Font.Medium }
+                                }
+                            }
+                        }
+                        Column {
+                            anchors { right: parent.right; bottom: parent.bottom; bottomMargin: 6; left: dhead.right; leftMargin: 24 }
+                            spacing: 2
+                            Text {
+                                width: parent.width; horizontalAlignment: Text.AlignRight; elide: Text.ElideRight
+                                text: !win.s ? "midiendo…" :
+                                    win.sec === "cpu" ? win.cleanModel(win.s.model) :
+                                    win.sec === "gpu" ? win.s.gpu.name :
+                                    win.sec === "mem" ? "Memoria del sistema" :
+                                    win.sec === "disk" ? (win.s.disk.devices ? "Discos: " + win.s.disk.devices : "Sin disco: sistema en vivo") :
+                                    win.sec === "net" ? (win.s.net.ifaces || "Sin conexión") : "Batería"
+                                color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.DemiBold }
+                            }
+                            Text {
+                                width: parent.width; horizontalAlignment: Text.AlignRight; elide: Text.ElideRight
+                                text: !win.s ? "" :
+                                    win.sec === "cpu" ? win.s.cores.length + " núcleos · Linux " + win.s.kernel.replace(/^(\d+\.\d+).*$/, "$1") :
+                                    win.sec === "gpu" ? (win.s.gpu.memTotal > 0 ? win.round0(win.memStr(win.s.gpu.memTotal)) + " de memoria de vídeo" : "") :
+                                    win.sec === "mem" ? win.fmt(win.memPct, 0) + " % en uso" :
+                                    win.sec === "disk" ? "lectura y escritura" :
+                                    win.sec === "net" ? (win.s.net.ip ? "IP " + win.s.net.ip : "") :
+                                    win.batStatus(win.s.battery.status)
+                                color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12.5) }
+                            }
+                        }
                     }
-                    Label {
-                        anchors { left: parent.left; bottom: parent.bottom; margins: 10 }
-                        text: "60 segundos"; font.pixelSize: Theme.px(10); opacity: 0.8
-                    }
-                    Label {
-                        anchors { right: parent.right; top: parent.top; margins: 10 }
-                        visible: win.section === "cpu" || win.section === "mem"
-                        text: "100 %"; font.pixelSize: Theme.px(10); opacity: 0.8
-                    }
-                }
+                    Item { width: 1; height: 10 }
 
-                // cifras bajo la gráfica
-                Column {
-                    id: stats
-                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                    spacing: 18
-                    // en media pantalla las cifras van en dos columnas
-                    readonly property int cols: width < 600 ? 2 : 4
+                    // gráfica de alto fijo, con su escala
+                    Rectangle {
+                        id: graphBox
+                        readonly property bool pct: ["cpu", "gpu", "mem", "bat"].indexOf(win.sec) >= 0
+                        width: parent.width; height: 300
+                        radius: 12
+                        color: Theme.alpha(Theme.text, 0.03)
+                        border { width: 1; color: Theme.alpha(Theme.text, Theme.contrast ? 0.5 : 0.08) }
+                        Accessible.role: Accessible.Graphic
+                        Accessible.name: "Gráfica de los últimos 60 segundos"
+                        Graph {
+                            id: bigGraph
+                            anchors { fill: parent; margins: 1 }
+                            max: graphBox.pct ? 100 : 0
+                            floor: 1024 * 16
+                            series: win.sec === "cpu" ? [{ values: win.hist.cpu, color: Theme.accent }] :
+                                    win.sec === "gpu" ? [{ values: win.hist.gpu, color: Theme.accent }] :
+                                    win.sec === "mem" ? [{ values: win.hist.mem, color: Theme.accent }] :
+                                    win.sec === "disk" ? [{ values: win.hist.rd, color: Theme.accent }, { values: win.hist.wr, color: Theme.second }] :
+                                    win.sec === "net" ? [{ values: win.hist.rx, color: Theme.accent }, { values: win.hist.tx, color: Theme.second }] :
+                                    [{ values: win.hist.bat, color: Theme.accent }]
+                        }
+                        Text {
+                            anchors { right: parent.right; rightMargin: 10; top: parent.top; topMargin: 6 }
+                            text: graphBox.pct ? "100 %" : win.rateStr(bigGraph.peak)
+                            color: Theme.dim; font { family: Theme.mono; pixelSize: Theme.px(11) }
+                        }
+                        Text {
+                            anchors { right: parent.right; rightMargin: 10; bottom: parent.verticalCenter; bottomMargin: 3 }
+                            text: graphBox.pct ? "50 %" : win.rateStr(bigGraph.peak / 2)
+                            color: Theme.dim; font { family: Theme.mono; pixelSize: Theme.px(11) }
+                        }
+                    }
+                    Item {
+                        width: parent.width; height: 22
+                        Label { anchors { left: parent.left; bottom: parent.bottom } text: "Hace 60 s" }
+                        Label { anchors { right: parent.right; bottom: parent.bottom } text: "Ahora" }
+                    }
+                    Item { width: 1; height: 14 }
 
                     // CPU
-                    Grid {
-                        visible: win.section === "cpu"
-                        width: parent.width; columns: stats.cols; rowSpacing: 16; columnSpacing: 16
-                        readonly property real cw: (width - (stats.cols - 1) * 16) / stats.cols
-                        Stat { width: parent.cw; label: "Uso"; value: win.s ? win.fmt(win.s.cpu, 1) + " %" : "—" }
+                    Stats {
+                        visible: win.sec === "cpu"
+                        Stat { width: parent.cw; label: "Uso"; value: win.s ? win.fmt(win.s.cpu, 0) + " %" : "—" }
                         Stat { width: parent.cw; label: "Velocidad"; value: win.s ? win.fmt(win.s.mhz / 1000, 2) + " GHz" : "—" }
+                        Stat { width: parent.cw; label: "Temperatura"; value: win.s && win.s.temp !== null ? win.fmt(win.s.temp, 0) + " °C" : "No disponible" }
+                        Stat { width: parent.cw; label: "Carga media"; value: win.s ? win.s.load.map(x => win.fmt(x, 2)).join(" · ") : "—" }
                         Stat { width: parent.cw; label: "Procesos"; value: win.s ? String(win.s.procCount) : "—" }
                         Stat { width: parent.cw; label: "Hilos"; value: win.s ? String(win.s.threads) : "—" }
-                        Stat { width: parent.cw; label: "Carga media"; value: win.s ? win.s.load.map(x => win.fmt(x, 2)).join(" · ") : "—" }
-                        Stat { width: parent.cw; label: "Encendido"; value: win.s ? win.duration(win.s.uptime) : "—" }
-                        Stat { width: parent.cw; label: "Temperatura"; value: win.s && win.s.temp !== null ? win.fmt(win.s.temp, 0) + " °C" : "no disponible" }
                         Stat { width: parent.cw; label: "Núcleos"; value: win.s ? String(win.s.cores.length) : "—" }
+                        Stat { width: parent.cw; label: "Encendido"; value: win.s ? win.duration(win.s.uptime) : "—" }
                     }
-                    // núcleos, cada uno con su mini gráfica
+                    // núcleos: una barra por núcleo, para compararlos de un vistazo
                     Column {
-                        visible: win.section === "cpu" && !!win.s && win.s.cores.length > 0
-                        width: parent.width; spacing: 8
+                        visible: win.sec === "cpu" && !!win.s && win.s.cores.length > 0
+                        width: parent.width
+                        topPadding: 18; spacing: 8
                         Label { text: "Uso por núcleo" }
-                        Flow {
-                            width: parent.width; spacing: 8
+                        Grid {
+                            id: coreGrid
+                            readonly property int n: win.s ? win.s.cores.length : 0
+                            width: parent.width
+                            columns: Math.max(1, Math.min(n, 32))
+                            columnSpacing: n > 24 ? 4 : 6; rowSpacing: 8
                             Repeater {
-                                model: win.s ? win.s.cores.length : 0
-                                Rectangle {
+                                model: coreGrid.n
+                                Column {
+                                    id: core
                                     required property int index
-                                    readonly property int per: Math.max(4, Math.min(8, win.s ? win.s.cores.length : 4))
-                                    width: (parent.width - (per - 1) * 8) / per
-                                    height: 52; radius: 10
-                                    color: Theme.alpha(Theme.text, Theme.light ? 0.025 : 0.03)
-                                    border { width: 1; color: Theme.line }
-                                    Graph {
-                                        anchors { fill: parent; margins: 1; topMargin: 18 }
-                                        grid: false; lineWidth: 1.5; max: 100
-                                        series: [{ values: win.hist.cores[parent.index] || [], color: Theme.accent }]
+                                    readonly property real use: win.s ? (win.s.cores[index] || 0) : 0
+                                    width: (coreGrid.width - (coreGrid.columns - 1) * coreGrid.columnSpacing) / coreGrid.columns
+                                    spacing: 4
+                                    Accessible.role: Accessible.StaticText
+                                    Accessible.name: "Núcleo " + (index + 1) + ": " + win.fmt(use, 0) + " %"
+                                    ClippingRectangle {
+                                        width: parent.width; height: 44; radius: 5
+                                        color: Theme.alpha(Theme.text, Theme.contrast ? 0.2 : 0.06)
+                                        Rectangle {
+                                            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                                            height: parent.height * Math.min(100, core.use) / 100
+                                            color: Theme.accent
+                                            Behavior on height { NumberAnimation { duration: Theme.dur(300) } }
+                                        }
                                     }
                                     Text {
-                                        anchors { left: parent.left; top: parent.top; leftMargin: 8; topMargin: 5 }
-                                        text: (parent.index + 1) + " · " + (win.s ? win.fmt(win.s.cores[parent.index] || 0, 0) : "0") + " %"
-                                        color: Theme.dim; font { family: Theme.mono; pixelSize: Theme.px(10) }
+                                        width: parent.width; horizontalAlignment: Text.AlignHCenter
+                                        text: core.index + 1
+                                        color: Theme.dim; font { family: Theme.mono; pixelSize: Theme.px(11) }
                                     }
                                 }
                             }
                         }
                     }
 
-                    // Memoria: barra de composición
-                    Column {
-                        visible: win.section === "mem"
-                        width: parent.width; spacing: 10
-                        Row {
-                            id: compo
-                            width: parent.width; height: 14
-                            readonly property real total: win.s ? win.s.mem.total : 1
-                            readonly property real used: win.s ? win.s.mem.total - win.s.mem.available : 0
-                            readonly property real cache: win.s ? Math.max(0, win.s.mem.available - win.s.mem.free) : 0
-                            Rectangle { width: parent.width * compo.used / compo.total; height: parent.height; radius: 4; color: Theme.accent }
-                            Rectangle { width: parent.width * compo.cache / compo.total; height: parent.height; color: Theme.alpha(Theme.accent, 0.35) }
-                            Rectangle { width: Math.max(0, parent.width - parent.children[0].width - parent.children[1].width); height: parent.height; radius: 4; color: Theme.line }
-                        }
+                    // Gráfica
+                    Stats {
+                        visible: win.sec === "gpu"
+                        Stat { width: parent.cw; label: "Uso"; value: win.hasGpu ? win.s.gpu.usage + " %" : "—" }
+                        Stat { width: parent.cw; label: "Memoria de vídeo"; value: win.hasGpu && win.s.gpu.memTotal > 0 ? win.ofStr(win.s.gpu.memUsed, win.s.gpu.memTotal) : "No disponible" }
+                        Stat { width: parent.cw; label: "Memoria libre"; value: win.hasGpu && win.s.gpu.memTotal > 0 ? win.memStr(win.s.gpu.memTotal - win.s.gpu.memUsed) : "No disponible" }
+                        Stat { width: parent.cw; label: "Temperatura"; value: win.hasGpu && win.s.gpu.temp !== null ? win.fmt(win.s.gpu.temp, 0) + " °C" : "No disponible" }
                     }
-                    Grid {
-                        visible: win.section === "mem"
-                        width: parent.width; columns: stats.cols; rowSpacing: 16; columnSpacing: 16
-                        readonly property real cw: (width - (stats.cols - 1) * 16) / stats.cols
+                    Column {
+                        visible: win.sec === "gpu" && win.hasGpu && win.s.gpu.memTotal > 0
+                        width: parent.width
+                        topPadding: 18; spacing: 8
+                        Label { text: "Memoria de vídeo en uso" }
+                        Meter { parts: win.hasGpu && win.s.gpu.memTotal > 0 ? [{ part: win.s.gpu.memUsed / win.s.gpu.memTotal, color: Theme.accent }] : [] }
+                    }
+
+                    // Memoria: cifras y barra de reparto
+                    Stats {
+                        visible: win.sec === "mem"
                         Stat { width: parent.cw; label: "En uso"; dot: Theme.accent; value: win.s ? win.memStr(win.memUsed) : "—" }
                         Stat { width: parent.cw; label: "En caché"; dot: Theme.alpha(Theme.accent, 0.35); value: win.s ? win.memStr(Math.max(0, win.s.mem.available - win.s.mem.free) * 1024) : "—" }
-                        Stat { width: parent.cw; label: "Libre"; dot: Theme.line; value: win.s ? win.memStr(win.s.mem.free * 1024) : "—" }
+                        Stat { width: parent.cw; label: "Libre"; dot: Theme.alpha(Theme.text, 0.25); value: win.s ? win.memStr(win.s.mem.free * 1024) : "—" }
                         Stat { width: parent.cw; label: "Disponible"; value: win.s ? win.memStr(win.s.mem.available * 1024) : "—" }
                         Stat { width: parent.cw; label: "Compartida"; value: win.s ? win.memStr(win.s.mem.shared * 1024) : "—" }
-                        Stat { width: parent.cw; label: "Intercambio"; value: !win.s ? "—" : win.s.mem.swapTotal > 0 ? win.memStr((win.s.mem.swapTotal - win.s.mem.swapFree) * 1024) + " de " + win.memStr(win.s.mem.swapTotal * 1024) : "sin intercambio" }
+                        Stat { width: parent.cw; label: "Intercambio"; value: !win.s ? "—" : win.s.mem.swapTotal > 0 ? win.ofStr((win.s.mem.swapTotal - win.s.mem.swapFree) * 1024, win.s.mem.swapTotal * 1024) : "Sin intercambio" }
                         Stat { width: parent.cw; label: "Total"; value: win.s ? win.memStr(win.memTotal) : "—" }
+                    }
+                    Column {
+                        visible: win.sec === "mem"
+                        width: parent.width
+                        topPadding: 18; spacing: 8
+                        Label { text: "Reparto de la memoria" }
+                        Meter {
+                            parts: !win.s || !win.s.mem.total ? [] : [
+                                { part: (win.s.mem.total - win.s.mem.available) / win.s.mem.total, color: Theme.accent },
+                                { part: Math.max(0, win.s.mem.available - win.s.mem.free) / win.s.mem.total, color: Theme.alpha(Theme.accent, 0.35) }]
+                        }
                     }
 
                     // Disco
-                    Grid {
-                        visible: win.section === "disk"
-                        width: parent.width; columns: stats.cols; rowSpacing: 16; columnSpacing: 16
-                        readonly property real cw: (width - (stats.cols - 1) * 16) / stats.cols
+                    Stats {
+                        visible: win.sec === "disk"
                         Stat { width: parent.cw; label: "Lectura"; dot: Theme.accent; value: win.s ? win.rateStr(win.s.disk.read) : "—" }
                         Stat { width: parent.cw; label: "Escritura"; dot: Theme.second; value: win.s ? win.rateStr(win.s.disk.write) : "—" }
-                        Stat { width: parent.cw; label: "Sistema ( / )"; value: win.s ? win.bytesStr(win.s.disk.used) + " de " + win.bytesStr(win.s.disk.size) : "—" }
-                        Stat { width: parent.cw; label: "Ocupado"; value: win.s && win.s.disk.size ? win.fmt(win.s.disk.used * 100 / win.s.disk.size, 0) + " %" : "—" }
+                        Stat { width: parent.cw; label: "Ocupado en el sistema"; value: win.s ? win.bytesStr(win.s.disk.used) + " de " + win.bytesStr(win.s.disk.size) : "—" }
+                        Stat { width: parent.cw; label: "Libre"; value: win.s && win.s.disk.size ? win.bytesStr(win.s.disk.size - win.s.disk.used) : "—" }
                     }
-                    Rectangle {
-                        visible: win.section === "disk"
-                        width: parent.width; height: 8; radius: 4; color: Theme.line
-                        Rectangle { width: win.s && win.s.disk.size ? parent.width * win.s.disk.used / win.s.disk.size : 0; height: parent.height; radius: 4; color: Theme.accent }
+                    Column {
+                        visible: win.sec === "disk" && !!win.s && win.s.disk.size > 0
+                        width: parent.width
+                        topPadding: 18; spacing: 8
+                        Label { text: win.s && win.s.disk.size ? "Disco del sistema: " + win.fmt(win.s.disk.used * 100 / win.s.disk.size, 0) + " % ocupado" : "" }
+                        Meter { parts: win.s && win.s.disk.size ? [{ part: win.s.disk.used / win.s.disk.size, color: Theme.accent }] : [] }
                     }
 
                     // Red
-                    Grid {
-                        visible: win.section === "net"
-                        width: parent.width; columns: stats.cols; rowSpacing: 16; columnSpacing: 16
-                        readonly property real cw: (width - (stats.cols - 1) * 16) / stats.cols
+                    Stats {
+                        visible: win.sec === "net"
                         Stat { width: parent.cw; label: "Bajada"; dot: Theme.accent; value: win.s ? win.rateStr(win.s.net.rx) : "—" }
                         Stat { width: parent.cw; label: "Subida"; dot: Theme.second; value: win.s ? win.rateStr(win.s.net.tx) : "—" }
                         Stat { width: parent.cw; label: "Recibido"; value: win.s ? win.bytesStr(win.s.net.rxTotal) : "—" }
                         Stat { width: parent.cw; label: "Enviado"; value: win.s ? win.bytesStr(win.s.net.txTotal) : "—" }
-                        Stat { width: parent.cw; label: "Interfaz"; value: win.s ? (win.s.net.ifaces || "ninguna") : "—" }
-                        Stat { width: parent.cw; label: "Dirección IP"; value: win.s ? (win.s.net.ip || "sin dirección") : "—" }
+                        Stat { width: parent.cw; label: "Interfaz"; value: win.s ? (win.s.net.ifaces || "Ninguna") : "—" }
+                        Stat { width: parent.cw; label: "Dirección IP"; value: win.s ? (win.s.net.ip || "Sin dirección") : "—" }
                     }
 
                     // Batería
-                    Grid {
-                        visible: win.section === "bat"
-                        width: parent.width; columns: stats.cols; columnSpacing: 16
-                        readonly property real cw: (width - (stats.cols - 1) * 16) / stats.cols
-                        Stat { width: parent.cw; label: "Carga"; value: win.s && win.s.battery ? win.s.battery.capacity + " %" : "—" }
-                        Stat { width: parent.cw; label: "Estado"; value: win.s && win.s.battery ? win.s.battery.status : "—" }
+                    Stats {
+                        visible: win.sec === "bat"
+                        Stat { width: parent.cw; label: "Carga"; value: win.hasBat ? win.s.battery.capacity + " %" : "—" }
+                        Stat { width: parent.cw; label: "Estado"; value: win.hasBat ? win.batStatus(win.s.battery.status) : "—" }
                     }
                 }
             }
@@ -541,142 +706,388 @@ FloatingWindow {
         Item {
             id: procView
             visible: win.tab === "procs"
-            anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom; margins: 16 }
+            x: root.bodyX + 22; width: root.bodyW - 44
+            anchors { top: header.bottom; topMargin: 4; bottom: parent.bottom }
+            onVisibleChanged: if (visible) rebuild()
 
             property string sortKey: "cpu"
             property bool desc: true
-            property int selectedPid: -1
+            property string selKey: ""         // fila elegida («g:…» grupo, «p:…» proceso)
             property string filter: ""
+            property var open: ({})            // grupos desplegados
+            property var index: ({})           // clave → { name, pids, sys, desktop }: lo que finaliza cada fila
+            property var asking: null          // lo que espera confirmación
+            property int shown: 0
+            onSortKeyChanged: rebuild()
+            onDescChanged: rebuild()
+            onFilterChanged: rebuild()
 
-            readonly property var rows: {
-                const r = win.rev;   // recalcular con cada muestra
-                if (!win.s) return [];
-                const f = filter.toLowerCase();
-                const list = win.s.procs.filter(p => !f || p.name.toLowerCase().includes(f) || String(p.pid).includes(f));
-                const k = sortKey, d = desc ? -1 : 1;
-                list.sort((a, b) => {
-                    const x = a[k], y = b[k];
-                    if (typeof x === "string") return d * x.localeCompare(y);
-                    return d * (x - y) || a.pid - b.pid;
-                });
-                return list;
+            readonly property var desktopNames: ["Hyprland", "qs", "quickshell", ".quickshell-wrapped"]
+
+            function toggle(key) {
+                const o = open;
+                if (o[key]) delete o[key]; else o[key] = true;
+                rebuild();
             }
-            readonly property var selected: rows.find(p => p.pid === selectedPid) || null
 
-            // búsqueda
-            Rectangle {
-                id: search
-                anchors { left: parent.left; right: parent.right; top: parent.top }
-                height: 40; radius: 12
-                color: Theme.hover
-                border { width: 1; color: searchInput.activeFocus ? Theme.alpha(Theme.accent, 0.6) : "transparent" }
-                TextInput {
-                    id: searchInput
-                    anchors { fill: parent; leftMargin: 14; rightMargin: 14 }
-                    verticalAlignment: TextInput.AlignVCenter
-                    color: Theme.text; selectionColor: Theme.alpha(Theme.accent, 0.4)
-                    font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.Medium }
-                    onTextChanged: procView.filter = text
-                    Text {
-                        visible: !parent.text
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "Buscar procesos por nombre o PID…"
-                        color: Theme.dim; font: parent.font
+            // Agrupa los procesos por app (los que tienen ventana y sus descendientes), deja aparte
+            // los del usuario sin ventana y pliega los del sistema; el resultado va fila a fila al modelo
+            function rebuild() {
+                if (!win.s) { rowsModel.clear(); return; }
+                const procs = win.s.procs, me = win.s.uid, wins = win.windowPids;
+                const byPid = {}, kids = {};
+                for (const p of procs) { byPid[p.pid] = p; (kids[p.ppid] = kids[p.ppid] || []).push(p); }
+                // grupo de cada proceso del usuario: «d» escritorio, «w:clase» app con ventana, o ninguno
+                const memo = {};
+                function groupOf(p, depth) {
+                    if (memo[p.pid] !== undefined) return memo[p.pid];
+                    let g = "";
+                    if (desktopNames.indexOf(p.name) >= 0 || wins[p.pid] === "org.quickshell") g = "d";
+                    else if (wins[p.pid]) g = "w:" + wins[p.pid];
+                    else if (depth < 40 && byPid[p.ppid] && byPid[p.ppid].uid === me) {
+                        const up = groupOf(byPid[p.ppid], depth + 1);
+                        // lo que cuelga del compositor es otra app; lo que cuelga del shell, escritorio
+                        g = up === "d" && byPid[p.ppid].name === "Hyprland" ? "" : up;
                     }
+                    return memo[p.pid] = g;
+                }
+                // el envoltorio de las apps de Flatpak (bwrap) va con la app que envuelve
+                function wrapped(p, depth) {
+                    for (const k of kids[p.pid] || []) {
+                        const g = groupOf(k, 0) || (k.name === "bwrap" && depth < 4 ? wrapped(k, depth + 1) : "");
+                        if (g && g !== "d") return g;
+                    }
+                    return "";
+                }
+                const f = filter.trim().toLowerCase();
+                const groups = {};
+                let total = 0;
+                for (const p of procs) {
+                    let sect, key, name, meta = null;
+                    if (p.uid !== me) { sect = 2; key = "sys"; name = "Servicios del sistema"; }
+                    else {
+                        let g = groupOf(p, 0);
+                        if (!g && p.name === "bwrap") g = wrapped(p, 0);
+                        if (g === "d") { sect = 0; key = "d"; name = "Escritorio de Blakzen"; }
+                        else if (g) { sect = 0; key = g; meta = win.metaOf("w", g.slice(2)); name = meta.name || (byPid[p.pid] && wins[p.pid] ? p.name : g.slice(2)); }
+                        else { sect = 1; key = "n:" + p.name; meta = win.metaOf("n", p.name); name = meta.name || p.name; }
+                    }
+                    let gr = groups[key];
+                    if (!gr) gr = groups[key] = { key: key, sect: sect, name: name, cpu: 0, mem: 0, procs: [], all: 0,
+                        icon: key === "d" ? win.desktopIcon : key === "sys" ? win.systemIcon : meta.icon,
+                        own: key === "d" || key === "sys" || meta.own };
+                    gr.all++;
+                    if (f && !(p.name.toLowerCase().includes(f) || String(p.pid).includes(f) || gr.name.toLowerCase().includes(f))) continue;
+                    gr.procs.push(p); gr.cpu += p.cpu; gr.mem += p.mem;
+                    total++;
+                }
+                shown = total;
+                const k = sortKey === "mem" ? "mem" : sortKey === "name" ? "name" : "cpu", d = desc ? -1 : 1;
+                const cmp = (a, b) => k === "name" ? d * a.name.localeCompare(b.name) : d * (a[k] - b[k]) || a.name.localeCompare(b.name) || (a.pid || 0) - (b.pid || 0);
+                const out = [], idx = {};
+                const labels = ["Apps", "En segundo plano", "Sistema"];
+                for (let sct = 0; sct < 3; sct++) {
+                    const gs = Object.values(groups).filter(g => g.sect === sct && g.procs.length > 0).sort(cmp);
+                    if (!gs.length) continue;
+                    out.push({ t: "label", key: "l:" + sct, name: labels[sct], meta: "", cpu: 0, mem: 0, icon: "", own: false, group: false, open: false, child: false, killable: false });
+                    for (const g of gs) {
+                        const many = g.procs.length > 1 || g.key === "sys";
+                        const isOpen = many && (!!open[g.key] || f !== "");
+                        const gk = "g:" + g.key;
+                        out.push({ t: "group", key: gk, name: g.name, meta: many ? g.procs.length + " procesos" : "PID " + g.procs[0].pid,
+                            cpu: g.cpu, mem: g.mem, icon: g.icon, own: g.own, group: many, open: isOpen, child: false, killable: g.key !== "sys" });
+                        idx[gk] = { name: g.name, pids: g.procs.map(p => p.pid), sys: g.key === "sys", count: g.procs.length,
+                            desktop: g.procs.some(p => desktopNames.indexOf(p.name) >= 0) };
+                        if (!isOpen) continue;
+                        for (const p of g.procs.slice().sort(cmp)) {
+                            const pk = "p:" + p.pid;
+                            out.push({ t: "proc", key: pk, name: p.name, meta: "PID " + p.pid, cpu: p.cpu, mem: p.mem, icon: "", own: false, group: false, open: false, child: true, killable: true });
+                            idx[pk] = { name: p.name, pids: [p.pid], sys: p.uid !== me, count: 1, desktop: desktopNames.indexOf(p.name) >= 0 };
+                        }
+                    }
+                }
+                index = idx;
+                // en el sitio: la lista no pierde por dónde iba ni parpadea con cada muestra
+                for (let i = 0; i < out.length; i++) { if (i < rowsModel.count) rowsModel.set(i, out[i]); else rowsModel.append(out[i]); }
+                if (rowsModel.count > out.length) rowsModel.remove(out.length, rowsModel.count - out.length);
+                if (selKey && !idx[selKey]) selKey = "";
+            }
+
+            // «Finalizar»: los del sistema y el propio escritorio, con confirmación
+            function finish(key) {
+                const e = index[key];
+                if (!e) return;
+                if (e.sys || e.desktop) asking = e; else kill(e);
+            }
+            function kill(e) {
+                const live = {};
+                for (const p of (win.s ? win.s.procs : [])) live[p.pid] = p;
+                const mine = [], other = [];
+                for (const pid of e.pids) { const p = live[pid]; if (p) (p.uid === win.s.uid ? mine : other).push(String(pid)); }
+                if (mine.length) Quickshell.execDetached(["kill", "-TERM"].concat(mine));
+                if (other.length) {
+                    // los de otros usuarios (root, servicios) piden la contraseña de administrador
+                    Ui.authHint = "Para finalizar " + e.name + ".";
+                    Quickshell.execDetached(["pkexec", "kill", "-TERM"].concat(other));
+                }
+                asking = null;
+                selKey = "";
+            }
+
+            ListModel { id: rowsModel }
+
+            // búsqueda y recuento
+            Item {
+                id: tools
+                anchors { left: parent.left; right: parent.right; top: parent.top }
+                height: 36
+                Rectangle {
+                    id: search
+                    width: Math.min(320, parent.width - 160); height: 36; radius: 10
+                    color: Theme.alpha(Theme.text, 0.06)
+                    border { width: searchInput.activeFocus || Theme.contrast ? 1 : 0; color: searchInput.activeFocus ? Theme.accent : Theme.border }
+                    Glyph { id: lens; x: 12; anchors.verticalCenter: parent.verticalCenter; name: "search"; color: Theme.dim }
+                    TextInput {
+                        id: searchInput
+                        anchors { left: lens.right; leftMargin: 9; right: clearBtn.left; rightMargin: 4; top: parent.top; bottom: parent.bottom }
+                        verticalAlignment: TextInput.AlignVCenter
+                        clip: true
+                        color: Theme.text; selectionColor: Theme.alpha(Theme.accent, 0.4); selectedTextColor: Theme.text
+                        font { family: Theme.ui; pixelSize: Theme.px(13.5) }
+                        Accessible.role: Accessible.EditableText
+                        Accessible.name: "Buscar procesos por nombre o PID"
+                        onTextChanged: procView.filter = text
+                        Keys.onEscapePressed: event => { if (text !== "") text = ""; else event.accepted = false; }
+                        Text {
+                            visible: !parent.text
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Buscar por nombre o PID…"
+                            color: Theme.dim; font: parent.font
+                        }
+                    }
+                    Item {
+                        id: clearBtn
+                        visible: searchInput.text !== ""
+                        anchors { right: parent.right; rightMargin: 5; verticalCenter: parent.verticalCenter }
+                        width: visible ? 26 : 0; height: 26
+                        Accessible.role: Accessible.Button
+                        Accessible.name: "Borrar la búsqueda"
+                        Accessible.onPressAction: searchInput.text = ""
+                        Glyph { anchors.centerIn: parent; name: "x"; size: 14; color: Theme.dim }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: searchInput.text = "" }
+                    }
+                }
+                Text {
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    text: !win.s ? "midiendo…" : procView.filter.trim() !== "" ? procView.shown + " de " + win.s.procs.length + " procesos"
+                        : win.s.procs.length + " procesos · " + win.s.threads + " hilos"
+                    color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12.5); features: { "tnum": 1 } }
                 }
             }
 
             // cabecera de la tabla
-            Row {
+            Item {
                 id: thead
-                anchors { left: parent.left; right: parent.right; top: search.bottom; topMargin: 14 }
-                height: 30
-                readonly property real wName: width - 3 * 120
-                Head { width: thead.wName; text: "Nombre"; key: "name"; alignRight: false }
-                Head { width: 120; text: "PID"; key: "pid" }
-                Head { width: 120; text: "CPU"; key: "cpu" }
-                Head { width: 120; text: "Memoria"; key: "mem" }
+                anchors { left: parent.left; right: parent.right; top: tools.bottom; topMargin: 10 }
+                height: 32
+                Row {
+                    anchors { fill: parent; leftMargin: 64; rightMargin: 6 }
+                    Head { width: parent.width - 2 * 120 - 104; text: "Nombre"; key: "name"; alignRight: false }
+                    Head { width: 120; text: "CPU"; key: "cpu" }
+                    Head { width: 120; text: "Memoria"; key: "mem" }
+                }
+                Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: Theme.alpha(Theme.text, Theme.contrast ? 0.5 : 0.1) }
             }
-            Rectangle { id: theadLine; anchors { left: parent.left; right: parent.right; top: thead.bottom } height: 1; color: Theme.line }
 
             ListView {
                 id: list
-                anchors { left: parent.left; right: parent.right; top: theadLine.bottom; bottom: footer.top; bottomMargin: 10 }
+                anchors { left: parent.left; right: parent.right; top: thead.bottom; bottom: parent.bottom }
                 clip: true
-                model: procView.rows
+                model: rowsModel
                 boundsBehavior: Flickable.StopAtBounds
-                delegate: Rectangle {
+                bottomMargin: 10
+                delegate: Item {
                     id: row
-                    required property var modelData
-                    readonly property bool sel: modelData.pid === procView.selectedPid
-                    width: list.width; height: 36; radius: 8
-                    color: sel ? Theme.alpha(Theme.accent, Theme.light ? 0.14 : 0.13) : rowArea.containsMouse ? Theme.hover : "transparent"
-                    // la intensidad del uso de CPU tiñe suavemente la celda, como en Windows
-                    Rectangle {
-                        x: thead.wName; width: 3 * 120; height: parent.height
-                        color: "transparent"
-                        Rectangle {
-                            x: 120; width: 120; height: parent.height; radius: 6
-                            color: Theme.alpha(Theme.accent, Math.min(0.35, row.modelData.cpu / 100 * 0.6))
-                        }
+                    required property string t
+                    required property string key
+                    required property string name
+                    required property string meta
+                    required property real cpu
+                    required property real mem
+                    required property string icon
+                    required property bool own
+                    required property bool group
+                    required property bool open
+                    required property bool child
+                    required property bool killable
+                    readonly property bool label: t === "label"
+                    readonly property bool sel: !label && key === procView.selKey
+                    width: list.width; height: label ? 30 : 40
+
+                    // rótulo de sección
+                    Text {
+                        visible: row.label
+                        x: 8; y: 12
+                        text: row.name; color: Theme.dim
+                        font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.DemiBold }
                     }
-                    Row {
+
+                    Rectangle {
+                        visible: !row.label
                         anchors.fill: parent
-                        Text {
-                            width: thead.wName; height: parent.height; leftPadding: 12; rightPadding: 12
-                            verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight
-                            text: row.modelData.name; color: Theme.text
-                            font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.Medium }
+                        radius: 9
+                        color: row.sel ? Theme.alpha(Theme.accent, 0.13) : rowArea.containsMouse ? Theme.hover : "transparent"
+                        Accessible.role: Accessible.ListItem
+                        Accessible.name: row.name + (row.meta ? ", " + row.meta : "") + ", CPU " + win.fmt(row.cpu, 1) + " %, memoria " + win.memStr(row.mem)
+                        Accessible.selected: row.sel
+                        MouseArea {
+                            id: rowArea
+                            anchors.fill: parent; hoverEnabled: true
+                            onClicked: procView.selKey = row.key
+                            onDoubleClicked: if (row.group) procView.toggle(row.key.slice(2))
                         }
-                        Repeater {
-                            model: [String(row.modelData.pid), win.fmt(row.modelData.cpu, 1) + " %", win.memStr(row.modelData.mem)]
+                        // flecha de desplegar
+                        Item {
+                            x: 4; width: 22; height: parent.height
+                            visible: row.group
+                            Accessible.role: Accessible.Button
+                            Accessible.name: (row.open ? "Plegar " : "Desplegar ") + row.name
+                            Accessible.onPressAction: procView.toggle(row.key.slice(2))
+                            Glyph { anchors.centerIn: parent; name: "chevron"; size: 14; color: Theme.dim; rotation: row.open ? 90 : 0 }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: procView.toggle(row.key.slice(2)) }
+                        }
+                        // icono de la app (los propios, de trazo, teñidos)
+                        Item {
+                            id: tile
+                            visible: !row.child
+                            x: 28; width: 26; height: 26
+                            anchors.verticalCenter: parent.verticalCenter
+                            Rectangle { visible: row.own; anchors.fill: parent; radius: 8; color: Theme.alpha(Theme.text, 0.08) }
+                            Image {
+                                visible: !row.own
+                                anchors.fill: parent
+                                source: row.own ? "" : row.icon
+                                sourceSize { width: 52; height: 52 }
+                                asynchronous: true
+                            }
+                            Image {
+                                visible: row.own
+                                anchors.centerIn: parent
+                                width: 16; height: 16
+                                source: row.own ? row.icon : ""
+                                sourceSize { width: 32; height: 32 }
+                                layer.enabled: true
+                                layer.effect: MultiEffect { colorization: 1; colorizationColor: row.key === "g:d" ? Theme.accent : Theme.dim }
+                            }
+                        }
+                        Text {
+                            id: nameText
+                            anchors { left: parent.left; leftMargin: row.child ? 80 : 64; verticalCenter: parent.verticalCenter }
+                            width: Math.min(implicitWidth, Math.max(40, cpuCell.x - x - 12 - (metaText.visible ? Math.min(metaText.implicitWidth + 10, 110) : 0)))
+                            elide: Text.ElideRight
+                            text: row.name
+                            color: row.child ? Theme.alpha(Theme.text, 0.82) : Theme.text
+                            font { family: Theme.ui; pixelSize: Theme.px(14); weight: row.child ? Font.Normal : Font.Medium }
+                        }
+                        Text {
+                            id: metaText
+                            visible: text !== ""
+                            anchors { left: nameText.right; leftMargin: 10; baseline: nameText.baseline; right: cpuCell.left; rightMargin: 12 }
+                            elide: Text.ElideRight
+                            text: row.meta
+                            color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12.5); features: { "tnum": 1 } }
+                        }
+                        // la intensidad del uso de CPU tiñe la celda, como en Windows
+                        Rectangle {
+                            id: cpuCell
+                            anchors { right: memCell.left; verticalCenter: parent.verticalCenter }
+                            width: 120; height: 28; radius: 7
+                            color: Theme.alpha(Theme.accent, row.cpu <= 0 ? 0 : Math.min(0.4, Math.sqrt(row.cpu / 100) * 1.2))
                             Text {
-                                required property string modelData
-                                width: 120; height: parent.height; rightPadding: 12
-                                horizontalAlignment: Text.AlignRight; verticalAlignment: Text.AlignVCenter
-                                text: modelData; color: Theme.dim
-                                font { family: Theme.mono; pixelSize: Theme.px(13); features: { "tnum": 1 } }
+                                anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                                text: win.fmt(row.cpu, 1) + " %"
+                                color: Theme.alpha(Theme.text, 0.86); font { family: Theme.mono; pixelSize: Theme.px(12.5) }
+                            }
+                        }
+                        Text {
+                            id: memCell
+                            anchors { right: endCell.left; verticalCenter: parent.verticalCenter }
+                            width: 120; rightPadding: 12
+                            horizontalAlignment: Text.AlignRight
+                            text: win.memStr(row.mem)
+                            color: Theme.alpha(Theme.text, 0.86); font { family: Theme.mono; pixelSize: Theme.px(12.5) }
+                        }
+                        // «Finalizar», en la fila elegida
+                        Item {
+                            id: endCell
+                            anchors { right: parent.right; rightMargin: 6 }
+                            width: 104; height: parent.height
+                            Rectangle {
+                                visible: row.sel && row.killable
+                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                width: endLabel.implicitWidth + 24; height: 28; radius: 8
+                                color: Theme.alpha(win.danger, endArea.containsMouse ? 0.26 : 0.15)
+                                border { width: Theme.contrast ? 1 : 0; color: win.danger }
+                                Accessible.role: Accessible.Button
+                                Accessible.name: "Finalizar " + row.name
+                                Accessible.onPressAction: procView.finish(row.key)
+                                Text { id: endLabel; anchors.centerIn: parent; text: "Finalizar"; color: win.danger; font { family: Theme.ui; pixelSize: Theme.px(12.5); weight: Font.DemiBold } }
+                                MouseArea { id: endArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: procView.finish(row.key) }
                             }
                         }
                     }
-                    MouseArea { id: rowArea; anchors.fill: parent; hoverEnabled: true; onClicked: procView.selectedPid = row.modelData.pid }
                 }
             }
+            Text {
+                visible: !!win.s && rowsModel.count === 0
+                anchors { horizontalCenter: parent.horizontalCenter; top: thead.bottom; topMargin: 40 }
+                text: "Ningún proceso coincide con la búsqueda."
+                color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(14) }
+            }
+        }
 
-            // pie: recuento y finalizar
-            Item {
-                id: footer
-                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                height: 40
-                Text {
-                    anchors { left: parent.left; leftMargin: 4; verticalCenter: parent.verticalCenter }
-                    text: win.s ? procView.rows.length + " procesos · " + win.s.threads + " hilos · CPU " + win.fmt(win.s.cpu, 0) + " % · memoria " + win.fmt(win.memUsed * 100 / win.memTotal, 0) + " %" : ""
-                    color: Theme.dim; font { family: Theme.mono; pixelSize: Theme.px(12) }
-                }
-                Rectangle {
-                    id: endBtn
-                    readonly property bool enabled: procView.selected !== null
-                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                    width: endLabel.implicitWidth + 32; height: 38; radius: 10
-                    opacity: enabled ? 1 : 0.45
-                    color: enabled && endArea.containsMouse ? Qt.darker(Theme.accent, Theme.light ? 1.12 : 1.08) : Theme.accent
+        // confirmación antes de finalizar algo del sistema o el propio escritorio
+        Rectangle {
+            visible: !!procView.asking && win.tab === "procs"
+            anchors.fill: parent
+            color: Theme.alpha(Theme.window, 0.72)
+            MouseArea { anchors.fill: parent; hoverEnabled: true; onClicked: procView.asking = null; onWheel: wheel => wheel.accepted = true }
+            Rectangle {
+                anchors.centerIn: parent
+                width: Math.min(440, parent.width - 48); height: askCol.height + 44
+                radius: 16
+                color: Theme.light ? "#ffffff" : "#15171e"
+                border { width: 1; color: Theme.border }
+                MouseArea { anchors.fill: parent }
+                Column {
+                    id: askCol
+                    anchors { left: parent.left; right: parent.right; top: parent.top; margins: 22 }
+                    spacing: 10
                     Text {
-                        id: endLabel
-                        anchors.centerIn: parent
-                        text: procView.selected ? "Finalizar " + procView.selected.name : "Finalizar tarea"
-                        color: Theme.onAccent; font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.DemiBold }
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: procView.asking ? "¿Finalizar " + procView.asking.name + "?" : ""
+                        color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(17); weight: Font.DemiBold }
                     }
-                    MouseArea {
-                        id: endArea
-                        anchors.fill: parent; hoverEnabled: true
-                        cursorShape: endBtn.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                        onClicked: if (endBtn.enabled) {
-                            Quickshell.execDetached(["kill", "-TERM", String(procView.selectedPid)]);
-                            procView.selectedPid = -1;
-                        }
+                    Text {
+                        width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.3
+                        text: !procView.asking ? ""
+                            : procView.asking.desktop ? "Es el escritorio de Blakzen: se cerrará la sesión y perderás lo que no hayas guardado en las apps abiertas."
+                            : "Es un servicio del sistema: sin él, el equipo puede quedarse sin red, sin sonido o dejar de responder hasta reiniciar. Te pedirá la contraseña de administrador."
+                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13.5) }
+                    }
+                    Item { width: 1; height: 4 }
+                    Row {
+                        anchors.right: parent.right
+                        spacing: 8
+                        DlgBtn { text: "Cancelar"; onClicked: procView.asking = null }
+                        DlgBtn { text: "Finalizar"; danger: true; onClicked: procView.kill(procView.asking) }
                     }
                 }
             }
         }
+    }
+
+    function batStatus(st) {
+        return ({ "Charging": "Cargando", "Discharging": "Descargando", "Full": "Cargada", "Not charging": "Sin cargar", "Unknown": "Desconocido" })[st] || st || "";
     }
 }

@@ -12,44 +12,76 @@ FloatingWindow {
     id: win
     title: "Ajustes"
     visible: Ui.settingsOpen
-    implicitWidth: 980
-    implicitHeight: 680
+    implicitWidth: 1180
+    implicitHeight: 780
     // por debajo de esto la barra lateral no deja sitio al contenido
     minimumSize: Qt.size(720, 480)
     color: Theme.window
-    onVisibleChanged: if (!visible) Ui.settingsOpen = false; else { Qt.callLater(focusRail); Updates.readHistory(); }
+    onVisibleChanged: if (!visible) Ui.settingsOpen = false; else { query = ""; Qt.callLater(() => focusRail(true)); Updates.readHistory(); }
     // al abrir, el teclado empieza en la sección actual de la barra lateral
-    function focusRail() {
-        const it = railList.itemAt(sections.findIndex(x => x.key === section));
-        if (it) it.forceActiveFocus();
+    function focusRail(quiet) {
+        if (quiet) lastMouse = Date.now();
+        if (section === "cuenta" && query === "") { accountRow.forceActiveFocus(); return; }
+        const it = railList.itemAt(railModel.findIndex(x => x.key === section));
+        if (it) it.take(); else searchInput.forceActiveFocus();
     }
 
+    // Las secciones, en los grupos de la barra lateral. «words» son las palabras por las que también las
+    // encuentra el buscador (lo que hay dentro de cada una). La cuenta no va en la lista: tiene su fila arriba.
     readonly property var sections: [
-        { key: "cuenta", name: "Cuenta", icon: "user" },
-        { key: "red", name: "Red", icon: "wifi-3" },
-        { key: "bluetooth", name: "Bluetooth", icon: "bluetooth" },
-        { key: "impresoras", name: "Impresoras", icon: "printer" },
-        { key: "pantalla", name: "Pantalla", icon: "display" },
-        { key: "sonido", name: "Sonido", icon: "volume" },
-        { key: "notificaciones", name: "Notificaciones", icon: "bell" },
-        { key: "energia", name: "Energía", icon: "bolt" },
-        { key: "apariencia", name: "Apariencia", icon: "palette" },
-        { key: "panel", name: "Panel rápido", icon: "toggles" },
-        { key: "accesibilidad", name: "Accesibilidad", icon: "accessibility" },
-        { key: "ventanas", name: "Ventanas", icon: "windows" },
-        { key: "teclado", name: "Teclado y ratón", icon: "keyboard" },
-        { key: "fecha", name: "Idioma y hora", icon: "clock" },
-        { key: "apps", name: "Apps por defecto", icon: "apps" },
-        { key: "copias", name: "Copias", icon: "backup" },
-        { key: "actualizaciones", name: "Actualizaciones", icon: "restart" },
-        { key: "dispositivos", name: "Dispositivos", icon: "chip" },
-        { key: "acerca", name: "Sistema", icon: "info" }
+        { key: "cuenta", name: "Cuenta", icon: "user", group: "", words: "usuario nombre contraseña clave perfil administrador sesión" },
+        { key: "red", name: "Red", icon: "wifi-3", group: "Conexiones", words: "wifi wi-fi internet cable ethernet vpn wireguard openvpn red oculta redes conexión contraseña del wifi" },
+        { key: "bluetooth", name: "Bluetooth", icon: "bluetooth", group: "Conexiones", words: "auriculares altavoz mando ratón teclado inalámbrico emparejar dispositivos cerca" },
+        { key: "impresoras", name: "Impresoras", icon: "printer", group: "Conexiones", words: "imprimir impresora cola usb dirección ip escáner página de prueba" },
+        { key: "pantalla", name: "Pantalla", icon: "display", group: "Equipo", words: "resolución escala tamaño hercios hz frecuencia monitor brillo luz nocturna filtro azul noche temperatura de color" },
+        { key: "sonido", name: "Sonido", icon: "volume", group: "Equipo", words: "volumen altavoces auriculares micrófono salida entrada audio silencio" },
+        { key: "energia", name: "Energía", icon: "bolt", group: "Equipo", words: "batería suspender apagar pantalla reposo ahorro tapa botón de encendido rendimiento hibernar" },
+        { key: "teclado", name: "Teclado y ratón", icon: "keyboard", group: "Equipo", words: "distribución idioma del teclado panel táctil touchpad velocidad del puntero aceleración desplazamiento natural tocar para pulsar" },
+        { key: "dispositivos", name: "Dispositivos", icon: "chip", group: "Equipo", words: "controladores drivers nvidia gráfica firmware hardware componentes tarjeta" },
+        { key: "apariencia", name: "Apariencia", icon: "palette", group: "Personalizar", words: "modo claro oscuro automático tema color de acento fondo de pantalla foto wallpaper barra ocultar la barra" },
+        { key: "panel", name: "Panel rápido", icon: "toggles", group: "Personalizar", words: "casillas barras orden interruptores accesos panel de la hora" },
+        { key: "ventanas", name: "Ventanas", icon: "windows", group: "Personalizar", words: "mosaico libres ordenar atajos de teclado teclas escritorios colocar" },
+        { key: "notificaciones", name: "Notificaciones", icon: "bell", group: "Personalizar", words: "avisos no molestar silenciar apps segundo plano bandeja sonidos" },
+        { key: "accesibilidad", name: "Accesibilidad", icon: "accessibility", group: "Personalizar", words: "texto grande tamaño del texto contraste lupa zoom lector de pantalla orca animaciones movimiento" },
+        { key: "fecha", name: "Idioma y hora", icon: "clock", group: "Sistema", words: "fecha zona horaria reloj idioma español inglés hora automática región" },
+        { key: "apps", name: "Apps por defecto", icon: "apps", group: "Sistema", words: "navegador correo enlaces carpetas archivos fotos vídeos música pdf abrir con predeterminadas" },
+        { key: "copias", name: "Copias", icon: "backup", group: "Sistema", words: "copia de seguridad respaldo backup disco usb restaurar volver atrás instantáneas cifrar" },
+        { key: "actualizaciones", name: "Actualizaciones", icon: "restart", group: "Sistema", words: "actualizar sistema apps firmware historial paquetes versión nueva reiniciar" },
+        { key: "acerca", name: "Sistema", icon: "info", group: "Sistema", words: "acerca de información nombre del equipo versión procesador memoria disco gráfica informe de errores instalar blakzen linux hyprland" }
     ]
     readonly property string section: Ui.settingsSection
+    readonly property string sectionName: (sections.find(x => x.key === section) || { name: "Ajustes" }).name
     // si el foco estaba en la barra lateral, sigue a la sección elegida (también al cambiarla desde fuera)
     onSectionChanged: {
+        // (el foco dentro de la ventana, aunque ahora mismo el teclado esté en otra)
+        if (accountRow.focus) { Qt.callLater(() => focusRail()); return; }
         for (let i = 0; i < railList.count; i++)
-            if (railList.itemAt(i)?.activeFocus) { Qt.callLater(focusRail); break; }
+            if (railList.itemAt(i)?.focused) { Qt.callLater(() => focusRail()); break; }
+    }
+    function open(key) { Ui.settingsSection = key; win.actionError = ""; flick.contentY = 0; }
+
+    // ── buscador de la barra lateral ──
+    // sin tildes ni mayúsculas: «energia» encuentra «Energía»
+    function norm(t) { return String(t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
+    property string query: ""
+    readonly property var railModel: {
+        const q = norm(query).trim().split(/\s+/).filter(w => w);
+        if (!q.length) {
+            let last = "";
+            return sections.filter(x => x.group).map(x => {
+                const head = x.group !== last ? x.group : "";
+                last = x.group;
+                return { key: x.key, name: x.name, icon: x.icon, head: head };
+            });
+        }
+        // primero las que coinciden por el nombre, luego las que lo hacen por lo que contienen
+        const byName = [], byWords = [];
+        for (const x of sections) {
+            const n = norm(x.name), all = n + " " + norm(x.words);
+            if (q.every(w => n.indexOf(w) >= 0)) byName.push(x);
+            else if (q.every(w => all.indexOf(w) >= 0)) byWords.push(x);
+        }
+        return byName.concat(byWords).map(x => ({ key: x.key, name: x.name, icon: x.icon, head: "" }));
     }
 
     // ── teclado y lector de pantalla ──
@@ -58,14 +90,26 @@ FloatingWindow {
     function rowTitle(item) { const r = rowOf(item); return r ? r.title : ""; }
     function rowText(item) { const r = rowOf(item); return r ? r.subtitle : ""; }
     // al llegar con Tab a un control fuera de la vista, la página se desplaza hasta él
+    // (la de la sección, o la lista de la barra lateral si el control es de ella)
     function reveal(item) {
-        if (!item || !flick.contentItem) return;
-        const p = item.mapToItem(flick.contentItem, 0, 0);
-        if (p.y < flick.contentY + 12) flick.contentY = Math.max(0, p.y - 24);
-        else if (p.y + item.height > flick.contentY + flick.height - 12)
-            flick.contentY = Math.min(Math.max(0, flick.contentHeight - flick.height), p.y + item.height - flick.height + 24);
+        if (!item) return;
+        let f = null;
+        for (let p = item.parent; p && !f; p = p.parent) f = p === flick.contentItem ? flick : p === railFlick.contentItem ? railFlick : null;
+        if (!f) return;
+        const p = item.mapToItem(f.contentItem, 0, 0);
+        if (p.y < f.contentY + 12) f.contentY = Math.max(0, p.y - 24);
+        else if (p.y + item.height > f.contentY + f.height - 12)
+            f.contentY = Math.min(Math.max(0, f.contentHeight - f.height), p.y + item.height - f.height + 24);
     }
+    // cuándo se usó el ratón por última vez (o se abrió la ventana): el foco que llega justo después no es del teclado
+    property real lastMouse: 0
+    property var lastFocused: null
     function shows(key) { return win.visible && win.section === key; }
+
+    // rojo de los errores y avisos, legible también sobre el tema claro
+    readonly property color bad: Theme.light ? "#c4302b" : "#ff8a8a"
+    // ancho de una miniatura de fondo: cuatro por fila
+    readonly property int thumbW: Math.floor((page.width - 36) / 4)
 
     readonly property var es: Qt.locale("es_ES")
     function fmt(x, d) { return Number(x).toLocaleString(es, 'f', d); }
@@ -167,6 +211,13 @@ FloatingWindow {
         layer.effect: MultiEffect { colorization: 1; colorizationColor: ic.tint }
     }
 
+    // marca de lo elegido en las tarjetas (modo, fondo): un círculo relleno con el visto dentro
+    component Chosen: Rectangle {
+        width: 20; height: 20; radius: 10
+        color: Theme.accent
+        Icon { anchors.centerIn: parent; width: 12; height: 12; source: Qt.resolvedUrl("icons/check-bold.svg"); tint: Theme.onAccent }
+    }
+
     // miniatura de un fondo (de Blakzen, una foto, el lienzo o una foto propia); al pulsarla pasa a ser el fondo.
     // Las fotos añadidas desde aquí llevan una × para quitarlas.
     component WallThumb: Column {
@@ -174,13 +225,12 @@ FloatingWindow {
         required property var modelData
         readonly property bool on: Fondos.resolve(Prefs.data.wallpaper) === modelData.key
         readonly property bool removable: modelData.removable === true
-        spacing: 6
+        width: win.thumbW
+        spacing: 8
         Rectangle {
             id: wtFrame
-            width: 156; height: 98; radius: 12
+            width: parent.width; height: Math.round(width * 10 / 16); radius: 10
             color: Theme.bg
-            clip: true
-            border { width: wt.on ? 2 : 1; color: wt.on ? Theme.accent : Theme.alpha(Theme.text, 0.12) }
             activeFocusOnTab: true
             Accessible.role: Accessible.RadioButton
             Accessible.name: wt.modelData.name
@@ -190,22 +240,31 @@ FloatingWindow {
             Keys.onSpacePressed: Prefs.data.wallpaper = wt.modelData.key
             Keys.onReturnPressed: Prefs.data.wallpaper = wt.modelData.key
             FocusRing {}
-            Image {
-                anchors { fill: parent; margins: parent.border.width }
-                visible: wt.modelData.thumb !== ""
-                source: wt.modelData.thumb
-                sourceSize { width: 312; height: 196 }
-                fillMode: Image.PreserveAspectCrop
-                asynchronous: true
+            // la imagen (o el dibujo del lienzo), recortada con las esquinas del marco
+            Item {
+                anchors.fill: parent
+                layer.enabled: true
+                layer.effect: MultiEffect { maskEnabled: true; maskSource: wtMask }
+                Image {
+                    anchors.fill: parent
+                    visible: wt.modelData.thumb !== ""
+                    source: wt.modelData.thumb
+                    sourceSize { width: 344; height: 216 }
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                }
+                // el lienzo: su dibujo en pequeño, con el acento actual
+                Rectangle {
+                    visible: wt.modelData.thumb === ""
+                    anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 58 }
+                    width: 260; height: 260; radius: 130
+                    color: "transparent"
+                    border { width: 1.5; color: Theme.alpha(Theme.accent, 0.6) }
+                }
             }
-            // el lienzo: su dibujo en pequeño, con el acento actual
-            Rectangle {
-                visible: wt.modelData.thumb === ""
-                anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 58 }
-                width: 260; height: 260; radius: 130
-                color: "transparent"
-                border { width: 1.5; color: Theme.alpha(Theme.accent, 0.6) }
-            }
+            Rectangle { id: wtMask; anchors.fill: parent; radius: wtFrame.radius; visible: false; layer.enabled: true }
+            // sin borde propio se perdería sobre la ventana una foto clara (o una oscura)
+            Rectangle { anchors.fill: parent; radius: wtFrame.radius; color: "transparent"; border { width: 1; color: Theme.contrast ? Theme.border : Theme.alpha(Theme.text, 0.10) } }
             MouseArea {
                 id: wtArea
                 anchors.fill: parent
@@ -213,12 +272,24 @@ FloatingWindow {
                 cursorShape: Qt.PointingHandCursor
                 onClicked: Prefs.data.wallpaper = wt.modelData.key
             }
+            // la marca de la elegida (no es un Chosen: un componente en línea dentro de otro que ya usa Icon no carga)
             Rectangle {
-                visible: wt.removable && (wtArea.containsMouse || wtX.containsMouse)
-                anchors { top: parent.top; right: parent.right; margins: 6 }
+                visible: wt.on
+                anchors { top: parent.top; right: parent.right; margins: 8 }
+                width: 20; height: 20; radius: 10
+                color: Theme.accent
+                Icon { anchors.centerIn: parent; width: 12; height: 12; source: Qt.resolvedUrl("icons/check-bold.svg"); tint: Theme.onAccent }
+            }
+            // quitar una foto propia: a la izquierda, para no pisar la marca de la elegida
+            Rectangle {
+                visible: wt.removable && (wtArea.containsMouse || wtX.containsMouse || wtFrame.activeFocus)
+                anchors { top: parent.top; left: parent.left; margins: 7 }
                 width: 22; height: 22; radius: 11
-                color: wtX.containsMouse ? Theme.alpha("#000000", 0.75) : Theme.alpha("#000000", 0.5)
-                Text { anchors.centerIn: parent; text: "×"; color: "white"; font { family: Theme.ui; pixelSize: 15; weight: Font.DemiBold } }
+                color: wtX.containsMouse ? Theme.alpha("#000000", 0.8) : Theme.alpha("#000000", 0.55)
+                Accessible.role: Accessible.Button
+                Accessible.name: "Quitar la foto " + wt.modelData.name
+                Accessible.onPressAction: win.removeOwnPhoto(wt.modelData.key)
+                Icon { anchors.centerIn: parent; width: 12; height: 12; source: Qt.resolvedUrl("icons/x.svg"); tint: "#ffffff" }
                 MouseArea {
                     id: wtX
                     anchors { fill: parent; margins: -4 }
@@ -229,22 +300,21 @@ FloatingWindow {
             }
         }
         Text {
-            width: 156
+            width: parent.width
             elide: Text.ElideMiddle
-            horizontalAlignment: Text.AlignHCenter
             text: wt.modelData.name
-            color: wt.on ? Theme.accent : Theme.text
-            font { family: Theme.ui; pixelSize: Theme.px(13); weight: wt.on ? Font.DemiBold : Font.Normal }
+            color: wt.on ? Theme.text : Theme.dim
+            font { family: Theme.ui; pixelSize: Theme.px(12.5); weight: wt.on ? Font.DemiBold : Font.Normal }
         }
     }
 
     // título de cada sección de fondos («Blakzen», «Montañas»…)
     component WallSection: Text {
-        topPadding: 6
+        topPadding: 2
         color: Theme.text
         Accessible.role: Accessible.Heading
         Accessible.name: text
-        font { family: Theme.ui; pixelSize: Theme.px(15); weight: Font.DemiBold }
+        font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.DemiBold }
     }
 
     // aro del control que tiene el foco del teclado
@@ -253,36 +323,52 @@ FloatingWindow {
         radius: (parent && parent.radius !== undefined ? parent.radius : 8) + 3
         color: "transparent"
         border { width: 2; color: Theme.accent }
-        visible: parent ? parent.activeFocus : false
+        // solo si el foco llegó con el teclado: al abrir la ventana o al pinchar no se dibuja
+        id: ring
+        property bool keys: false
+        Connections {
+            target: ring.parent
+            // al volver a la ventana el foco regresa al mismo control: eso no cuenta como llegar con el teclado
+            function onActiveFocusChanged() {
+                if (!ring.parent.activeFocus) return;
+                if (win.lastFocused !== ring.parent) ring.keys = Date.now() - win.lastMouse > 200;
+                win.lastFocused = ring.parent;
+            }
+        }
+        visible: parent ? parent.activeFocus && keys : false
         onVisibleChanged: if (visible) win.reveal(parent)
     }
 
     component Label: Text {
         color: Theme.dim
         topPadding: 10
-        font { family: Theme.mono; pixelSize: Theme.px(11); weight: Font.Medium; letterSpacing: 1.3; capitalization: Font.AllUppercase }
+        leftPadding: 2
+        Accessible.role: Accessible.Heading
+        Accessible.name: text
+        font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.DemiBold }
     }
 
-    component Title: Column {
+    // explicación de la página (su título va fijo en la cabecera de la ventana)
+    component Title: Text {
         property string title
         property string subtitle
-        Accessible.role: Accessible.Heading
-        Accessible.name: title
-        Accessible.description: subtitle
-        spacing: 6
+        visible: subtitle !== ""
         width: parent ? parent.width : 400
-        bottomPadding: 6
-        Text { text: parent.title; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(26); weight: Font.Bold } }
-        Text { text: parent.subtitle; visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; color: Theme.dim; lineHeight: 1.25; font { family: Theme.ui; pixelSize: Theme.px(14) } }
+        bottomPadding: 4
+        text: subtitle
+        wrapMode: Text.WordWrap
+        color: Theme.dim
+        lineHeight: 1.25
+        font { family: Theme.ui; pixelSize: Theme.px(13.5) }
     }
 
     component Card: Rectangle {
         default property alias content: inner.data
         width: parent ? parent.width : 600
         height: inner.implicitHeight
-        radius: 14
+        radius: 12
         color: Theme.alpha(Theme.text, Theme.light ? 0.035 : 0.04)
-        border { width: 1; color: Theme.contrast ? Theme.border : Theme.alpha(Theme.text, 0.06) }
+        border { width: Theme.contrast ? 1 : 0; color: Theme.border }
         Column { id: inner; width: parent.width }
     }
 
@@ -300,6 +386,7 @@ FloatingWindow {
         property bool first: false
         readonly property bool isSettingRow: true
         default property alias control: slot.data
+        property alias gap: slot.spacing
         width: parent ? parent.width : 600
         // si el control es ancho (con el texto grande, sobre todo), va debajo del texto y no lo aplasta
         readonly property bool stacked: slot.implicitWidth > (width - 32) * 0.45
@@ -332,7 +419,7 @@ FloatingWindow {
         signal picked()
         width: parent ? parent.width : 600
         height: 46
-        radius: 14
+        radius: 12
         color: opArea.containsMouse ? Theme.hover : "transparent"
         activeFocusOnTab: true
         Accessible.role: Accessible.RadioButton
@@ -348,7 +435,7 @@ FloatingWindow {
         Text {
             anchors { left: parent.left; leftMargin: 16; right: opDetail.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
             text: op.title; elide: Text.ElideRight
-            color: op.selected ? Theme.accent : Theme.text
+            color: Theme.text
             font { family: Theme.ui; pixelSize: Theme.px(14); weight: op.selected ? Font.DemiBold : Font.Normal }
         }
         Text {
@@ -496,9 +583,9 @@ FloatingWindow {
                 Keys.onSpacePressed: seg.picked(modelData.value)
                 Keys.onReturnPressed: seg.picked(modelData.value)
                 FocusRing {}
-                color: on ? Theme.alpha(Theme.accent, 0.16) : segArea.containsMouse ? Theme.hover : Theme.alpha(Theme.text, 0.05)
-                border { width: 1; color: on ? Theme.alpha(Theme.accent, 0.5) : "transparent" }
-                Text { id: segText; anchors.centerIn: parent; text: modelData.label; color: on ? Theme.accent : Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.Medium } }
+                // el elegido, teñido y sin contorno
+                color: on ? Theme.alpha(Theme.accent, Theme.contrast ? 0.3 : 0.16) : segArea.containsMouse ? Theme.hover : Theme.alpha(Theme.text, 0.05)
+                Text { id: segText; anchors.centerIn: parent; text: modelData.label; color: on ? Theme.accent : Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13); weight: on ? Font.DemiBold : Font.Medium } }
                 MouseArea { id: segArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: seg.picked(modelData.value) }
             }
         }
@@ -622,7 +709,7 @@ FloatingWindow {
         visible: text !== ""
         width: parent ? parent.width : 400
         wrapMode: Text.WordWrap
-        color: "#ff8a8a"
+        color: win.bad
         font { family: Theme.ui; pixelSize: Theme.px(13) }
     }
 
@@ -1037,90 +1124,226 @@ FloatingWindow {
         // sin ningún control con el foco (tras pinchar en una zona vacía), Tab vuelve a la barra lateral
         Keys.onTabPressed: win.focusRail()
         Keys.onBacktabPressed: win.focusRail()
+        // el ratón quita el aro del foco hasta que se vuelva a usar el teclado
+        PointHandler { onActiveChanged: win.lastMouse = Date.now() }
 
-        // barra lateral con las secciones
+        // Ctrl+F: al buscador
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_F && (event.modifiers & Qt.ControlModifier)) { searchInput.forceActiveFocus(); searchInput.selectAll(); event.accepted = true; }
+        }
+
+        // barra lateral: buscador, la cuenta y las secciones en cuatro grupos
         Rectangle {
             id: rail
             // panel redondeado dentro de la ventana, sin barra de título encima (WinChrome)
             anchors { left: parent.left; top: parent.top; bottom: parent.bottom; margins: 8 }
-            width: 232
-            radius: 10
+            width: 250
+            radius: 12
             color: Theme.sidebar
-            border { width: 1; color: Theme.sidebarEdge }
+            border { width: Theme.contrast ? 1 : 0; color: Theme.sidebarEdge }
 
-            Row {
-                x: 16; y: 18
-                spacing: 10
-                Icon { anchors.verticalCenter: parent.verticalCenter; source: Qt.resolvedUrl("icons/gear.svg"); tint: Theme.accent; width: 22; height: 22 }
-                Text { anchors.verticalCenter: parent.verticalCenter; text: "Ajustes"; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(17); weight: Font.Bold } }
+            // buscador: filtra por el nombre de la sección y por lo que contiene; Intro abre la primera
+            Rectangle {
+                id: searchBox
+                x: 10; y: 10
+                width: parent.width - 20; height: 34; radius: 9
+                color: Theme.alpha(Theme.text, Theme.light ? 0.055 : 0.06)
+                border { width: searchInput.activeFocus ? 2 : Theme.contrast ? 1 : 0; color: searchInput.activeFocus ? Theme.accent : Theme.border }
+                Icon { id: searchIcon; x: 10; anchors.verticalCenter: parent.verticalCenter; width: 16; height: 16; source: Qt.resolvedUrl("icons/search.svg"); tint: Theme.dim }
+                TextInput {
+                    id: searchInput
+                    anchors { left: searchIcon.right; leftMargin: 9; right: searchClear.visible ? searchClear.left : parent.right; rightMargin: 8; top: parent.top; bottom: parent.bottom }
+                    verticalAlignment: TextInput.AlignVCenter
+                    color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13.5) }
+                    selectionColor: Theme.alpha(Theme.accent, 0.35); selectedTextColor: Theme.text
+                    clip: true
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.EditableText
+                    Accessible.name: "Buscar en Ajustes"
+                    Accessible.description: win.query === "" ? "" : win.railModel.length ? win.railModel.length + " resultados. Intro abre " + win.railModel[0].name + "." : "Sin resultados."
+                    text: win.query
+                    onTextChanged: { if (win.query !== text) win.query = text; railFlick.contentY = 0; }
+                    // Intro abre la primera coincidencia; flecha abajo pasa a la lista; Esc borra la búsqueda
+                    onAccepted: if (win.query !== "" && win.railModel.length) { win.open(win.railModel[0].key); win.query = ""; Qt.callLater(() => win.focusRail()); }
+                    Keys.onDownPressed: { const it = railList.itemAt(0); if (it) it.take(); }
+                    Keys.onEscapePressed: event => { if (win.query !== "") win.query = ""; else event.accepted = false; }
+                    Text { visible: !parent.text; anchors.verticalCenter: parent.verticalCenter; text: "Buscar en Ajustes…"; color: Theme.dim; font: parent.font }
+                }
+                Rectangle {
+                    id: searchClear
+                    visible: win.query !== ""
+                    anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                    width: 22; height: 22; radius: 11
+                    color: clearArea.containsMouse ? Theme.alpha(Theme.text, 0.12) : "transparent"
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "Borrar la búsqueda"
+                    Accessible.onPressAction: win.query = ""
+                    Icon { anchors.centerIn: parent; width: 12; height: 12; source: Qt.resolvedUrl("icons/x.svg"); tint: Theme.dim }
+                    MouseArea { id: clearArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { win.query = ""; searchInput.forceActiveFocus(); } }
+                }
             }
 
-            Column {
-                x: 16; y: 84
-                width: parent.width - 32
-                spacing: 2
-                Repeater {
-                    id: railList
-                    model: win.sections
-                    Rectangle {
-                        id: railItem
-                        required property var modelData
-                        required property int index
-                        readonly property bool on: win.section === modelData.key
-                        width: parent.width; height: 40; radius: 10
-                        function pick() { Ui.settingsSection = modelData.key; win.actionError = ""; flick.contentY = 0; }
-                        // flechas: sección anterior o siguiente (y la abre); Tab: a su contenido
-                        activeFocusOnTab: on
-                        Accessible.role: Accessible.PageTab
-                        Accessible.name: modelData.name
-                        Accessible.selectable: true
-                        Accessible.selected: on
-                        Accessible.focusable: true
-                        Accessible.onPressAction: pick()
-                        Keys.onUpPressed: { const it = railList.itemAt(Math.max(0, index - 1)); it.pick(); it.forceActiveFocus(); }
-                        Keys.onDownPressed: { const it = railList.itemAt(Math.min(railList.count - 1, index + 1)); it.pick(); it.forceActiveFocus(); }
-                        Keys.onSpacePressed: pick()
-                        Keys.onReturnPressed: pick()
-                        FocusRing {}
-                        color: on ? Theme.alpha(Theme.text, Theme.light ? 0.07 : 0.08) : railArea.containsMouse ? Theme.hover : "transparent"
-                        Row {
-                            anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
-                            spacing: 12
-                            Icon {
-                                anchors.verticalCenter: parent.verticalCenter
-                                source: Qt.resolvedUrl("icons/" + modelData.icon + ".svg")
-                                tint: on ? Theme.accent : Theme.dim
-                                width: 18; height: 18
-                            }
+            // la cuenta: inicial, nombre y «Cuenta»; abre su sección
+            Rectangle {
+                id: accountRow
+                readonly property bool on: win.section === "cuenta"
+                readonly property string who: win.fullName || win.login
+                anchors { left: searchBox.left; right: searchBox.right; top: searchBox.bottom; topMargin: 8 }
+                height: 44; radius: 9
+                color: on ? Theme.alpha(Theme.accent, Theme.contrast ? 0.28 : 0.13) : accountArea.containsMouse ? Theme.hover : "transparent"
+                activeFocusOnTab: true
+                Accessible.role: Accessible.PageTab
+                Accessible.name: "Cuenta: " + who
+                Accessible.selectable: true
+                Accessible.selected: on
+                Accessible.focusable: true
+                Accessible.onPressAction: win.open("cuenta")
+                Keys.onSpacePressed: win.open("cuenta")
+                Keys.onReturnPressed: win.open("cuenta")
+                Keys.onUpPressed: searchInput.forceActiveFocus()
+                Keys.onDownPressed: { const it = railList.itemAt(0); if (it) { it.pick(); it.take(); } }
+                FocusRing {}
+                Rectangle {
+                    id: accountDot
+                    x: 8; anchors.verticalCenter: parent.verticalCenter
+                    width: 30; height: 30; radius: 15
+                    color: Theme.alpha(Theme.accent, 0.16)
+                    Text { anchors.centerIn: parent; text: accountRow.who.charAt(0).toUpperCase(); color: Theme.accent; font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.Bold } }
+                }
+                Column {
+                    anchors { left: accountDot.right; leftMargin: 10; right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                    Text { width: parent.width; elide: Text.ElideRight; text: accountRow.who; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13.5); weight: Font.DemiBold } }
+                    Text { text: "Cuenta"; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) } }
+                }
+                MouseArea { id: accountArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.open("cuenta") }
+            }
+
+            Flickable {
+                id: railFlick
+                anchors { left: searchBox.left; right: searchBox.right; top: accountRow.bottom; bottom: parent.bottom; bottomMargin: 10 }
+                contentHeight: railCol.implicitHeight
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                Column {
+                    id: railCol
+                    width: parent.width
+                    Text {
+                        visible: win.query !== "" && win.railModel.length === 0
+                        width: parent.width; topPadding: 14; leftPadding: 10; rightPadding: 10
+                        wrapMode: Text.WordWrap
+                        text: "Nada con «" + win.query.trim() + "»."
+                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
+                    }
+                    Item { visible: win.query !== "" && win.railModel.length > 0; width: 1; height: 8 }
+                    Repeater {
+                        id: railList
+                        model: win.railModel
+                        Item {
+                            id: railEntry
+                            required property var modelData
+                            required property int index
+                            readonly property bool on: win.section === modelData.key
+                            readonly property bool focused: railItem.focus
+                            readonly property int headH: modelData.head ? Math.max(26, railHead.implicitHeight) : 0
+                            width: railCol.width; height: headH + railItem.height
+                            function pick() { win.open(modelData.key); }
+                            function take() { railItem.forceActiveFocus(); }
+                            // etiqueta del grupo («Conexiones», «Equipo»…)
                             Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: modelData.name
-                                color: on ? Theme.text : Theme.dim
-                                font { family: Theme.ui; pixelSize: Theme.px(14); weight: on ? Font.DemiBold : Font.Normal }
+                                id: railHead
+                                visible: railEntry.modelData.head !== ""
+                                x: 10; topPadding: 9
+                                text: railEntry.modelData.head
+                                color: Theme.dim
+                                Accessible.role: Accessible.Heading
+                                Accessible.name: text
+                                font { family: Theme.ui; pixelSize: Theme.px(11.5); weight: Font.DemiBold }
                             }
-                        }
-                        MouseArea {
-                            id: railArea
-                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                            onClicked: railItem.pick()
+                            Rectangle {
+                                id: railItem
+                                y: railEntry.headH
+                                width: parent.width; height: Math.max(30, railName.implicitHeight + 10); radius: 8
+                                // flechas: sección anterior o siguiente (y la abre); Tab: a su contenido.
+                                // Con una búsqueda en marcha las flechas solo recorren los resultados, e Intro abre.
+                                activeFocusOnTab: railEntry.on || (win.query !== "" && railEntry.index === 0)
+                                Accessible.role: Accessible.PageTab
+                                Accessible.name: railEntry.modelData.name
+                                Accessible.selectable: true
+                                Accessible.selected: railEntry.on
+                                Accessible.focusable: true
+                                Accessible.onPressAction: railEntry.pick()
+                                function go(d) {
+                                    const i = railEntry.index + d;
+                                    if (i < 0) { if (win.query !== "") searchInput.forceActiveFocus(); else { win.open("cuenta"); accountRow.forceActiveFocus(); } return; }
+                                    const it = railList.itemAt(Math.min(railList.count - 1, i));
+                                    if (win.query === "") it.pick();
+                                    it.take();
+                                }
+                                Keys.onUpPressed: go(-1)
+                                Keys.onDownPressed: go(1)
+                                Keys.onSpacePressed: railEntry.pick()
+                                Keys.onReturnPressed: railEntry.pick()
+                                // escribir con el foco en la lista empieza una búsqueda
+                                Keys.onPressed: event => {
+                                    if (event.text.length === 1 && event.text > " " && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
+                                        searchInput.forceActiveFocus(); win.query += event.text; searchInput.cursorPosition = searchInput.text.length; event.accepted = true;
+                                    }
+                                }
+                                FocusRing { anchors.margins: -1 }
+                                // la elegida: fondo teñido de acento, sin contorno
+                                color: railEntry.on ? Theme.alpha(Theme.accent, Theme.contrast ? 0.28 : 0.13) : railArea.containsMouse ? Theme.hover : "transparent"
+                                Icon {
+                                    id: railIcon
+                                    x: 10; anchors.verticalCenter: parent.verticalCenter
+                                    source: Qt.resolvedUrl("icons/" + railEntry.modelData.icon + ".svg")
+                                    tint: railEntry.on ? Theme.accent : Theme.dim
+                                    width: 16; height: 16
+                                }
+                                Text {
+                                    id: railName
+                                    anchors { left: railIcon.right; leftMargin: 10; right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                                    elide: Text.ElideRight
+                                    text: railEntry.modelData.name
+                                    color: Theme.text
+                                    font { family: Theme.ui; pixelSize: Theme.px(13.5); weight: railEntry.on ? Font.DemiBold : Font.Normal }
+                                }
+                                MouseArea {
+                                    id: railArea
+                                    anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: { railEntry.pick(); railEntry.take(); }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
 
-        // contenido de la sección
+        // cabecera: el título de la página, fijo arriba junto a los botones de la ventana (WinChrome)
+        Text {
+            id: header
+            anchors { left: rail.right; leftMargin: 28; right: parent.right; rightMargin: 96 }
+            y: Math.round((chrome.strip - height) / 2)
+            elide: Text.ElideRight
+            text: win.sectionName
+            color: Theme.text
+            Accessible.role: Accessible.Heading
+            Accessible.name: text
+            font { family: Theme.ui; pixelSize: Theme.px(17); weight: Font.DemiBold }
+        }
+
+        // contenido de la sección: pegado a la barra lateral y sin pasar de 720 px aunque la ventana crezca
         Flickable {
             id: flick
-            anchors { left: rail.right; leftMargin: 8; right: parent.right; top: parent.top; topMargin: chrome.strip; bottom: parent.bottom }
-            contentHeight: page.implicitHeight + 60
+            anchors { left: rail.right; right: parent.right; top: parent.top; topMargin: chrome.strip; bottom: parent.bottom }
+            contentHeight: page.implicitHeight + 44
             clip: true
             boundsBehavior: Flickable.StopAtBounds
 
             Column {
                 id: page
-                width: Math.min(640, flick.width - 80)
-                x: Math.max(40, (flick.width - width) / 2)
+                width: Math.min(664, flick.width - 56)
+                x: 28
                 y: 4
                 spacing: 12
 
@@ -1283,14 +1506,13 @@ FloatingWindow {
                         bottomPadding: 6
                         Rectangle {
                             width: 64; height: 64; radius: 32
-                            color: Theme.alpha(Theme.accent, 0.12)
-                            border { width: 2; color: Theme.alpha(Theme.accent, 0.7) }
-                            Text { anchors.centerIn: parent; text: (win.fullName || win.login).charAt(0).toUpperCase(); color: Theme.accent; font { family: Theme.ui; pixelSize: Theme.px(28); weight: Font.Medium } }
+                            color: Theme.alpha(Theme.accent, 0.16)
+                            Text { anchors.centerIn: parent; text: (win.fullName || win.login).charAt(0).toUpperCase(); color: Theme.accent; font { family: Theme.ui; pixelSize: Theme.px(26); weight: Font.Bold } }
                         }
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: 4
-                            Text { text: win.fullName || win.login; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(26); weight: Font.Bold } }
+                            Text { text: win.fullName || win.login; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(22); weight: Font.Bold } }
                             Text { text: win.login + " · administrador"; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(14) } }
                         }
                     }
@@ -1465,9 +1687,8 @@ FloatingWindow {
                     // confirmar o deshacer un cambio
                     Rectangle {
                         visible: win.pending !== null
-                        width: parent.width; height: 64; radius: 14
-                        color: Theme.alpha(Theme.accent, 0.12)
-                        border { width: 1; color: Theme.alpha(Theme.accent, 0.4) }
+                        width: parent.width; height: 64; radius: 12
+                        color: Theme.alpha(Theme.accent, 0.13)
                         Text {
                             anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter; right: keepRow.left; rightMargin: 12 }
                             text: "¿Mantener estos cambios? Se desharán en " + win.pendingLeft + " s."
@@ -1491,7 +1712,11 @@ FloatingWindow {
                             readonly property var m: modelData
                             readonly property var list: win.modes(m)
                             width: parent.width; spacing: 8
-                            Label { text: (m.make && m.make !== "Unknown" ? m.make + " " + m.model : m.description || m.name) + " · " + m.name }
+                            // «Dell U2723QE · DP-1»; sin fabricante conocido, solo la salida
+                            Label {
+                                readonly property string what: (m.make && m.make !== "Unknown" ? m.make + " " + m.model : m.description || "").trim()
+                                text: what && what !== m.name ? what + " · " + m.name : m.name
+                            }
                             Card {
                                 Setting {
                                     first: true
@@ -1751,7 +1976,7 @@ FloatingWindow {
                                 visible: Power.battery !== null && Power.battery.healthSupported
                                 text: Power.battery ? "Salud " + Math.round(Power.battery.healthPercentage) + " %" : ""
                                 color: Theme.dim
-                                font { family: Theme.mono; pixelSize: Theme.px(12) }
+                                font { family: Theme.ui; pixelSize: Theme.px(13) }
                             }
                             Rectangle {
                                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 20 }
@@ -1759,7 +1984,7 @@ FloatingWindow {
                                 color: Theme.line
                                 Rectangle {
                                     width: parent.width * Power.percent / 100; height: parent.height; radius: 4
-                                    color: Power.unplugged && Power.percent <= 15 ? "#ff8a8a" : Theme.accent
+                                    color: Power.unplugged && Power.percent <= 15 ? win.bad : Theme.accent
                                 }
                             }
                         }
@@ -1887,11 +2112,12 @@ FloatingWindow {
                                 x: 18; y: 18; width: 44; height: 44; radius: 14
                                 color: Theme.alpha(Theme.accent, Updates.count || Updates.pending ? 0.18 : 0.1)
                                 Icon {
+                                    id: updIcon
                                     anchors.centerIn: parent; width: 22; height: 22
                                     source: Qt.resolvedUrl("icons/" + (Updates.state === "none" && !Updates.pending ? "check" : "restart") + ".svg")
                                     tint: Theme.accent
                                     RotationAnimation on rotation { running: Updates.state === "checking" || Updates.job !== ""; from: 0; to: 360; duration: 1400; loops: Animation.Infinite
-                                                                    onRunningChanged: if (!running) parent.rotation = 0 }
+                                                                    onRunningChanged: if (!running) updIcon.rotation = 0 }
                                 }
                             }
                             Column {
@@ -2098,7 +2324,8 @@ FloatingWindow {
                                 Button {
                                     visible: !modelData.installed
                                     text: win.devInstalling === modelData.key ? "Instalando…" : "Instalar"
-                                    primary: true
+                                    // un solo botón de acento: el primero que falte (o «Reiniciar», si ya toca)
+                                    primary: !win.devReboot && win.drivers.findIndex(d => !d.installed) === index
                                     onClicked: if (!win.devInstalling) win.installDriver(modelData.key)
                                 }
                             }
@@ -2284,94 +2511,121 @@ FloatingWindow {
                 Column {
                     visible: win.section === "apariencia"
                     width: parent.width; spacing: 12
-                    Title { title: "Apariencia"; subtitle: "Modo y color del sistema. Se aplica también a las apps." }
-                    Label { text: "Modo" }
+                    Label { text: "Modo"; topPadding: 0 }
                     Row {
                         spacing: 14
                         Repeater {
-                            model: [{ key: "dark", name: "Oscuro" }, { key: "light", name: "Claro" }, { key: "auto", name: "Automático" }]
+                            model: [{ key: "auto", name: "Automático" }, { key: "light", name: "Claro" }, { key: "dark", name: "Oscuro" }]
                             Column {
+                                id: modeOpt
                                 required property var modelData
                                 readonly property bool isAuto: modelData.key === "auto"
                                 readonly property bool on: isAuto ? Theme.auto : !Theme.auto && Theme.mode === modelData.key
-                                readonly property bool dark: modelData.key === "dark"
+                                function pick() { if (isAuto) Theme.setAuto(); else Theme.setMode(modelData.key); }
                                 spacing: 8
                                 Rectangle {
-                                    width: 200; height: 124; radius: 14
-                                    color: dark ? "#0b0c11" : "#eef0f4"
-                                    // automático: mitad noche, mitad día
-                                    gradient: isAuto ? autoGrad : null
+                                    id: modeCard
+                                    width: 168; height: 100; radius: 12
+                                    color: modeOpt.modelData.key === "dark" ? "#14161c" : "#eef0f4"
+                                    // automático: mitad día, mitad noche
+                                    gradient: modeOpt.isAuto ? autoGrad : null
                                     Gradient {
                                         id: autoGrad
                                         orientation: Gradient.Horizontal
-                                        GradientStop { position: 0.5; color: "#0b0c11" }
-                                        GradientStop { position: 0.501; color: "#eef0f4" }
+                                        GradientStop { position: 0.5; color: "#eef0f4" }
+                                        GradientStop { position: 0.501; color: "#0b0c11" }
                                     }
-                                    border { width: on ? 2 : 1; color: on ? Theme.accent : Theme.alpha(Theme.text, 0.12) }
-                                    Icon { visible: isAuto; x: 50 - width / 2; anchors.verticalCenter: parent.verticalCenter; width: 34; height: 34; sourceSize { width: 68; height: 68 } source: Qt.resolvedUrl("icons/moon.svg"); tint: "#e9ebf1" }
-                                    Icon { visible: isAuto; x: 150 - width / 2; anchors.verticalCenter: parent.verticalCenter; width: 34; height: 34; sourceSize { width: 68; height: 68 } source: Qt.resolvedUrl("icons/sun.svg"); tint: "#14161d" }
-                                    // miniatura: una ventana y la barra
-                                    Rectangle {
-                                        visible: !isAuto
-                                        x: 18; y: 16; width: 120; height: 70; radius: 8
-                                        color: dark ? "#161821" : "#ffffff"
-                                        Rectangle { x: 10; y: 12; width: 60; height: 6; radius: 3; color: dark ? "#e9ebf1" : "#14161d"; opacity: 0.8 }
-                                        Rectangle { x: 10; y: 26; width: 90; height: 5; radius: 2.5; color: dark ? "#9ba1b1" : "#5c6271"; opacity: 0.6 }
-                                        Rectangle { x: 10; y: 38; width: 76; height: 5; radius: 2.5; color: dark ? "#9ba1b1" : "#5c6271"; opacity: 0.6 }
-                                        Rectangle { x: 10; y: 52; width: 30; height: 10; radius: 5; color: dark ? Theme.accentsDark[Theme.accentIndex] : Theme.accentsLight[Theme.accentIndex] }
+                                    border { width: 1; color: Theme.contrast ? Theme.border : Theme.alpha(Theme.text, 0.12) }
+                                    activeFocusOnTab: true
+                                    Accessible.role: Accessible.RadioButton
+                                    Accessible.name: modeOpt.modelData.name
+                                    Accessible.description: "Modo"
+                                    Accessible.checkable: true
+                                    Accessible.checked: modeOpt.on
+                                    Accessible.focusable: true
+                                    Accessible.onPressAction: modeOpt.pick()
+                                    Keys.onSpacePressed: modeOpt.pick()
+                                    Keys.onReturnPressed: modeOpt.pick()
+                                    FocusRing {}
+                                    // dibujo: dos renglones y un botón con el acento, en claro, en oscuro o en los dos
+                                    Repeater {
+                                        model: modeOpt.isAuto ? [{ x: 0, dark: false }, { x: 84, dark: true }] : [{ x: 0, dark: modeOpt.modelData.key === "dark" }]
+                                        Item {
+                                            id: sketch
+                                            required property var modelData
+                                            x: modelData.x + 16; y: 18
+                                            Rectangle { width: modeOpt.isAuto ? 44 : 60; height: 6; radius: 3; color: sketch.modelData.dark ? "#e9ebf1" : "#14161d" }
+                                            Rectangle { y: 12; width: modeOpt.isAuto ? 56 : 92; height: 6; radius: 3; color: sketch.modelData.dark ? "#5f6676" : "#a8aebb" }
+                                            Rectangle { y: 28; width: 28; height: 8; radius: 4; color: sketch.modelData.dark ? Theme.accentsDark[Theme.accentIndex] : Theme.accentsLight[Theme.accentIndex] }
+                                        }
                                     }
-                                    Rectangle {
-                                        visible: !isAuto
-                                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 8 }
-                                        height: 16; radius: 6
-                                        color: dark ? "#1a1c25" : "#ffffff"
-                                    }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: isAuto ? Theme.setAuto() : Theme.setMode(modelData.key) }
+                                    Chosen { visible: modeOpt.on; anchors { top: parent.top; right: parent.right; margins: 8 } }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: modeOpt.pick() }
                                 }
-                                Text { text: modelData.name; color: on ? Theme.accent : Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14); weight: on ? Font.DemiBold : Font.Normal } }
+                                Text {
+                                    leftPadding: 1
+                                    text: modeOpt.modelData.name
+                                    color: modeOpt.on ? Theme.text : Theme.dim
+                                    font { family: Theme.ui; pixelSize: Theme.px(13); weight: modeOpt.on ? Font.DemiBold : Font.Medium }
+                                }
                             }
                         }
                     }
                     Text {
                         visible: Theme.auto
                         width: parent.width; wrapMode: Text.WordWrap
-                        text: !Sun.ready ? "No sé cuándo anochece en tu zona horaria (" + (Sun.zone || "sin zona") + "), así que se queda como está. Elige la zona en Ajustes › Fecha y hora."
+                        text: !Sun.ready ? "No sé cuándo anochece en tu zona horaria (" + (Sun.zone || "sin zona") + "), así que se queda como está. Elige la zona en Ajustes › Idioma y hora."
                             : Sun.rise < 0 || Sun.set < 0 ? (Sun.polarDay ? "Hoy no se pone el sol donde estás: modo claro todo el día." : "Hoy no sale el sol donde estás: modo oscuro todo el día.")
                             : "Claro desde las " + Sun.clock(Sun.rise) + " y oscuro desde las " + Sun.clock(Sun.set) + ", con la salida y la puesta del sol de hoy en tu zona horaria (" + Sun.city + "). No se usa tu ubicación."
-                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
+                        color: Theme.dim; lineHeight: 1.25; font { family: Theme.ui; pixelSize: Theme.px(12.5) }
                     }
-                    Label { text: "Color de acento" }
+                    Item { width: 1; height: 1 }
                     Card {
                         Setting {
+                            id: accentRow
+                            readonly property var names: ["Menta", "Azul", "Lila", "Naranja", Theme.light ? "Grafito" : "Blanco"]
                             first: true
-                            title: ["Menta", "Azul", "Lila", "Naranja", "Grafito"][Theme.accentIndex] ?? ""
-                            subtitle: "Bordes de la ventana activa, botones, selección y carpetas."
+                            title: "Color de acento: " + (names[Theme.accentIndex] ?? "")
+                            subtitle: "Botones, lo elegido y las carpetas."
+                            gap: 16
                             Repeater {
                                 model: Theme.accents
                                 Rectangle {
+                                    id: swatch
                                     required property color modelData
                                     required property int index
+                                    readonly property bool on: Theme.accentIndex === index
                                     anchors.verticalCenter: parent.verticalCenter
-                                    width: 26; height: 26; radius: 13
+                                    width: 22; height: 22; radius: 11
                                     color: modelData
+                                    activeFocusOnTab: true
+                                    Accessible.role: Accessible.RadioButton
+                                    Accessible.name: accentRow.names[index]
+                                    Accessible.description: "Color de acento"
+                                    Accessible.checkable: true
+                                    Accessible.checked: on
+                                    Accessible.focusable: true
+                                    Accessible.onPressAction: Theme.accentIndex = index
+                                    Keys.onSpacePressed: Theme.accentIndex = index
+                                    Keys.onReturnPressed: Theme.accentIndex = index
+                                    FocusRing { anchors.margins: -7; radius: width / 2 }
+                                    // el elegido: anillo de su color y el visto dentro
                                     Rectangle {
-                                        visible: Theme.accentIndex === parent.index
-                                        anchors { fill: parent; margins: -4 }
+                                        visible: swatch.on
+                                        anchors { fill: parent; margins: -4.5 }
                                         radius: width / 2
                                         color: "transparent"
-                                        border { width: 2; color: parent.modelData }
+                                        border { width: 1.5; color: swatch.modelData }
                                     }
-                                    MouseArea { anchors { fill: parent; margins: -4 } cursorShape: Qt.PointingHandCursor; onClicked: Theme.accentIndex = parent.index }
+                                    Icon { visible: swatch.on; anchors.centerIn: parent; width: 12; height: 12; source: Qt.resolvedUrl("icons/check-bold.svg"); tint: Theme.onAccent }
+                                    MouseArea { anchors { fill: parent; margins: -5 } cursorShape: Qt.PointingHandCursor; onClicked: Theme.accentIndex = swatch.index }
                                 }
                             }
+                            Item { width: 1; height: 1 }      // sitio para el anillo del último
                         }
-                    }
-                    Label { text: "Barra" }
-                    Card {
                         Setting {
-                            first: true
                             title: "Ocultar la barra"
-                            subtitle: "Deja toda la pantalla para las ventanas: la barra asoma al llevar el ratón al borde de abajo. También está en el panel rápido."
+                            subtitle: "Deja toda la pantalla para las ventanas: la barra asoma al llevar el ratón al borde de abajo."
                             Switch { checked: Ui.barHidden; onToggled: Ui.barHidden = !Ui.barHidden }
                         }
                     }
@@ -2382,9 +2636,10 @@ FloatingWindow {
                             id: wsec
                             required property var modelData
                             width: parent.width; spacing: 10
-                            WallSection { text: wsec.modelData.title }
-                            Flow {
-                                width: parent.width; spacing: 12
+                            // con una sola colección sobra su título
+                            WallSection { visible: Fondos.sections.length > 1; text: wsec.modelData.title }
+                            Grid {
+                                columns: 4; columnSpacing: 12; rowSpacing: 14
                                 Repeater {
                                     model: wsec.modelData.items.map(w => ({ key: w.key, name: w.name, thumb: Fondos.thumb(w.key, Theme.light) }))
                                     WallThumb {}
@@ -2395,16 +2650,17 @@ FloatingWindow {
                     Column {
                         width: parent.width; spacing: 10
                         WallSection { text: "Tus fotos" }
-                        Flow {
-                            width: parent.width; spacing: 12
+                        Grid {
+                            columns: 4; columnSpacing: 12; rowSpacing: 14
                             // añadir una foto con el selector de archivos
                             Column {
-                                spacing: 6
+                                width: win.thumbW
+                                spacing: 8
                                 Rectangle {
                                     id: addWall
-                                    width: 156; height: 98; radius: 12
-                                    color: addArea.containsMouse ? Theme.alpha(Theme.text, 0.09) : Theme.alpha(Theme.text, 0.05)
-                                    border { width: 1; color: Theme.alpha(Theme.text, 0.16) }
+                                    width: parent.width; height: Math.round(width * 10 / 16); radius: 10
+                                    color: addArea.containsMouse ? Theme.alpha(Theme.text, 0.10) : Theme.alpha(Theme.text, 0.06)
+                                    border { width: Theme.contrast ? 1 : 0; color: Theme.border }
                                     activeFocusOnTab: true
                                     Accessible.role: Accessible.Button
                                     Accessible.name: "Añadir foto"
@@ -2416,7 +2672,7 @@ FloatingWindow {
                                         anchors.centerIn: parent
                                         text: pickWall.running ? "…" : "+"
                                         color: Theme.dim
-                                        font { family: Theme.ui; pixelSize: 34; weight: Font.Light }
+                                        font { family: Theme.ui; pixelSize: 30; weight: Font.Light }
                                     }
                                     MouseArea {
                                         id: addArea
@@ -2427,11 +2683,10 @@ FloatingWindow {
                                     }
                                 }
                                 Text {
-                                    width: 156
-                                    horizontalAlignment: Text.AlignHCenter
+                                    width: parent.width
                                     text: "Añadir foto…"
-                                    color: Theme.text
-                                    font { family: Theme.ui; pixelSize: Theme.px(13) }
+                                    color: Theme.dim
+                                    font { family: Theme.ui; pixelSize: Theme.px(12.5) }
                                 }
                             }
                             Repeater {
@@ -2596,7 +2851,7 @@ FloatingWindow {
                 Column {
                     visible: win.section === "fecha"
                     width: parent.width; spacing: 12
-                    Title { title: "Idioma y hora"; subtitle: win.es.toString(clock.date, "dddd, d 'de' MMMM 'de' yyyy · HH:mm:ss") }
+                    Title { title: "Idioma y hora"; subtitle: { const t = win.es.toString(clock.date, "dddd, d 'de' MMMM 'de' yyyy · HH:mm:ss"); return t.charAt(0).toUpperCase() + t.slice(1); } }
                     Error { text: win.actionError }
                     Label { text: "Idioma" }
                     Card {
@@ -2815,7 +3070,7 @@ FloatingWindow {
                                     x: 16; width: parent.width - 32; bottomPadding: 12
                                     wrapMode: Text.WordWrap
                                     text: "Se borrará todo lo que hay en «" + modelData.name + "» (" + win.sizeLabel(modelData.size) + ") y no se podrá recuperar. Se pedirá la contraseña de tu cuenta."
-                                    color: "#ff8a8a"
+                                    color: win.bad
                                     font { family: Theme.ui; pixelSize: Theme.px(13) }
                                 }
                                 // disco nuevo: cifrarlo con una contraseña (lo normal)
@@ -3017,6 +3272,7 @@ FloatingWindow {
         WinChrome {
             id: chrome
             window: win
+            strip: 52
             onCloseRequested: Ui.settingsOpen = false
         }
     }

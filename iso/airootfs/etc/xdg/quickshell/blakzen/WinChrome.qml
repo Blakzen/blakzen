@@ -1,10 +1,11 @@
 import Quickshell
 import QtQuick
+import QtQuick.Effects
 
 // Marco de las ventanas de Blakzen (Ajustes, Tienda, Instalador, Monitor): sin la barra de título de
 // Hyprland, la ventana dibuja sus botones y se arrastra desde su franja superior, como en las apps
-// que dibujan su propia barra. Los botones imitan a los de la barra de Hyprland para que todas
-// las ventanas se manejen igual.
+// que dibujan su propia barra. Los botones son los mismos círculos de la barra de Hyprland
+// (windows.lua) para que todas las ventanas se manejen igual.
 //
 // Solo ocupa la franja de arriba. Puede ir como último hijo (encima de todo: el contenido no debe
 // poner controles en esa franja) o como primero (debajo: la franja es una barra de herramientas
@@ -16,6 +17,7 @@ Item {
     property int strip: 44                // alto de la franja que arrastra
     property bool closable: true
     property bool maximizable: true
+    property string title: ""             // centrado en la franja (ventanas pequeñas, sin cabecera propia)
     signal closeRequested()
 
     anchors { left: parent.left; right: parent.right; top: parent.top }
@@ -34,45 +36,57 @@ Item {
         onDoubleClicked: if (chrome.maximizable) chrome.toggleMax()
     }
 
+    // título centrado en la franja (opcional: las ventanas con cabecera propia no lo usan)
+    Text {
+        anchors.centerIn: parent
+        width: Math.max(0, parent.width - 2 * (buttons.width + 24))
+        horizontalAlignment: Text.AlignHCenter
+        visible: text !== ""
+        text: chrome.title
+        color: Theme.dim
+        elide: Text.ElideRight
+        font { family: Theme.ui; pixelSize: Theme.px(12.5); weight: Font.Medium }
+    }
+
     Row {
         id: buttons
-        anchors { right: parent.right; rightMargin: 16; top: parent.top; topMargin: Math.round(chrome.strip / 2 - 6.5) }
-        spacing: 9
+        anchors { right: parent.right; rightMargin: 9; verticalCenter: parent.verticalCenter }
+        spacing: 8
         layoutDirection: Qt.RightToLeft
-        property bool hot: hover.containsMouse
 
+        // círculo gris con el signo siempre a la vista, igual en todas las ventanas
         component Dot: Rectangle {
             id: dot
-            property color tint
-            property color ink
-            property string glyph
+            property string label
+            property string icon
+            property int iconSize: 12
             signal hit()
-            width: 13; height: 13; radius: 6.5
-            color: area.containsMouse ? Qt.lighter(tint, 1.12) : tint
-            Text {
+            width: 26; height: 26; radius: 13
+            color: Theme.alpha(Theme.text, area.pressed ? 0.2 : area.containsMouse ? 0.14 : 0.08)
+            border { width: Theme.contrast ? 1 : 0; color: Theme.border }
+            Accessible.role: Accessible.Button
+            Accessible.name: label
+            Accessible.onPressAction: hit()
+            Image {
                 anchors.centerIn: parent
-                anchors.verticalCenterOffset: -0.5
-                visible: buttons.hot
-                text: dot.glyph
-                color: dot.ink
-                font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.Bold }
+                source: Qt.resolvedUrl("icons/" + dot.icon + ".svg")
+                sourceSize { width: dot.iconSize * 2; height: dot.iconSize * 2 }
+                width: dot.iconSize; height: dot.iconSize
+                layer.enabled: true
+                layer.effect: MultiEffect {
+                    colorization: 1
+                    colorizationColor: Theme.contrast ? Theme.text : Theme.light ? "#3b404c" : "#c9cdd6"
+                }
             }
             MouseArea {
                 id: area
-                anchors { fill: parent; margins: -4 }
+                anchors { fill: parent; margins: -3 }
                 hoverEnabled: true
                 onClicked: dot.hit()
             }
         }
 
-        Dot { visible: chrome.closable; tint: "#ff6b6b"; ink: "#2a0d0d"; glyph: "×"; onHit: chrome.closeRequested() }
-        Dot { visible: chrome.maximizable; tint: "#6f7686"; ink: "#0b0d12"; glyph: "+"; onHit: chrome.toggleMax() }
-    }
-    // los iconos salen al pasar por encima de cualquiera de los dos, como en la barra de Hyprland
-    MouseArea {
-        id: hover
-        anchors { fill: buttons; margins: -6 }
-        hoverEnabled: true
-        acceptedButtons: Qt.NoButton
+        Dot { visible: chrome.closable; label: "Cerrar"; icon: "win-close"; iconSize: 13; onHit: chrome.closeRequested() }
+        Dot { visible: chrome.maximizable; label: "Maximizar"; icon: "win-max"; onHit: chrome.toggleMax() }
     }
 }

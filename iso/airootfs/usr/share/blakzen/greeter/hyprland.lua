@@ -1,6 +1,6 @@
 -- Blakzen OS · Hyprland de la pantalla de inicio (lo lanza /usr/local/bin/bzn-greeter).
 -- Solo muestra el greeter de Quickshell; cuando este termina (sesión iniciada), se cierra.
-hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })
+hl.monitor({ output = "", mode = "highrr", position = "auto", scale = "auto" })
 
 hl.on("hyprland.start", function()
     hl.exec_cmd("sh -c 'qs -p /etc/xdg/quickshell/blakzen/greeter.qml >/tmp/bzn-greeter/qs.log 2>&1; hyprctl dispatch \"hl.dsp.exit()\"'")

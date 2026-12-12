@@ -22,15 +22,35 @@ Singleton {
         panelScreen = s;
         panelOpen = true;
     }
+    // avisos y calendario: el otro panel de la barra (botón de fecha y hora). Nunca los dos a la vez
+    property bool agendaOpen: false
+    property string agendaScreen: ""
+    function toggleAgenda(screenName) {
+        const s = screenName || Hyprland.focusedMonitor?.name || "";
+        if (agendaOpen && agendaScreen === s) { agendaOpen = false; return; }
+        panelOpen = false;
+        agendaScreen = s;
+        agendaOpen = true;
+    }
+    onPanelOpenChanged: if (panelOpen) agendaOpen = false
     property bool launcherOpen: false
     property bool monitorOpen: false
     property string monitorTab: "perf"        // perf | procs
-    property string monitorSection: "cpu"     // cpu | mem | disk | net | bat
+    property string monitorSection: "cpu"     // cpu | gpu | mem | disk | net | bat
     property bool installerOpen: false
     property bool settingsOpen: false
     property bool storeOpen: false
     property bool calcOpen: false
     property bool welcomeOpen: false
+    // idioma del sistema que se va a instalar: se elige en la bienvenida del USB o en el instalador
+    // (los generados en la imagen, /etc/locale.gen); el sistema en vivo sigue en español
+    property string installLang: "es_ES"
+    readonly property var installLangs: [
+        { code: "es_ES", name: "Español (España)" }, { code: "ca_ES", name: "Català" }, { code: "gl_ES", name: "Galego" },
+        { code: "eu_ES", name: "Euskara" }, { code: "en_US", name: "English (US)" }, { code: "en_GB", name: "English (UK)" },
+        { code: "fr_FR", name: "Français" }, { code: "de_DE", name: "Deutsch" }, { code: "it_IT", name: "Italiano" },
+        { code: "pt_PT", name: "Português (Portugal)" }, { code: "pt_BR", name: "Português (Brasil)" }
+    ]
     // sistema en vivo (arrancado desde el USB): ofrece instalar
     property bool live: false
     Process {
@@ -41,6 +61,9 @@ Singleton {
     // «Mantener despierto» del panel: la pantalla no se apaga ni el equipo se suspende
     property bool keepAwake: false
     property bool powerMenuOpen: false
+    // abierto con el ratón desde el pie del panel rápido: sale como lista junto a ese botón.
+    // Con la tecla de encendido (o el atajo) queda en false y sale centrado. Se apaga al cerrarse
+    property bool powerMenuFromPanel: false
     property bool dimmed: false             // a punto de apagarse la pantalla por inactividad
     // motivo que muestra el diálogo de contraseña cuando una orden va por pkexec (polkit solo dice «ejecutar un programa»)
     property string authHint: ""

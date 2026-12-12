@@ -3,17 +3,24 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 import QtQuick
 
-// Avisos emergentes arriba a la derecha, en la pantalla activa. El más nuevo, arriba.
+// Avisos emergentes abajo a la derecha, encima del reloj de la barra (que es donde luego se guardan),
+// en la pantalla activa. El más nuevo, abajo: el más cercano al reloj.
 PanelWindow {
     id: win
     screen: Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name) ?? Quickshell.screens[0]
-    visible: Notifs.shown.length > 0
+    // con el panel de avisos abierto ya se ven en su lista
+    visible: Notifs.shown.length > 0 && !Ui.agendaOpen
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "blakzen-notifs"
     exclusionMode: ExclusionMode.Ignore
-    anchors { top: true; right: true }
-    margins { top: Theme.gap; right: Theme.gap }
-    implicitWidth: 380
+    anchors { bottom: true; right: true }
+    // con el panel rápido abierto en esta pantalla salen a su izquierda, para no taparlo
+    readonly property bool besidePanel: Ui.panelOpen && Ui.panelScreen === screen?.name
+    margins {
+        bottom: Theme.barHeight + Theme.gap * 2
+        right: Theme.gap + (win.besidePanel ? Math.round(380 * Theme.textScale) + Theme.gap : 0)
+    }
+    implicitWidth: Math.round(380 * Theme.textScale)
     implicitHeight: Math.max(1, stack.implicitHeight)
     color: "transparent"
 
@@ -24,7 +31,7 @@ PanelWindow {
         width: parent.width
         spacing: 8
         Repeater {
-            model: ScriptModel { values: Notifs.shown.slice().reverse() }
+            model: ScriptModel { values: Notifs.shown.slice() }
             NotifCard {
                 id: card
                 required property var modelData
