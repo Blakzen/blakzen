@@ -631,7 +631,6 @@ PanelWindow {
                     readonly property var wins: Dock.windows[modelData] || []
                     readonly property bool running: wins.length > 0
                     readonly property bool focused: wins.some(t => t.activated)
-                    readonly property string own: Dock.ownIcon(modelData)
                     width: 46; height: 46
                     lit: "transparent"
                     label: Dock.name(modelData) + (running ? (wins.length > 1 ? ", " + wins.length + " ventanas" : ", abierta") + (focused ? ", en primer plano" : "") : "")
@@ -641,20 +640,18 @@ PanelWindow {
                         acceptedButtons: Qt.RightButton | Qt.MiddleButton
                         onClicked: mouse => mouse.button === Qt.MiddleButton ? Dock.launch(appButton.modelData) : menu.show(appButton.modelData, appButton)
                     }
-                    // la misma placa neutra para todas: las propias con su icono de trazo, las demás con el suyo
+                    // la misma placa neutra para todas, con el icono de cada app
                     Rectangle {
                         anchors.centerIn: parent
                         width: 34; height: 34; radius: 10
                         color: Theme.alpha(Theme.text, appButton.focused ? (Theme.light ? 0.12 : 0.15) : appButton.hovered ? 0.11 : Theme.light ? 0.06 : 0.07)
                         Behavior on color { ColorAnimation { duration: Theme.dur(150) } }
+                        // el icono de la app, a color, igual para todas (los de Blakzen y los de marca)
                         Image {
                             anchors.centerIn: parent
-                            source: appButton.own || Dock.themeIcon(appButton.modelData)
-                            sourceSize { width: 52; height: 52 }
-                            width: appButton.own ? 20 : 26; height: width
-                            // los SVG propios son claros: se tiñen con el color de texto para que sirvan en ambos modos
-                            layer.enabled: appButton.own !== ""
-                            layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.text }
+                            source: Dock.themeIcon(appButton.modelData)
+                            sourceSize { width: 56; height: 56 }
+                            width: 28; height: width
                         }
                     }
                     // marca de app abierta; más ancha y en acento la que tiene el foco

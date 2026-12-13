@@ -3,5 +3,5 @@ Type=Application
 Name=Instalar Blakzen
 Comment=Instala Blakzen OS en el disco de este equipo
 Exec=qs -c blakzen ipc call installer open
-Icon=blakzen-logo
+Icon=blakzen-installer
 Categories=System;

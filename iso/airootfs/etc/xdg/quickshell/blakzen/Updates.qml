@@ -17,6 +17,8 @@ Singleton {
     property var apps: []          // [{ id, name, to }]
     property var firmware: []      // [{ id, name, from, to, what }]  what: qué pieza es, en español
     readonly property int count: system.length + apps.length + firmware.length
+    // al quedar todo al día (o preparado para el reinicio), el aviso «Hay N actualizaciones» ya no vale
+    onCountChanged: if (count === 0) { Notifs.clearApp("Actualizaciones"); Prefs.data.updatesNotified = ""; }
     property real lastCheck: 0     // ms
     property var history: []       // [{ date (ms), count, names }]
     property bool pending: false   // preparadas para el próximo reinicio
@@ -63,6 +65,8 @@ Singleton {
                 if (st === "red" && !upd.count) upd.state = "net";
                 else if (st.startsWith("error") && !upd.count) { upd.state = "error"; upd.error = st.slice(6); }
                 else upd.state = upd.count ? "ready" : "none";
+                // también tras reiniciar el escritorio: el aviso guardado en el historial ya no vale
+                if (!upd.count) Notifs.clearApp("Actualizaciones");
                 upd.notifyNew();
             }
         }

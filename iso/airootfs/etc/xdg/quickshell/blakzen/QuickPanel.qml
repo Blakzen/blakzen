@@ -100,7 +100,7 @@ PanelWindow {
         case "night": return { title: "Luz nocturna", icon: "moon", subtitle: NightLight.summary, on: NightLight.enabled };
         case "tiling": return { title: "Ordenar ventanas", short: "Mosaico", icon: "tiling", subtitle: Ui.tiling ? "En mosaico" : "Libres", on: Ui.tiling };
         case "awake": return { title: "No suspender", icon: "eye", subtitle: Ui.keepAwake ? "Pantalla encendida" : "Apagado", on: Ui.keepAwake };
-        case "record": return { title: "Grabar pantalla", icon: "record", subtitle: Recorder.recording ? "Grabando · " + Recorder.elapsed : "Clic o arrastrar",
+        case "record": return { title: "Grabar pantalla", icon: "record", subtitle: Recorder.recording ? "Grabando · " + Recorder.elapsed : "Área, ventana o pantalla",
                                 on: Recorder.recording };
         case "monitor": return { title: "Monitor", icon: "activity", subtitle: "Rendimiento", on: Ui.monitorOpen };
         case "zoom": return { title: "Lupa", icon: "zoom", subtitle: A11y.zoomOn ? Math.round(A11y.zoom * 100) + " %" : "Apagada", on: A11y.zoomOn };
@@ -118,7 +118,7 @@ PanelWindow {
         case "night": NightLight.setEnabled(!NightLight.enabled); break;
         case "tiling": Ui.setTiling(!Ui.tiling); break;
         case "awake": Ui.keepAwake = !Ui.keepAwake; break;
-        case "record": Ui.panelOpen = false; Recorder.toggle(); break;
+        case "record": Ui.panelOpen = false; if (Recorder.recording || Recorder.counting) Recorder.stop(); else Capture.show("grabar"); break;
         case "monitor": Ui.monitorOpen = !Ui.monitorOpen; Ui.panelOpen = false; break;
         case "zoom": A11y.toggleZoom(); break;
         }

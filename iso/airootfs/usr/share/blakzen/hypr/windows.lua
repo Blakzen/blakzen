@@ -219,9 +219,23 @@ if legacy and not nested() then
     hl.monitor({ output = "", mode = "highrr", position = "auto", scale = "auto" })
 end
 
--- Las ventanas de Blakzen (Ajustes, Tienda, Monitor, Instalador...) se abren libres, a su tamaño y
--- centradas, como la Calculadora: en el mosaico quedaban estiradas a toda la pantalla.
-O.ownRule = O.ownRule or hl.window_rule({ name = "blakzen-own", match = { class = "^org\\.quickshell$" }, float = true, center = true })
+-- Las ventanas de Blakzen pequeñas o de un solo uso (Calculadora, Instalador, Primeros pasos,
+-- Descomprimir) se abren libres, a su tamaño y centradas. Ajustes, Tienda y Monitor son apps como las
+-- demás: entran en el mosaico si está puesto, y si no, salen libres como todo (blakzen-free).
+O.ownRule = O.ownRule or hl.window_rule({ name = "blakzen-own",
+    match = { class = "^org\\.quickshell$", title = "^(Calculadora|Instalar Blakzen|Primeros pasos|Descomprimir)$" },
+    float = true, center = true })
+-- y si van libres (mosaico apagado), salen centradas, no donde caiga
+O.ownAppsRule = O.ownAppsRule or hl.window_rule({ name = "blakzen-own-apps",
+    match = { class = "^org\\.quickshell$", title = "^(Ajustes|Tienda|Monitor del sistema)$" }, center = true })
+
+-- La tecla Super sola (al soltarla, si no se ha pulsado nada con ella) abre «Buscar o abrir»,
+-- como el menú de inicio. Super + Espacio sigue valiendo.
+hl.bind("SUPER + SUPER_L", hl.dsp.exec_cmd("qs -c blakzen ipc call launcher toggle"), { release = true })
+-- Super + Mayús + S: la barra de captura y grabación (elegir captura o vídeo, y área, ventana o
+-- pantalla). Un hyprland.lua de antes lo tenía como captura de área directa: se sustituye
+pcall(hl.unbind, "SUPER + SHIFT + S")
+hl.bind("SUPER + SHIFT + S", hl.dsp.exec_cmd("qs -c blakzen ipc call capture open"))
 
 -- ── aviso al shell (solo cuando cambia algo) ──────────────
 local lastState = nil

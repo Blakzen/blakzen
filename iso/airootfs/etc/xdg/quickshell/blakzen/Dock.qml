@@ -11,7 +11,8 @@ import QtQuick
 Singleton {
     id: dock
 
-    // apps con icono propio (monocromo, se tiñe con el tema) y cómo se abren
+    // apps de Blakzen o que Blakzen abre a su manera: nombre y cómo se abren. El icono es siempre el de
+    // la app (tema Blakzen o el de la marca), igual en la barra, el lanzador y los avisos
     readonly property var known: ({
         "foot": { name: "Terminal", icon: "terminal", command: ["foot"] },
         "org.gnome.Nautilus": { name: "Archivos", icon: "folder", command: ["nautilus", "--new-window"] },
@@ -61,8 +62,6 @@ Singleton {
         const e = entry(id);
         return e ? e.name : id;
     }
-    // icono propio («icons/x.svg», se tiñe) o el del tema de la app (en color)
-    function ownIcon(id) { return known[id] ? Qt.resolvedUrl("icons/" + known[id].icon + ".svg") : ""; }
     function themeIcon(id) {
         const e = entry(id);
         return Quickshell.iconPath(e && e.icon ? e.icon : id, "application-x-executable");

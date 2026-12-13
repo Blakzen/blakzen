@@ -15,6 +15,8 @@ ShellRoot {
     readonly property int updatesCount: Updates.count
     // y la pantalla de inicio recibe el aspecto elegido (fondo, modo, acento)
     readonly property bool aspecto: Aspecto.ready
+    // y la barra de captura enseña la cuenta atrás de las grabaciones, también las del atajo
+    readonly property bool capture: Capture.open
     Component.onCompleted: Updates.readHistory()
     Connections { target: A11y; function onNotice(icon, value, label) { osd.show(icon, value, label); } }
     Launcher { id: launcher }
@@ -99,6 +101,12 @@ ShellRoot {
         function toggle(): void { Recorder.toggle() }
         function screen(): void { Recorder.screen() }
         function stop(): void { Recorder.stop() }
+    }
+    // la barra de captura (captura o grabación; área, ventana o pantalla): qs -c blakzen ipc call capture open
+    IpcHandler {
+        target: "capture"
+        function open(): void { Capture.show("") }
+        function close(): void { Capture.close() }
     }
     IpcHandler {
         target: "nightlight"

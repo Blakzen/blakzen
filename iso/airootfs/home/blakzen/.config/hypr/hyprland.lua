@@ -77,9 +77,9 @@ hl.bind(mod .. " + SHIFT + E", hl.dsp.exit())
 hl.bind("CTRL + SHIFT + Escape", hl.dsp.exec_cmd(shell .. " ipc call monitor toggle"))
 hl.bind(mod .. " + I",      hl.dsp.exec_cmd(shell .. " ipc call settings open"))
 hl.bind(mod .. " + L",      hl.dsp.exec_cmd(shell .. " ipc call lock lock"))
--- capturas: Impr Pant elige un área; con Mayús, la pantalla; con Alt, la ventana activa
+-- capturas: Impr Pant elige un área; con Mayús, la pantalla; con Alt, la ventana activa.
+-- Super + Mayús + S abre la barra de captura y grabación (windows.lua)
 hl.bind("Print",               hl.dsp.exec_cmd("bzn-captura area"))
-hl.bind(mod .. " + SHIFT + S", hl.dsp.exec_cmd("bzn-captura area"))
 hl.bind("SHIFT + Print",       hl.dsp.exec_cmd("bzn-captura pantalla"))
 hl.bind("ALT + Print",         hl.dsp.exec_cmd("bzn-captura ventana"))
 -- grabar la pantalla: un clic, la pantalla entera; arrastrar, un área. Otra vez, para

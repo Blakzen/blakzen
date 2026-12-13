@@ -24,7 +24,7 @@ mirrors=$(arch_mirrorlist)
 echo "Arch del $BLAKZEN_ARCH_FECHA"
 docker run --rm \
   -v "$mirrors:/etc/pacman.d/mirrorlist:ro" \
-  -e BLAKZEN_VER="$ver" -e BLAKZEN_SERVIDOR="$BLAKZEN_SERVIDOR" \
+  -e BLAKZEN_VER="$ver" -e BLAKZEN_SERVIDOR="$BLAKZEN_SERVIDOR" -e BLAKZEN_ENCUESTA="$BLAKZEN_ENCUESTA" \
   -v "$root/packages:/packages:ro" \
   -v "$root/iso/airootfs:/airootfs:ro" \
   -v "$root/repo:/repo" \
@@ -39,7 +39,7 @@ docker run --rm \
         # blakzen-desktop y blakzen-keyring no compilan nada; las dependencias del escritorio
         # (quickshell…) salen de este mismo repo: -d
         flags=-s; case $p in blakzen-desktop|blakzen-keyring) flags=-d ;; esac
-        su b -c "cd ~/$p && BLAKZEN_VER=$BLAKZEN_VER BLAKZEN_SERVIDOR=$BLAKZEN_SERVIDOR makepkg $flags --noconfirm --skippgpcheck PKGDEST=/tmp/out" >/tmp/$p.log 2>&1 \
+        su b -c "cd ~/$p && BLAKZEN_VER=$BLAKZEN_VER BLAKZEN_SERVIDOR=$BLAKZEN_SERVIDOR BLAKZEN_ENCUESTA=$BLAKZEN_ENCUESTA makepkg $flags --noconfirm --skippgpcheck PKGDEST=/tmp/out" >/tmp/$p.log 2>&1 \
             || { tail -30 /tmp/$p.log; exit 1; }
         # quita las versiones anteriores de ese paquete
         for old in /repo/$p-[0-9]*.pkg.tar.zst; do [ -e "$old" ] && rm -f "$old"; done

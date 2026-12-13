@@ -82,6 +82,12 @@ Singleton {
     }
     function clear() { for (const n of live.slice()) n.dismiss(); old = []; unread = 0; }
     function clearGroup(g) { for (const n of g.items.slice()) n.dismiss(); }
+    // retira los avisos de una app que ya no valen (p. ej. «Hay 3 actualizaciones» una vez instaladas)
+    function clearApp(app) {
+        for (const n of live.slice()) if ((n.appName || "") === app) n.dismiss();
+        old = old.filter(o => o.appName !== app);
+        popups = popups.filter(p => p && (p.appName || "") !== app);
+    }
 
     Process {
         id: chime

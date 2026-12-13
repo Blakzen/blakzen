@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-<defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2f3d"/><stop offset="1" stop-color="#14161d"/></linearGradient></defs>
+<defs><linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b893ff"/><stop offset="1" stop-color="#7a4fd6"/></linearGradient></defs>
 <rect x="8" y="8" width="112" height="112" rx="30" fill="url(#t)"/>
-<rect x="9" y="9" width="110" height="110" rx="29" fill="none" stroke="#ffffff" stroke-opacity=".10" stroke-width="2"/>
-<path fill="none" stroke="#7cf5c8" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" d="M64 30c3 18 9 24 27 27-18 3-24 9-27 27-3-18-9-24-27-27 18-3 24-9 27-27z"/><circle fill="#7cf5c8" cx="92" cy="88" r="6"/>
+<rect x="9" y="9" width="110" height="110" rx="29" fill="none" stroke="#ffffff" stroke-opacity=".16" stroke-width="2"/>
+<path fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" d="M64 30c3 18 9 24 27 27-18 3-24 9-27 27-3-18-9-24-27-27 18-3 24-9 27-27z"/><circle fill="#ffffff" cx="92" cy="88" r="6"/>
 </svg>

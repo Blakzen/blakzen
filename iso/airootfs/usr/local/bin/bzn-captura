@@ -1,7 +1,8 @@
 #!/bin/bash
-# bzn-captura [area|ventana|pantalla]
+# bzn-captura [area|ventana|pantalla] [geometría]
 # Captura de pantalla: la guarda en Imágenes/Capturas, la copia al portapapeles y avisa con
-# «Abrir» y «Ver en carpeta». Área: se elige arrastrando (Esc cancela).
+# «Abrir» y «Ver en carpeta». Área: se elige arrastrando (Esc cancela), o ya elegida («x,y anchoxalto»,
+# la barra de captura la pasa al elegir una ventana con un clic).
 set -u
 mode="${1:-area}"
 pics="$(xdg-user-dir PICTURES 2>/dev/null)"
@@ -15,9 +16,10 @@ acc="${acc#\#}"
 case "$mode" in
   area)
     # colores de Blakzen: velo oscuro, selección con el acento
-    geom="$(slurp -d -b 0000007a -c "${acc}ff" -s "${acc}22" -w 2 -F "Inter" 2>/dev/null)" || exit 0
+    geom="${2:-}"
+    [ -n "$geom" ] || geom="$(slurp -d -b 0000007a -c "${acc}ff" -s "${acc}22" -w 2 -F "Inter" 2>/dev/null)" || exit 0
     [ -n "$geom" ] || exit 0
-    sleep 0.05   # que desaparezca el velo antes de capturar
+    sleep 0.05   # que desaparezca el velo (o la barra de captura) antes de capturar
     grim -g "$geom" "$file" || exit 1 ;;
   ventana)
     geom="$(hyprctl activewindow | awk '/^\tat: /{split($2,a,",")} /^\tsize: /{split($2,b,",")} END{if (b[1]) printf "%d,%d %dx%d", a[1], a[2], b[1], b[2]}')"

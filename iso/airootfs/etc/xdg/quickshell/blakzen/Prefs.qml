@@ -90,6 +90,13 @@ Singleton {
             property bool updatesAuto: true
             property real updatesPausedUntil: 0
             property string updatesNotified: ""
+            // encuesta de hardware (Ajustes › Sistema): último envío (ms), si recordarla cada 6 meses
+            // y cuándo se recordó por última vez
+            property real surveyLast: 0
+            property bool surveyRemind: false
+            property real surveyAsked: 0
+            // barra de captura (Capture.qml): lo último elegido
+            property var capture: ({ grabar: false, modo: "area", sonido: false })
         }
     }
 

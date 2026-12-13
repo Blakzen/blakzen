@@ -99,9 +99,13 @@ Scope {
     ]
     // acciones del sistema que se encuentran escribiendo
     readonly property var actionsIndex: [
-        { name: "Grabar la pantalla", words: "grabar grabación vídeo video captura pantalla", svg: "record",
-          detail: () => Recorder.recording ? "Parar la grabación" : "Un clic, la pantalla; arrastrar, un área",
-          run: () => Recorder.recording ? Recorder.stop() : Recorder.toggle() },
+        // las dos abren la barra de captura, cada una con lo suyo elegido
+        { name: "Grabar la pantalla", words: "grabar grabación vídeo video pantalla", svg: "record",
+          detail: () => Recorder.recording ? "Parar la grabación" : "Área, ventana o pantalla, con cuenta atrás",
+          run: () => Recorder.recording ? Recorder.stop() : Capture.show("grabar") },
+        { name: "Captura de pantalla", words: "captura capturar pantallazo screenshot imagen recortar pantalla", svg: "camera",
+          detail: () => "Área, ventana o pantalla",
+          run: () => Capture.show("captura") },
         { name: "Luz nocturna", words: "luz nocturna noche cálida calidez ojos", svg: "moon",
           detail: () => NightLight.enabled ? "Apagar" : "Encender",
           run: () => NightLight.setEnabled(!NightLight.enabled) }
@@ -252,7 +256,7 @@ Scope {
             let out = [];
             if (root.mode === "apps" && win.home) {
                 for (const id of Dock.suggested)
-                    out.push({ name: Dock.name(id), detail: "", svg: Dock.known[id] ? Dock.known[id].icon : "", src: Dock.themeIcon(id),
+                    out.push({ name: Dock.name(id), detail: "", svg: "", src: Dock.themeIcon(id),
                                group: "Sugeridas", run: () => Dock.launch(id) });
                 for (const p of root.recent) out.push(root.fileItem("f", p, "Reciente"));
             } else if (root.mode === "apps") {
@@ -261,7 +265,7 @@ Scope {
                 const match = e => (e.name + " " + (e.genericName ?? "") + " " + (e.keywords ?? []).join(" ")).toLowerCase().includes(q);
                 for (const e of DesktopEntries.applications.values.filter(e => !e.noDisplay && match(e))
                         .sort((a, b) => a.name.localeCompare(b.name)).slice(0, q ? 6 : 1000))
-                    out.push({ name: e.name, detail: e.genericName ?? "", svg: Dock.known[e.id] ? Dock.known[e.id].icon : "",
+                    out.push({ name: e.name, detail: e.genericName ?? "", svg: "",
                                src: Quickshell.iconPath(e.icon, "application-x-executable"),
                                group: q ? "Apps" : "Todas las apps", run: () => { Dock.used(e.id); e.execute(); } });
                 if (q.length >= 3) {

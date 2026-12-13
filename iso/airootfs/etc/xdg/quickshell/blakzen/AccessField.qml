@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 
 // Campo de contraseña del inicio de sesión y del bloqueo: 440 × 64, sin contorno de acento (el foco se
 // ve en el cursor), con el ojo para ver lo escrito y el botón de acento para entrar.
@@ -33,13 +34,18 @@ Item {
         NumberAnimation { target: shakeX; property: "x"; to: 0; duration: Theme.dur(50) }
     }
 
-    // sombra suave: separa el campo de un fondo claro o con mucho detalle
-    Rectangle {
-        anchors { fill: parent; topMargin: 10; bottomMargin: -10; leftMargin: 6; rightMargin: 6 }
-        radius: height / 2
-        color: Qt.rgba(0, 0, 0, 0.16)
+    // sombra difusa y corta: separa el campo de un fondo claro o con mucho detalle sin verse como
+    // una mancha (antes era un óvalo oscuro desplazado, con el borde duro)
+    RectangularShadow {
+        anchors.fill: plate
+        radius: plate.radius
+        offset.y: 4
+        blur: 22
+        spread: -2
+        color: Qt.rgba(0, 0, 0, Theme.light ? 0.10 : 0.28)
     }
     Rectangle {
+        id: plate
         anchors.fill: parent
         radius: height / 2
         color: Theme.alpha(Theme.window, Theme.contrast ? 1 : 0.9)

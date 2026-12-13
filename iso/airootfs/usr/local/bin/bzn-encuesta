@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""bzn-encuesta: la encuesta anónima de hardware de Blakzen (Ajustes › Sistema).
+
+    bzn-encuesta datos [BLOQUES…]    escribe el JSON (todos los bloques o solo esos)
+    bzn-encuesta enviar BLOQUES…     envía solo esos bloques por HTTPS al destino configurado
+    bzn-encuesta destino             escribe el destino; sale con 1 si todavía no hay
+
+Bloques: procesador grafica memoria pantallas disco sistema idioma equipo.
+Es anónima: sin machine-id, números de serie, MAC, IP, nombre del equipo ni del usuario. Los
+tamaños van redondeados para que no sirvan para reconocer un equipo concreto. No necesita root.
+El destino sale de /usr/share/blakzen/encuesta.conf (URL=…, lo escribe el paquete a partir de
+BLAKZEN_ENCUESTA en distribucion.conf); BLAKZEN_ENCUESTA en el entorno manda, para pruebas.
+"""
+import glob
+import json
+import os
+import platform
+import re
+import subprocess
+import sys
+import urllib.request
+
+FORMATO = 1
+BLOQUES = ["procesador", "grafica", "memoria", "pantallas", "disco", "sistema", "idioma", "equipo"]
+CONF = "/usr/share/blakzen/encuesta.conf"
+
+
+def leer(ruta, defecto=""):
+    try:
+        with open(ruta, encoding="utf-8", errors="replace") as f:
+            return f.read().strip()
+    except OSError:
+        return defecto
+
+
+def orden(cmd):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def procesador():
+    info = leer("/proc/cpuinfo")
+    modelo = re.search(r"^model name\s*:\s*(.+)$", info, re.M)
+    # núcleos físicos: pares distintos (physical id, core id); sin ellos (algunas VM), los hilos
+    pares = set(re.findall(r"^physical id\s*:\s*(\d+)\s*$.*?^core id\s*:\s*(\d+)\s*$", info, re.M | re.S))
+    hilos = os.cpu_count() or 0
+    return {"modelo": re.sub(r"\s+", " ", modelo.group(1)).strip() if modelo else platform.processor() or "",
+            "nucleos": len(pares) or hilos, "hilos": hilos, "arquitectura": platform.machine()}
+
+
+def grafica():
+    out = []
+    for d in sorted(glob.glob("/sys/bus/pci/devices/*")):
+        if not leer(d + "/class").startswith("0x03"):
+            continue
+        ven, dev = leer(d + "/vendor")[2:], leer(d + "/device")[2:]
+        drv = os.path.basename(os.readlink(d + "/driver")) if os.path.islink(d + "/driver") else ""
+        # nombre legible con lspci (si está); si no, solo el identificador del modelo (no es de serie)
+        campos = re.findall(r'"([^"]*)"', orden(["lspci", "-mm", "-s", os.path.basename(d)]))
+        modelo = (campos[1] + " " + campos[2]).strip() if len(campos) >= 3 else ""
+        out.append({"modelo": modelo or ven + ":" + dev, "id": ven + ":" + dev, "controlador": drv or "ninguno"})
+    return out
+
+
+def memoria():
+    kb = re.search(r"^MemTotal:\s*(\d+)", leer("/proc/meminfo"), re.M)
+    # MemTotal queda algo por debajo de lo instalado (lo que se reserva el núcleo): al GB par de arriba
+    # (como se venden), y con poca memoria al GB de arriba; lo mismo que enseña Ajustes › Sistema
+    gb = int(kb.group(1)) / 1048576 if kb else 0
+    return {"gb": int(-(-gb // 2) * 2) if gb >= 6 else int(-(-gb // 1))}
+
+
+def pantallas():
+    try:
+        mons = json.loads(orden(["hyprctl", "monitors", "-j"]) or "[]")
+    except ValueError:
+        mons = []
+    return [{"resolucion": "%dx%d" % (m["width"], m["height"]), "frecuencia": round(m.get("refreshRate", 0)),
+             "escala": round(m.get("scale", 1), 2)} for m in mons if not m.get("disabled")]
+
+
+# capacidades con las que se venden los discos: el tamaño real se acerca a una de ellas
+NOMINALES = [16, 32, 64, 120, 128, 240, 250, 256, 480, 500, 512, 960, 1000, 1024, 2000, 2048, 3000, 4000,
+             6000, 8000, 10000, 12000, 14000, 16000, 18000, 20000, 22000, 24000]
+
+
+def redondear_gb(gb):
+    cerca = min(NOMINALES, key=lambda n: abs(n - gb))
+    if abs(cerca - gb) <= cerca * 0.08:
+        return cerca
+    paso = 10 ** max(0, len(str(int(gb))) - 2)       # dos cifras significativas
+    return int(round(gb / paso) * paso)
+
+
+def disco():
+    out = []
+    for d in sorted(glob.glob("/sys/block/*")):
+        n = os.path.basename(d)
+        if re.match(r"(loop|zram|ram|dm-|md|sr|fd|nbd)", n) or leer(d + "/removable") == "1":
+            continue
+        ruta = os.path.realpath(d + "/device") if os.path.exists(d + "/device") else ""
+        if not ruta or "/usb" in ruta:                 # los USB no son discos del equipo
+            continue
+        gb = int(leer(d + "/size", "0") or 0) * 512 / 1e9
+        if gb < 1:
+            continue
+        tipo = "NVMe" if n.startswith("nvme") else "eMMC" if n.startswith("mmcblk") \
+            else "HDD" if leer(d + "/queue/rotational") == "1" else "SSD"
+        out.append({"tipo": tipo, "gb": redondear_gb(gb)})
+    return out
+
+
+def sistema():
+    ver = orden(["pacman", "-Q", "blakzen-desktop"]).split()
+    return {"blakzen": ver[1] if len(ver) > 1 else "", "nucleo": platform.release(),
+            "uefi": os.path.isdir("/sys/firmware/efi"), "en_vivo": os.path.isdir("/run/archiso")}
+
+
+def idioma():
+    lang = (os.environ.get("LANG") or "").split(".")[0]
+    conf = (os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")) + "/blakzen/ajustes.json"
+    try:
+        a = json.loads(leer(conf, "{}"))
+        teclado = a.get("kbLayout", "") + ("(" + a["kbVariant"] + ")" if a.get("kbVariant") else "")
+    except ValueError:
+        teclado = ""
+    if not teclado:
+        try:
+            teclado = json.loads(orden(["hyprctl", "getoption", "input:kb_layout", "-j"]) or "{}").get("str", "")
+        except ValueError:
+            pass
+    return {"idioma": lang, "teclado": teclado}
+
+
+def equipo():
+    # tipos de chasis de SMBIOS: 8-10, 14, 30-32 portátiles y tabletas; 3-7, 13, 15, 16, 35, 36 sobremesa
+    try:
+        ch = int(leer("/sys/class/dmi/id/chassis_type", "0") or 0)
+    except ValueError:
+        ch = 0
+    bateria = any(leer(p + "/type") == "Battery" and leer(p + "/scope", "System") != "Device"
+                  for p in glob.glob("/sys/class/power_supply/*"))
+    tipo = "portátil" if ch in (8, 9, 10, 14, 30, 31, 32) else "sobremesa" if ch in (3, 4, 5, 6, 7, 13, 15, 16, 35, 36) \
+        else "portátil" if bateria else "desconocido"
+    return {"tipo": tipo, "bateria": bateria}
+
+
+def datos(bloques):
+    fn = globals()
+    out = {"formato": FORMATO}
+    for b in bloques:
+        try:
+            out[b] = fn[b]()
+        except Exception:                       # un bloque que falla no estropea el resto
+            out[b] = None
+    return out
+
+
+def destino():
+    url = os.environ.get("BLAKZEN_ENCUESTA")
+    if url is None:
+        m = re.search(r"^URL=\"?([^\"\n]*)\"?\s*$", leer(CONF), re.M)
+        url = m.group(1) if m else ""
+    return url.strip()
+
+
+def main(args):
+    orden_ = args[0] if args else ""
+    pedidos = args[1:]
+    malos = [b for b in pedidos if b not in BLOQUES]
+    if malos:
+        sys.exit("bloque desconocido: " + " ".join(malos))
+    if orden_ == "datos":
+        print(json.dumps(datos(pedidos or BLOQUES), ensure_ascii=False, indent=2))
+    elif orden_ == "destino":
+        url = destino()
+        if not url:
+            sys.exit(1)
+        print(url)
+    elif orden_ == "enviar":
+        if not pedidos:
+            sys.exit("di qué bloques enviar")
+        url = destino()
+        if not url.startswith("https://"):
+            sys.exit("todavía no hay destino para las encuestas" if not url else "el destino tiene que ser https://")
+        cuerpo = json.dumps(datos(pedidos), ensure_ascii=False).encode()
+        req = urllib.request.Request(url, data=cuerpo, method="POST", headers={
+            "Content-Type": "application/json", "User-Agent": "blakzen-encuesta/%d" % FORMATO})
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                if not 200 <= r.status < 300:
+                    sys.exit("el servidor respondió %d" % r.status)
+        except Exception as e:
+            sys.exit("no se pudo enviar: %s" % e)
+    else:
+        sys.exit(__doc__.strip().split("\n\n")[1])
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

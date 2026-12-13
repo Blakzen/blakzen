@@ -47,7 +47,7 @@ FloatingWindow {
         { key: "apps", name: "Apps por defecto", icon: "apps", group: "Sistema", words: "navegador correo enlaces carpetas archivos fotos vídeos música pdf abrir con predeterminadas" },
         { key: "copias", name: "Copias", icon: "backup", group: "Sistema", words: "copia de seguridad respaldo backup disco usb restaurar volver atrás instantáneas cifrar" },
         { key: "actualizaciones", name: "Actualizaciones", icon: "restart", group: "Sistema", words: "actualizar sistema apps firmware historial paquetes versión nueva reiniciar" },
-        { key: "acerca", name: "Sistema", icon: "info", group: "Sistema", words: "acerca de información nombre del equipo versión procesador memoria disco gráfica informe de errores instalar blakzen linux hyprland" }
+        { key: "acerca", name: "Sistema", icon: "info", group: "Sistema", words: "acerca de información nombre del equipo versión procesador memoria disco gráfica informe de errores encuesta de hardware estadísticas datos anónimos instalar blakzen linux hyprland" }
     ]
     readonly property string section: Ui.settingsSection
     readonly property string sectionName: (sections.find(x => x.key === section) || { name: "Ajustes" }).name
@@ -517,6 +517,101 @@ FloatingWindow {
         }
     }
 
+    // fila con una barra que ocupa todo el ancho de la tarjeta: el título arriba y debajo icono (o texto
+    // inicial), la barra y la cifra (o texto final). Así no se queda a medias ni se sale con el texto grande.
+    component Level: Item {
+        id: lv
+        property string title
+        property string subtitle
+        property bool first: false
+        property string icon: ""           // icono a la izquierda de la barra
+        property string lead: ""           // o un texto («Lenta»)
+        property string tail: ""           // cifra o texto a la derecha («40 %», «Rápida»)
+        property string tailWidest: ""     // la cifra más ancha posible, para que la barra no baile
+        property alias value: lvSlider.value
+        property alias from: lvSlider.from
+        property alias to: lvSlider.to
+        signal moved(real v)
+        readonly property bool isSettingRow: true
+        width: parent ? parent.width : 600
+        height: lvTexts.implicitHeight + 14 + 10 + 24 + 14
+        Divider { visible: !lv.first }
+        Column {
+            id: lvTexts
+            x: 16; y: 14; width: lv.width - 32
+            spacing: 3
+            Text { width: parent.width; text: lv.title; elide: Text.ElideRight; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.Medium } }
+            Text { width: parent.width; visible: text !== ""; text: lv.subtitle; wrapMode: Text.WordWrap; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) } }
+        }
+        Item {
+            id: lvStart
+            x: 16; y: lvTexts.y + lvTexts.implicitHeight + 10
+            width: lv.icon ? 18 : lvLead.implicitWidth; height: 24
+            Icon { visible: lv.icon !== ""; anchors.centerIn: parent; width: 18; height: 18; source: lv.icon ? Qt.resolvedUrl("icons/" + lv.icon + ".svg") : ""; tint: Theme.dim }
+            Text { id: lvLead; visible: !lv.icon; anchors.verticalCenter: parent.verticalCenter; text: lv.lead; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) } }
+        }
+        TextMetrics { id: lvWide; text: lv.tailWidest; font: lvTail.font }
+        Text {
+            id: lvTail
+            anchors { right: parent.right; rightMargin: 16; verticalCenter: lvStart.verticalCenter }
+            width: Math.max(implicitWidth, lvWide.width)
+            horizontalAlignment: lv.tailWidest ? Text.AlignRight : Text.AlignLeft
+            text: lv.tail; color: Theme.dim
+            font { family: lv.tailWidest ? Theme.mono : Theme.ui; pixelSize: Theme.px(12) }
+        }
+        Slider {
+            id: lvSlider
+            anchors { left: lvStart.right; leftMargin: lvStart.width ? 14 : 0; right: lvTail.left; rightMargin: lv.tail ? 14 : 0; verticalCenter: lvStart.verticalCenter }
+            onMoved: v => lv.moved(v)
+        }
+    }
+
+    // selector desplegable dentro de una tarjeta: enseña lo elegido y abre la lista debajo
+    component Picker: Rectangle {
+        id: pk
+        property string text
+        property bool open: false
+        signal clicked()
+        width: Math.max(150, pkText.implicitWidth + 50); height: 34; radius: 10
+        activeFocusOnTab: visible && enabled
+        opacity: enabled ? 1 : 0.5
+        Accessible.role: Accessible.ComboBox
+        Accessible.name: win.rowTitle(pk) + ", " + pk.text
+        Accessible.focusable: true
+        Accessible.onPressAction: pk.clicked()
+        Keys.onSpacePressed: pk.clicked()
+        Keys.onReturnPressed: pk.clicked()
+        FocusRing {}
+        color: pkArea.containsMouse || pk.open ? Theme.alpha(Theme.text, 0.12) : Theme.alpha(Theme.text, 0.07)
+        Text { id: pkText; x: 14; anchors.verticalCenter: parent.verticalCenter; text: pk.text; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.Medium } }
+        Icon { anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter } width: 14; height: 14; source: Qt.resolvedUrl("icons/chevron.svg"); rotation: pk.open ? -90 : 90; tint: Theme.dim }
+        MouseArea { id: pkArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pk.clicked() }
+    }
+
+    // casilla de una lista de datos que se pueden marcar o no (encuesta de hardware)
+    component Check: Rectangle {
+        id: ck
+        property bool checked: false
+        property string label
+        signal toggled()
+        width: 20; height: 20; radius: 6
+        activeFocusOnTab: true
+        Accessible.role: Accessible.CheckBox
+        Accessible.name: ck.label
+        Accessible.checkable: true
+        Accessible.checked: ck.checked
+        Accessible.focusable: true
+        Accessible.onPressAction: ck.toggled()
+        Accessible.onToggleAction: ck.toggled()
+        Keys.onSpacePressed: ck.toggled()
+        Keys.onReturnPressed: ck.toggled()
+        FocusRing {}
+        color: checked ? Theme.accent : "transparent"
+        border { width: checked ? 0 : 1.5; color: Theme.alpha(Theme.text, 0.35) }
+        Icon { visible: ck.checked; anchors.centerIn: parent; width: 12; height: 12; source: Qt.resolvedUrl("icons/check-bold.svg"); tint: Theme.onAccent }
+        MouseArea { anchors { fill: parent; margins: -6 } cursorShape: Qt.PointingHandCursor; onClicked: ck.toggled() }
+    }
+
     // selector en píldoras para pocas opciones
     // una hora del día que se cambia de media en media hora
     component TimeBox: Rectangle {
@@ -633,7 +728,9 @@ FloatingWindow {
         property bool primary: false
         signal clicked()
         width: Math.max(96, btnText.implicitWidth + 30); height: 34; radius: 10
-        activeFocusOnTab: visible
+        activeFocusOnTab: visible && enabled
+        // deshabilitado: se ve apagado y no responde (enabled también apaga su MouseArea)
+        opacity: enabled ? 1 : 0.45
         Accessible.role: Accessible.Button
         Accessible.name: btn.text
         Accessible.description: win.rowTitle(btn)
@@ -866,19 +963,25 @@ FloatingWindow {
     }
     Timer { id: monRefresh; interval: 900; onTriggered: monRead.running = true }
     function modeOf(m) { return m.width + "x" + m.height + "@" + Number(m.refreshRate).toFixed(2); }
+    // modos de una salida, uno por tamaño y frecuencia redondeada (60,00 y 59,94 son «60 Hz»: se queda
+    // la más alta), de mayor a menor. Se guardan como hoy: «2560x1440@164.83».
     function modes(m) {
         const seen = {}, out = [];
-        for (const s of m.availableModes || []) {
-            const r = /^(\d+)x(\d+)@([\d.]+)/.exec(s);
-            if (!r) continue;
-            const key = r[1] + "x" + r[2] + "@" + Number(r[3]).toFixed(0);
-            if (seen[key]) continue;
-            seen[key] = true;
-            out.push({ value: r[1] + "x" + r[2] + "@" + Number(r[3]).toFixed(2), w: +r[1], h: +r[2], hz: Number(r[3]) });
+        const all = (m.availableModes || []).map(s => /^(\d+)x(\d+)@([\d.]+)/.exec(s)).filter(r => r)
+            .map(r => ({ value: r[1] + "x" + r[2] + "@" + Number(r[3]).toFixed(2), w: +r[1], h: +r[2], hz: Number(r[3]) }))
+            .sort((a, b) => b.w * b.h - a.w * a.h || b.w - a.w || b.hz - a.hz);
+        for (const x of all) {
+            const key = x.w + "x" + x.h + "@" + Math.round(x.hz);
+            if (!seen[key]) { seen[key] = true; out.push(x); }
         }
-        return out.sort((a, b) => b.w * b.h - a.w * a.h || b.hz - a.hz);
+        // sin lista (alguna pantalla virtual), al menos el modo actual
+        return out.length ? out : [{ value: modeOf(m), w: m.width, h: m.height, hz: Number(m.refreshRate) }];
     }
-    function modeLabel(w, h, hz) { return w + " × " + h + " · " + Math.round(hz) + " Hz"; }
+    // los tamaños, sin repetir (el primer modo de cada uno es su frecuencia más alta)
+    function sizes(list) { return list.filter((x, i) => list.findIndex(y => y.w === x.w && y.h === x.h) === i); }
+    function rates(list, w, h) { return list.filter(x => x.w === w && x.h === h); }
+    function resLabel(w, h) { return w + " × " + h; }
+    function hzLabel(hz) { return Math.round(hz) + " Hz"; }
 
     // un cambio de resolución o escala se deshace solo si no se confirma (por si la pantalla queda en negro)
     property var pending: null
@@ -901,7 +1004,7 @@ FloatingWindow {
         monRefresh.restart();
     }
     function keepMonitor() { revertTimer.stop(); pending = null; }
-    property string openMonitor: ""      // salida con la lista de resoluciones desplegada
+    property string openMonitor: ""      // lista desplegada: «salida|res» (resoluciones) o «salida|hz» (frecuencias)
 
     // brillo: Brightness.qml
     property bool readBacklight: win.shows("pantalla")
@@ -956,7 +1059,8 @@ FloatingWindow {
             "echo \"disk=$(df -B1 --output=size,avail / | tail -1 | tr -s ' ' ' ' | sed 's/^ //')\"",
             "echo \"kernel=$(uname -r)\"",
             "echo \"hypr=$(hyprctl version 2>/dev/null | head -1 | awk '{print $2}')\"",
-            "echo \"model=$(cat /sys/class/dmi/id/sys_vendor /sys/class/dmi/id/product_name 2>/dev/null | tr '\\n' ' ' | sed 's/ *$//')\"",
+            // los sobremesa montados por piezas no traen modelo («System Product Name»…): entonces, la placa
+            "d=/sys/class/dmi/id; p=$(cat $d/product_name 2>/dev/null); case \"$p\" in ''|*'Product Name'*|*'To be filled'*|*'Default string'*|*'O.E.M'*) m=\"$(cat $d/board_vendor 2>/dev/null) $(cat $d/board_name 2>/dev/null)\" ;; *) m=\"$(cat $d/sys_vendor 2>/dev/null) $p\" ;; esac; echo \"model=$(echo $m)\"",
             "echo \"live=$([ -d /run/archiso ] && echo 1)\""
         ].join("; ")]
         stdout: StdioCollector {
@@ -966,6 +1070,92 @@ FloatingWindow {
                 win.about = a;
             }
         }
+    }
+
+    // ── datos: encuesta de hardware (bzn-encuesta) ───────────
+    // Se ve exactamente lo que se mandaría y se elige por bloques. Idioma y teclado va sin marcar: dice
+    // de dónde es uno y, junto con el resto, ayuda más que nada a distinguir un equipo.
+    readonly property var surveyBlocks: [
+        { key: "procesador", name: "Procesador", on: true },
+        { key: "grafica", name: "Gráfica", on: true },
+        { key: "memoria", name: "Memoria", on: true },
+        { key: "pantallas", name: "Pantallas", on: true },
+        { key: "disco", name: "Disco", on: true },
+        { key: "sistema", name: "Sistema", on: true },
+        { key: "equipo", name: "Portátil o sobremesa", on: true },
+        { key: "idioma", name: "Idioma y teclado", on: false }
+    ]
+    property bool surveyOpen: false
+    property var surveyData: null           // el JSON de «bzn-encuesta datos»
+    property var surveyPick: ({})           // bloque → se envía
+    property bool surveyCan: false          // hay destino configurado
+    property string surveyNote: ""          // «Copiada…», o el error al enviar
+    onSurveyOpenChanged: if (surveyOpen) {
+        const p = {};
+        for (const b of surveyBlocks) p[b.key] = b.on;
+        surveyPick = p; surveyNote = ""; surveyRead.running = true; surveyDest.running = true;
+    }
+    Process {
+        id: surveyRead
+        command: ["bzn-encuesta", "datos"]
+        stdout: StdioCollector { onStreamFinished: { try { win.surveyData = JSON.parse(text); } catch (e) { win.surveyData = {}; } } }
+    }
+    Process {
+        id: surveyDest
+        command: ["bzn-encuesta", "destino"]
+        onExited: code => win.surveyCan = code === 0
+    }
+    // lo que se envía o se copia: solo los bloques marcados
+    function surveyPayload() {
+        const o = { formato: surveyData ? surveyData.formato : 1 };
+        for (const b of surveyBlocks) if (surveyPick[b.key] && surveyData && surveyData[b.key] !== undefined) o[b.key] = surveyData[b.key];
+        return o;
+    }
+    readonly property int surveyCount: surveyBlocks.filter(b => surveyPick[b.key]).length
+    // el dato tal cual, legible: listas una por línea, objetos «clave: valor · …»
+    function surveyText(v) {
+        if (v === null || v === undefined) return "No se pudo leer.";
+        if (Array.isArray(v)) return v.length ? v.map(x => surveyText(x)).join("\n") : "Ninguno";
+        if (typeof v === "object") return Object.keys(v).map(k => k + ": " + surveyText(v[k])).join(" · ");
+        if (typeof v === "boolean") return v ? "sí" : "no";
+        return v === "" ? "—" : String(v);
+    }
+    function surveySetPick(key, on) { const p = Object.assign({}, surveyPick); p[key] = on; surveyPick = p; }
+    function surveyCopy() {
+        Quickshell.execDetached(["sh", "-c", "printf '%s' \"$1\" | wl-copy", "sh", JSON.stringify(surveyPayload(), null, 2)]);
+        surveyNote = "Copiada al portapapeles.";
+    }
+    Process {
+        id: surveySend
+        stderr: StdioCollector { id: surveyErr }
+        onExited: code => {
+            if (code === 0) { Prefs.data.surveyLast = Date.now(); win.surveyNote = ""; win.surveyOpen = false; }
+            else win.surveyNote = "No se pudo enviar" + (surveyErr.text.trim() ? ": " + surveyErr.text.trim().split("\n").pop() : ".");
+        }
+    }
+    function surveySubmit() {
+        if (surveySend.running || !surveyCan || !surveyCount) return;
+        surveyNote = "";
+        surveySend.command = ["bzn-encuesta", "enviar"].concat(surveyBlocks.filter(b => surveyPick[b.key]).map(b => b.key));
+        surveySend.running = true;
+    }
+    // recordatorio discreto cada 6 meses desde el último envío (o desde la última vez que se recordó)
+    readonly property real surveyEvery: 182 * 86400000
+    Timer {
+        interval: 3600000; repeat: true; running: Prefs.data.surveyRemind && Prefs.data.surveyLast > 0
+        triggeredOnStart: true
+        onTriggered: {
+            const since = Math.max(Prefs.data.surveyLast, Prefs.data.surveyAsked);
+            if (Date.now() - since < win.surveyEvery || surveyAsk.running) return;
+            Prefs.data.surveyAsked = Date.now();
+            surveyAsk.running = true;
+        }
+    }
+    Process {
+        id: surveyAsk
+        command: ["notify-send", "-a", "Ajustes", "-i", "blakzen-settings", "--action=abrir=Ver la encuesta",
+                  "¿Enviar otra vez la encuesta de hardware?", "Han pasado 6 meses. Antes de enviarla puedes ver qué datos lleva."]
+        stdout: StdioCollector { onStreamFinished: if (text.trim() === "abrir") { Ui.settingsSection = "acerca"; Ui.settingsOpen = true; win.surveyOpen = true; } }
     }
 
     // ── datos: copias del sistema (bzn-instantanea, solo con Btrfs) ──
@@ -1218,15 +1408,18 @@ FloatingWindow {
                 MouseArea { id: accountArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.open("cuenta") }
             }
 
+            // la lista ocupa todo el ancho del panel y deja el margen dentro: el recorte (clip) no se come
+            // los bordes del fondo de la elegida ni el aro del foco, tampoco en la primera ni en la última
             Flickable {
                 id: railFlick
-                anchors { left: searchBox.left; right: searchBox.right; top: accountRow.bottom; bottom: parent.bottom; bottomMargin: 10 }
-                contentHeight: railCol.implicitHeight
+                anchors { left: parent.left; right: parent.right; top: accountRow.bottom; topMargin: 2; bottom: parent.bottom; bottomMargin: 6 }
+                contentHeight: railCol.implicitHeight + 8
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 Column {
                     id: railCol
-                    width: parent.width
+                    x: searchBox.x; y: 2
+                    width: searchBox.width
                     Text {
                         visible: win.query !== "" && win.railModel.length === 0
                         width: parent.width; topPadding: 14; leftPadding: 10; rightPadding: 10
@@ -1682,7 +1875,7 @@ FloatingWindow {
                 Column {
                     visible: win.section === "pantalla"
                     width: parent.width; spacing: 12
-                    Title { title: "Pantalla"; subtitle: "Resolución y tamaño de lo que se ve en cada pantalla." }
+                    Title { title: "Pantalla"; subtitle: "Resolución, frecuencia y tamaño de lo que se ve en cada pantalla." }
 
                     // confirmar o deshacer un cambio
                     Rectangle {
@@ -1711,6 +1904,8 @@ FloatingWindow {
                             required property var modelData
                             readonly property var m: modelData
                             readonly property var list: win.modes(m)
+                            readonly property var sizeList: win.sizes(list)
+                            readonly property var rateList: win.rates(list, m.width, m.height)
                             width: parent.width; spacing: 8
                             // «Dell U2723QE · DP-1»; sin fabricante conocido, solo la salida
                             Label {
@@ -1721,23 +1916,52 @@ FloatingWindow {
                                 Setting {
                                     first: true
                                     title: "Resolución"
-                                    subtitle: win.modeLabel(mon.m.width, mon.m.height, mon.m.refreshRate)
-                                    Button {
-                                        text: win.openMonitor === mon.m.name ? "Cerrar" : "Cambiar"
-                                        onClicked: win.openMonitor = win.openMonitor === mon.m.name ? "" : mon.m.name
+                                    subtitle: mon.sizeList.length > 1 && mon.m.width === mon.sizeList[0].w && mon.m.height === mon.sizeList[0].h ? "La máxima de esta pantalla." : ""
+                                    Picker {
+                                        text: win.resLabel(mon.m.width, mon.m.height)
+                                        open: win.openMonitor === mon.m.name + "|res"
+                                        enabled: mon.sizeList.length > 1
+                                        onClicked: win.openMonitor = open ? "" : mon.m.name + "|res"
                                     }
                                 }
                                 Column {
-                                    visible: win.openMonitor === mon.m.name
+                                    visible: win.openMonitor === mon.m.name + "|res"
                                     width: parent.width
                                     Repeater {
-                                        model: mon.list
+                                        model: mon.sizeList
                                         Option {
                                             required property var modelData
-                                            title: win.modeLabel(modelData.w, modelData.h, modelData.hz)
-                                            detail: modelData.w === mon.list[0].w && modelData.h === mon.list[0].h && modelData.hz === mon.list[0].hz ? "máxima" : ""
-                                            selected: modelData.w === mon.m.width && modelData.h === mon.m.height && Math.round(modelData.hz) === Math.round(mon.m.refreshRate)
-                                            onPicked: { win.openMonitor = ""; win.changeMonitor(mon.m, modelData.value, mon.m.scale); }
+                                            required property int index
+                                            title: win.resLabel(modelData.w, modelData.h)
+                                            detail: index === 0 ? "máxima" : ""
+                                            selected: modelData.w === mon.m.width && modelData.h === mon.m.height
+                                            // al cambiar de tamaño, su frecuencia más alta (el primer modo de ese tamaño)
+                                            onPicked: { win.openMonitor = ""; if (!selected) win.changeMonitor(mon.m, modelData.value, mon.m.scale); }
+                                        }
+                                    }
+                                }
+                                Setting {
+                                    title: "Frecuencia"
+                                    subtitle: mon.rateList.length > 1 ? "Más hercios, movimiento más suave." : ""
+                                    Picker {
+                                        text: win.hzLabel(mon.m.refreshRate)
+                                        open: win.openMonitor === mon.m.name + "|hz"
+                                        enabled: mon.rateList.length > 1
+                                        onClicked: win.openMonitor = open ? "" : mon.m.name + "|hz"
+                                    }
+                                }
+                                Column {
+                                    visible: win.openMonitor === mon.m.name + "|hz"
+                                    width: parent.width
+                                    Repeater {
+                                        model: mon.rateList
+                                        Option {
+                                            required property var modelData
+                                            required property int index
+                                            title: win.hzLabel(modelData.hz)
+                                            detail: index === 0 && mon.rateList.length > 1 ? "máxima" : ""
+                                            selected: Math.round(modelData.hz) === Math.round(mon.m.refreshRate)
+                                            onPicked: { win.openMonitor = ""; if (!selected) win.changeMonitor(mon.m, modelData.value, mon.m.scale); }
                                         }
                                     }
                                 }
@@ -1757,14 +1981,14 @@ FloatingWindow {
                     Label { visible: Brightness.available; text: "Brillo" }
                     Card {
                         visible: Brightness.available
-                        Setting {
+                        Level {
                             first: true
                             title: "Brillo de la pantalla"
-                            Slider {
-                                width: 260
-                                value: Brightness.value; from: Brightness.minimum; to: Brightness.max
-                                onMoved: v => Brightness.set(v)
-                            }
+                            icon: "sun"
+                            tail: Math.round(Brightness.percent * 100) + " %"
+                            tailWidest: "100 %"
+                            value: Brightness.value; from: Brightness.minimum; to: Brightness.max
+                            onMoved: v => Brightness.set(v)
                         }
                     }
 
@@ -1795,17 +2019,15 @@ FloatingWindow {
                             Text { anchors.verticalCenter: parent.verticalCenter; text: "a"; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) } }
                             TimeBox { minutes: Prefs.data.nightTo; onChanged: m => Prefs.data.nightTo = m }
                         }
-                        Setting {
+                        // la barra va de menos a más cálida: 5500 K → 2500 K
+                        Level {
                             visible: Prefs.data.nightLight
                             title: "Calidez"
-                            subtitle: "Hacia la derecha, más anaranjada."
-                            // la barra va de menos a más cálida: 5500 K → 2500 K
-                            Slider {
-                                width: 240
-                                from: 2500; to: 5500
-                                value: 8000 - Prefs.data.nightTemp
-                                onMoved: v => Prefs.data.nightTemp = Math.round((8000 - v) / 100) * 100
-                            }
+                            lead: "Menos"
+                            tail: "Más"
+                            from: 2500; to: 5500
+                            value: 8000 - Prefs.data.nightTemp
+                            onMoved: v => Prefs.data.nightTemp = Math.round((8000 - v) / 100) * 100
                         }
                     }
                 }
@@ -1817,15 +2039,14 @@ FloatingWindow {
                     Title { title: "Sonido"; subtitle: "Por dónde suena y por dónde se escucha." }
                     Label { text: "Salida" }
                     Card {
-                        Setting {
+                        Level {
                             first: true
                             title: "Volumen"
-                            Slider {
-                                width: 240
-                                value: Pipewire.defaultAudioSink?.audio?.volume ?? 0
-                                onMoved: v => { if (Pipewire.defaultAudioSink?.audio) Pipewire.defaultAudioSink.audio.volume = v; }
-                            }
-                            Text { anchors.verticalCenter: parent.verticalCenter; width: 40; horizontalAlignment: Text.AlignRight; text: Math.round((Pipewire.defaultAudioSink?.audio?.volume ?? 0) * 100) + " %"; color: Theme.dim; font { family: Theme.mono; pixelSize: Theme.px(12) } }
+                            icon: Pipewire.defaultAudioSink?.audio?.muted ? "muted" : "volume"
+                            tail: Math.round((Pipewire.defaultAudioSink?.audio?.volume ?? 0) * 100) + " %"
+                            tailWidest: "100 %"
+                            value: Pipewire.defaultAudioSink?.audio?.volume ?? 0
+                            onMoved: v => { if (Pipewire.defaultAudioSink?.audio) Pipewire.defaultAudioSink.audio.volume = v; }
                         }
                         Setting {
                             title: "Silencio"
@@ -1846,16 +2067,15 @@ FloatingWindow {
                     }
                     Label { text: "Entrada" }
                     Card {
-                        Setting {
+                        Level {
                             visible: win.sources.length > 0
                             first: true
                             title: "Volumen del micrófono"
-                            Slider {
-                                width: 240
-                                value: Pipewire.defaultAudioSource?.audio?.volume ?? 0
-                                onMoved: v => { if (Pipewire.defaultAudioSource?.audio) Pipewire.defaultAudioSource.audio.volume = v; }
-                            }
-                            Text { anchors.verticalCenter: parent.verticalCenter; width: 40; horizontalAlignment: Text.AlignRight; text: Math.round((Pipewire.defaultAudioSource?.audio?.volume ?? 0) * 100) + " %"; color: Theme.dim; font { family: Theme.mono; pixelSize: Theme.px(12) } }
+                            icon: "mic"
+                            tail: Math.round((Pipewire.defaultAudioSource?.audio?.volume ?? 0) * 100) + " %"
+                            tailWidest: "100 %"
+                            value: Pipewire.defaultAudioSource?.audio?.volume ?? 0
+                            onMoved: v => { if (Pipewire.defaultAudioSource?.audio) Pipewire.defaultAudioSource.audio.volume = v; }
                         }
                         Repeater {
                             model: win.sources
@@ -2813,18 +3033,15 @@ FloatingWindow {
                     }
                     Label { text: "Ratón" }
                     Card {
-                        Setting {
+                        Level {
                             first: true
                             title: "Velocidad del puntero"
-                            Text { anchors.verticalCenter: parent.verticalCenter; text: "lenta"; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) } }
-                            Slider {
-                                width: 200
-                                from: -1; to: 1
-                                value: Prefs.data.mouseSpeed
-                                onMoved: v => { Prefs.data.mouseSpeed = Math.round(v * 20) / 20; speedCommit.restart(); }
-                                Timer { id: speedCommit; interval: 150; onTriggered: Prefs.commit() }
-                            }
-                            Text { anchors.verticalCenter: parent.verticalCenter; text: "rápida"; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) } }
+                            lead: "Lenta"
+                            tail: "Rápida"
+                            from: -1; to: 1
+                            value: Prefs.data.mouseSpeed
+                            onMoved: v => { Prefs.data.mouseSpeed = Math.round(v * 20) / 20; speedCommit.restart(); }
+                            Timer { id: speedCommit; interval: 150; onTriggered: Prefs.commit() }
                         }
                         Setting {
                             title: "Desplazamiento natural"
@@ -3248,13 +3465,103 @@ FloatingWindow {
                         }
                     }
 
+                    // encuesta anónima de hardware: se ve lo que se mandaría y se elige qué, por bloques
+                    Card {
+                        Setting {
+                            first: true
+                            title: "Encuesta de hardware"
+                            subtitle: "Ayuda a que Blakzen funcione mejor en equipos como el tuyo. Es anónima: no lleva tu nombre, ni archivos, ni direcciones."
+                            Button {
+                                text: win.surveyOpen ? "Cerrar" : "Ver qué se enviaría…"
+                                onClicked: win.surveyOpen = !win.surveyOpen
+                            }
+                        }
+                        Column {
+                            visible: win.surveyOpen
+                            width: parent.width
+                            Setting {
+                                visible: win.surveyData === null
+                                title: "Reuniendo los datos…"
+                            }
+                            Repeater {
+                                model: win.surveyData === null ? [] : win.surveyBlocks
+                                Item {
+                                    id: sb
+                                    required property var modelData
+                                    readonly property bool on: win.surveyPick[modelData.key] === true
+                                    readonly property string shown: win.surveyText(win.surveyData[modelData.key])
+                                    width: parent.width
+                                    height: sbTexts.implicitHeight + 24
+                                    Divider {}
+                                    Check {
+                                        id: sbCheck
+                                        x: 16; y: 14
+                                        checked: sb.on
+                                        label: sb.modelData.name + ": " + sb.shown
+                                        onToggled: win.surveySetPick(sb.modelData.key, !sb.on)
+                                    }
+                                    Column {
+                                        id: sbTexts
+                                        anchors { left: sbCheck.right; leftMargin: 12; right: parent.right; rightMargin: 16 }
+                                        y: 12; spacing: 3
+                                        Text { width: parent.width; text: sb.modelData.name; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.Medium } }
+                                        // el dato real que se mandaría, tal cual
+                                        Text {
+                                            width: parent.width; text: sb.shown; wrapMode: Text.Wrap
+                                            color: sb.on ? Theme.dim : Theme.alpha(Theme.dim, 0.55)
+                                            font { family: Theme.mono; pixelSize: Theme.px(11.5) }
+                                        }
+                                    }
+                                    MouseArea { anchors { left: sbTexts.left; right: sbTexts.right; top: parent.top; bottom: parent.bottom } cursorShape: Qt.PointingHandCursor; onClicked: win.surveySetPick(sb.modelData.key, !sb.on) }
+                                }
+                            }
+                            // enviar (si ya hay dónde) o copiar el JSON para mandarlo a mano
+                            Item {
+                                visible: win.surveyData !== null
+                                width: parent.width; height: surveyActs.height + surveyMsg.height + 32
+                                Divider {}
+                                Row {
+                                    id: surveyActs
+                                    x: 16; y: 16; spacing: 8
+                                    Button { text: surveySend.running ? "Enviando…" : "Enviar"; primary: true; enabled: win.surveyCan && win.surveyCount > 0 && !surveySend.running; onClicked: win.surveySubmit() }
+                                    Button { text: "Copiar"; enabled: win.surveyCount > 0; onClicked: win.surveyCopy() }
+                                }
+                                Text {
+                                    id: surveyMsg
+                                    anchors { left: parent.left; leftMargin: 16; right: parent.right; rightMargin: 16; top: surveyActs.bottom; topMargin: text ? 10 : 0 }
+                                    height: text ? implicitHeight : 0
+                                    wrapMode: Text.WordWrap
+                                    text: win.surveyNote || (win.surveyCount === 0 ? "Marca al menos un dato." : !win.surveyCan ? "Todavía no se pueden recibir encuestas: puedes copiarla." : "")
+                                    color: /^No se pudo/.test(win.surveyNote) ? win.bad : Theme.dim
+                                    font { family: Theme.ui; pixelSize: Theme.px(12.5) }
+                                }
+                            }
+                        }
+                        Setting {
+                            visible: Prefs.data.surveyLast > 0 && !win.surveyOpen
+                            title: "Enviado. Gracias."
+                            subtitle: "El " + win.longDate(Prefs.data.surveyLast) + "."
+                        }
+                        Setting {
+                            visible: Prefs.data.surveyLast > 0
+                            title: "Recordármela"
+                            subtitle: "Un aviso para volver a enviarla, por si cambias algo del equipo."
+                            Segmented {
+                                options: [{ label: "Nunca", value: false }, { label: "Cada 6 meses", value: true }]
+                                current: Prefs.data.surveyRemind
+                                onPicked: value => Prefs.data.surveyRemind = value
+                            }
+                        }
+                    }
+
                     Card {
                         Spec { first: true; title: "Modelo"; visible: !!win.about.model; value: win.about.model || "" }
                         Spec {
                             title: "Procesador"
                             value: (win.about.cpu || "").replace(/\(R\)|\(TM\)|CPU|Processor/g, "").replace(/\s+/g, " ").trim() + (win.about.cores ? " · " + win.about.cores + " hilos" : "")
                         }
-                        Spec { title: "Memoria"; value: win.about.mem ? win.fmt(win.about.mem / 1073741824, 0) + " GB" : "" }
+                        // el sistema ve algo menos de lo instalado (31,3 de 32): se redondea al par de arriba, como se venden
+                        Spec { title: "Memoria"; readonly property real g: (+win.about.mem || 0) / 1073741824; value: g ? (g >= 6 ? Math.ceil(g / 2) * 2 : Math.ceil(g)) + " GB" : "" }
                         Spec { title: "Gráficos"; value: win.about.gpu || "" }
                         Spec {
                             visible: !win.about.live      // en vivo, «/» es la memoria del USB, no un disco
