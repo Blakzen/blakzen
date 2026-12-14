@@ -137,9 +137,20 @@ avisar() {
     local texto=$aviso
     aviso=""
     (
-        r=$(notify-send -a Blakzen -i dialog-warning --action=ver="Ver el informe" \
-            "El escritorio se ha vuelto a abrir" "$texto" 2>/dev/null)
-        [ "$r" = ver ] && qs "${sel[@]}" ipc call settings view acerca >/dev/null 2>&1
+        # el shell contesta antes de tener su servidor de avisos en D-Bus: se espera a que sea suyo
+        # (si no, notify-send falla y el aviso se pierde)
+        local n
+        for n in $(seq 30); do
+            [ "$(busctl --user status org.freedesktop.Notifications 2>/dev/null | sed -n 's/^PID=//p')" = "$pid" ] && break
+            sleep 1
+        done
+        registro "aviso de que ha vuelto (servidor de avisos listo en $n s)"
+        if r=$(notify-send -a Blakzen -i dialog-warning --action=ver="Ver el informe" \
+                 "El escritorio se ha vuelto a abrir" "$texto" 2>&1); then
+            [ "$r" = ver ] && qs "${sel[@]}" ipc call settings view acerca >/dev/null 2>&1
+        else
+            registro "no se pudo mandar el aviso: $r"
+        fi
     ) 9>&- &
 }
 

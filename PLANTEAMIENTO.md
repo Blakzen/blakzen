@@ -365,7 +365,8 @@ Ajustes › Accesibilidad (también desde el lanzador). `A11y.qml` lo lleva al r
   - Cuando el shell vuelve, un aviso lleva a Ajustes › Sistema: los cierres guardados con «Ver» (el texto exacto que se mandaría), «Enviar» o «Copiar», y «Borrar todos». Nada se envía solo.
   - El envío es un POST de texto a `BLAKZEN_INFORMES` (`distribucion.conf` → `/usr/share/blakzen/informes.conf`), igual que la encuesta. Solo manda archivos de esa carpeta. Mientras esté vacío, solo se copian.
 - Probado en el PC con una configuración de Quickshell de prueba, sin tocar el escritorio en marcha: un cuelgue de 60 s en el hilo principal (lo detecta, lo cierra con volcado y lo reabre), `kill -9`, `kill -TERM` (sin informe), `reiniciar`, `qs kill` (no se reabre), un bucle de SIGSEGV (ventana y sus tres respuestas) y adoptar un shell ya abierto. Ajustes › Sistema, cargado aparte con y sin destino, y el envío contra un servidor local.
+- En el PC, ya instalado (blakzen-desktop 2026.12.14.2149): al entrar, Hyprland abre el vigilante y este el shell (el `hyprland.lua` de antes pasa por `windows.lua`); tras un `kill -9` el shell vuelve en el mismo segundo y queda el informe. El aviso de vuelta no llegó la primera vez: el vigilante lo mandaba en cuanto el shell contestaba, y `notify-send` falla sin decir nada si el servidor de avisos (el propio shell) aún no está en D-Bus. Ahora espera a que `org.freedesktop.Notifications` sea del shell nuevo y apunta en el registro si falla; probado de nuevo en el PC, llega.
 - Falta:
   - El servidor que reciba los informes.
-  - Verlo en una sesión real tras publicar el paquete (incluido el bloqueo al reabrirse, que no se ha probado).
+  - El bloqueo al reabrirse con la sesión bloqueada, sin probar.
   - El greeter: si su shell se cierra, ya sale de Hyprland y greetd lo relanza, pero un cuelgue no se detecta.
