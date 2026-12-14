@@ -1,0 +1,291 @@
+#!/bin/bash
+# bzn-escritorio: abre el escritorio de Blakzen (el shell, `qs -c blakzen`) y lo vigila.
+#
+# El shell es todo a la vez: barra, fondo, avisos, Ajustes, la Tienda, la pantalla de bloqueo… Si se
+# cierra (un fallo, o «Terminar» cuando Hyprland avisa de que una ventana suya no responde), la
+# pantalla se queda en negro. Este vigilante:
+#  · lo vuelve a abrir enseguida si se cierra (no si sale bien, con `qs kill`, ni si se va Hyprland);
+#  · le pregunta cada 5 s si responde (qs ipc). Si deja de responder, apunta en qué está cada hilo y,
+#    a los 30 s, lo cierra con un volcado (la pila, en coredumpctl) y lo vuelve a abrir;
+#  · si se cierra nada más abrirse 3 veces seguidas, deja de insistir y lo dice con una ventana de
+#    Hyprland (hyprland-dialog, no depende del shell): volver a intentarlo, una terminal o salir;
+#  · deja un informe de cada cierre (bzn-informe escritorio) y, cuando el shell vuelve, un aviso para
+#    verlo en Ajustes › Sistema y enviarlo si se quiere. No se envía nada solo.
+#
+#   bzn-escritorio              lo lanza Hyprland al empezar la sesión (hyprland.lua, o windows.lua
+#                               para un hyprland.lua de antes). Si ya hay un shell abierto, vigila ese.
+#   bzn-escritorio reiniciar    vuelve a abrir el shell sin informe (para probar cambios)
+#
+# Registro: $XDG_RUNTIME_DIR/blakzen-escritorio.log
+# Para probarlo sin tocar el escritorio: BZN_QS_SEL="-p /ruta/shell.qml" BZN_NOMBRE=prueba, y los
+# tiempos con BZN_PING, BZN_CUELGUE, BZN_GRACIA, BZN_RAPIDO, BZN_SEGUIDAS; BZN_DIALOGO cambia la ventana.
+set -u
+
+sel=(-c blakzen)
+[ -n "${BZN_QS_SEL:-}" ] && read -ra sel <<<"$BZN_QS_SEL"
+nombre="${BZN_NOMBRE:-escritorio}"
+run="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+sig="${HYPRLAND_INSTANCE_SIGNATURE:-}"
+base="$run/blakzen-$nombre${sig:+-${sig:0:12}}"
+log="$run/blakzen-$nombre.log"
+
+PING=${BZN_PING:-5}          # cada cuántos segundos se le pregunta si responde
+CUELGUE=${BZN_CUELGUE:-30}   # segundos sin responder antes de cerrarlo y volver a abrirlo
+GRACIA=${BZN_GRACIA:-20}     # segundos sin preguntar al abrirlo y al volver de la suspensión
+RAPIDO=${BZN_RAPIDO:-30}     # un cierre antes de estos segundos cuenta como «nada más abrirse»
+SEGUIDAS=${BZN_SEGUIDAS:-3}  # cierres seguidos nada más abrirse antes de dejar de insistir
+DIALOGO=${BZN_DIALOGO:-hyprland-dialog}
+
+registro() { printf '%s %s\n' "$(date '+%F %T')" "$*" >> "$log"; }
+# pausa que se corta si llega una señal (reiniciar)
+esperar() { sleep "$1" 9>&- & wait $! 2>/dev/null; }
+# los shells abiertos de esta configuración: «pid id» por línea
+abiertos() {
+    qs list -j "${sel[@]}" 2>/dev/null | awk -F': *' '
+        /"id":/  { gsub(/[",]/, "", $2); id = $2 }
+        /"pid":/ { gsub(/[",]/, "", $2); print $2, id }'
+}
+
+if [ "${1:-}" = reiniciar ]; then
+    v=$(cat "$base.pid" 2>/dev/null)
+    if [ -n "$v" ] && tr '\0' ' ' < "/proc/$v/cmdline" 2>/dev/null | grep -q bzn-escritorio && kill -USR1 "$v"; then exit 0; fi
+    # sin vigilante: se cierra el shell que haya y se le pide a Hyprland que abra el vigilante, para
+    # que quede dentro de la sesión gráfica (polkit, logind)
+    abiertos | while read -r p _; do kill "$p" 2>/dev/null; done
+    sleep 0.5
+    exec hyprctl eval 'hl.exec_cmd("bzn-escritorio")' >/dev/null
+elif [ -n "${1:-}" ]; then
+    sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 2
+fi
+
+# un solo vigilante por sesión de Hyprland (el candado no pasa a los hijos: 9>&-)
+exec 9>"$base.lock"
+flock -n 9 || exit 0
+echo $$ > "$base.pid"
+[ "$(stat -c %s "$log" 2>/dev/null || echo 0)" -gt 1048576 ] && tail -c 262144 "$log" > "$log.1" && mv "$log.1" "$log"
+
+# Hyprland sigue ahí (su PID es la primera línea de su candado)
+compositor() {
+    local p=""
+    [ -n "$sig" ] && read -r p < "$run/hypr/$sig/hyprland.lock" 2>/dev/null
+    if [ -n "$p" ]; then kill -0 "$p" 2>/dev/null; return; fi
+    [ -S "$run/${WAYLAND_DISPLAY:-wayland-0}" ]
+}
+
+# en qué está cada hilo del shell (sin pararlo): estado, tiempo de procesador y dónde espera
+hilos() {
+    local t n f w c i=0 tck
+    tck=$(getconf CLK_TCK 2>/dev/null || echo 100)
+    printf '%s · %s\n' "$(date '+%T')" "$2"
+    printf '  %-18s %-3s %9s  %s\n' "hilo" "est" "cpu" "esperando en"
+    for t in /proc/"$1"/task/*; do
+        read -r n < "$t/comm" 2>/dev/null || continue
+        read -ra f <<<"$(sed 's/.*) //' "$t/stat" 2>/dev/null)"
+        [ "${#f[@]}" -gt 13 ] || continue
+        w=$(tr -d '\0' < "$t/wchan" 2>/dev/null); { [ -z "$w" ] || [ "$w" = 0 ]; } && w=-
+        c=$(( (f[11] + f[12]) * 10 / tck ))
+        printf '  %-18s %-3s %7d.%ds  %s\n' "$n" "${f[0]}" $((c / 10)) $((c % 10)) "$w"
+        i=$((i + 1)); [ "$i" -ge 48 ] && { echo "  …"; break; }
+    done
+    echo
+}
+
+# carpeta con los datos del cierre que se está viviendo (la lee y la borra bzn-informe)
+datos=""
+nuevos_datos() { [ -n "$datos" ] && [ -d "$datos" ] || datos=$(mktemp -d "$run/blakzen-cierre.XXXXXX"); }
+foto() {
+    nuevos_datos
+    [ "$(stat -c %s "$datos/hilos" 2>/dev/null || echo 0)" -lt 65536 ] && hilos "$pid" "$1" >> "$datos/hilos"
+}
+leer_registro() {
+    nuevos_datos
+    if [ -n "$id" ]; then qs log -i "$id" --no-color -t 200 > "$datos/registro" 2>/dev/null
+    else qs log --pid "$pid" --no-color -t 200 > "$datos/registro" 2>/dev/null; fi
+}
+
+pid=0 hijo=0 id="" inicio=0 fallos=0 desde=0 colgado=0 rapidas=0 pedido=0 despierto="" aviso=""
+ultimo_ping=0
+
+abrir() {
+    local p i
+    read -r p i <<<"$(abiertos | head -1)"
+    if [ -n "$p" ]; then
+        pid=$p hijo=0 id=$i
+        registro "vigilo el shell que ya estaba abierto ($pid)"
+    else
+        # sin el aviso de fallos propio de Quickshell (en inglés y con su web): el volcado lo
+        # recoge systemd-coredump y el informe es el de Blakzen
+        QS_DISABLE_CRASH_HANDLER=1 qs "${sel[@]}" -n </dev/null >/dev/null 2>&1 9>&- &
+        pid=$! hijo=$! id=""
+        registro "abro el shell ($pid)"
+    fi
+    inicio=$(date +%s) fallos=0 desde=0 colgado=0 ultimo_ping=$(( $(date +%s) - PING + 3 ))
+}
+
+matar() {
+    # con ABRT el núcleo guarda un volcado con la pila de cada hilo; si no es hijo nuestro, su propio
+    # aviso de fallos lo capturaría: va directo con KILL
+    if [ "$hijo" -gt 0 ]; then kill -ABRT "$pid" 2>/dev/null; else kill -KILL "$pid" 2>/dev/null; fi
+    local n
+    for n in $(seq 20); do kill -0 "$pid" 2>/dev/null || return 0; esperar 0.5; done
+    kill -KILL "$pid" 2>/dev/null
+    # si está atascado en el núcleo (estado D) no se puede cerrar: se reintenta en la próxima vuelta
+}
+
+# aviso para cuando el shell vuelva a responder (el servidor de avisos es el propio shell)
+avisar() {
+    local texto=$aviso
+    aviso=""
+    (
+        r=$(notify-send -a Blakzen -i dialog-warning --action=ver="Ver el informe" \
+            "El escritorio se ha vuelto a abrir" "$texto" 2>/dev/null)
+        [ "$r" = ver ] && qs "${sel[@]}" ipc call settings view acerca >/dev/null 2>&1
+    ) 9>&- &
+}
+
+# se ha cerrado nada más abrirse varias veces seguidas: se deja de insistir y se pregunta
+atascado() {
+    local r c
+    registro "se ha cerrado $rapidas veces seguidas nada más abrirse: pregunto"
+    while :; do
+        r=$("$DIALOGO" --title "Blakzen" --apptitle "El escritorio no consigue abrirse" \
+            --text "Se ha cerrado $rapidas veces seguidas nada más abrirse. Hay un informe con lo que pasó: lo verás en Ajustes › Sistema cuando vuelva a funcionar." \
+            --buttons "Volver a intentarlo;Abrir una terminal;Cerrar la sesión" 2>/dev/null 9>&-)
+        c=$?
+        case "$r" in
+            *terminal*) registro "abro una terminal"; foot 9>&- ;;
+            *sesi*) registro "cierro la sesión"; hyprctl dispatch 'hl.dsp.exit()' >/dev/null 2>&1; exit 0 ;;
+            *intent*) registro "vuelvo a intentarlo"; return ;;
+            *)
+                # sin ventana (no se pudo abrir): el aviso de Hyprland y otro intento dentro de un minuto
+                if [ "$c" -ne 0 ]; then
+                    hyprctl notify 3 55000 0 "El escritorio no consigue abrirse. Se vuelve a intentar en un minuto (Super + Intro abre una terminal)." >/dev/null 2>&1
+                    esperar 60
+                fi
+                return ;;
+        esac
+    done
+}
+
+trap 'pedido=1; kill -TERM "$pid" 2>/dev/null' USR1
+trap 'registro "el vigilante termina"; exit 0' TERM INT HUP
+trap 'rm -f "$base.pid"' EXIT
+
+registro "empieza el vigilante (Hyprland ${sig:0:12})"
+abrir
+ultimo=$(date +%s)
+while :; do
+    esperar 1
+    ahora=$(date +%s)
+    # un salto en el reloj: el equipo ha estado dormido. No cuenta como no responder
+    if [ $((ahora - ultimo)) -gt 15 ]; then
+        despierto=$ahora fallos=0 desde=0 ultimo_ping=$ahora
+        registro "el equipo vuelve de la suspensión"
+    fi
+    ultimo=$ahora
+
+    if kill -0 "$pid" 2>/dev/null && ! grep -q '^[^)]*) Z' "/proc/$pid/stat" 2>/dev/null; then
+        [ -z "$id" ] && id=$(basename "$(readlink "$run/quickshell/by-pid/$pid" 2>/dev/null)" 2>/dev/null)
+        [ $((ahora - ultimo_ping)) -ge "$PING" ] || continue
+        ultimo_ping=$ahora
+        # solo cuenta no contestar (124, timeout); un error es una respuesta. Recién abierto o recién
+        # despierto el equipo (la gracia) un silencio no cuenta
+        timeout 3 qs ipc --pid "$pid" show >/dev/null 2>&1 9>&-
+        r=$?
+        if [ "$r" -eq 124 ] && { [ $((ahora - inicio)) -lt "$GRACIA" ] || [ $((ahora - ${despierto:-0})) -lt "$GRACIA" ]; }; then
+            continue
+        elif [ "$r" -eq 124 ]; then
+            fallos=$((fallos + 1))
+            [ "$fallos" -eq 1 ] && { desde=$ahora; registro "el shell no responde"; foto "dejó de responder"; }
+            if [ "$fallos" -ge 3 ] && [ $((ahora - desde)) -ge "$CUELGUE" ]; then
+                registro "lleva $((ahora - desde)) s sin responder: lo cierro"
+                foto "$((ahora - desde)) s sin responder: se cierra"
+                leer_registro
+                colgado=$((ahora - desde))
+                matar
+            fi
+        else
+            if [ "$fallos" -gt 0 ]; then
+                registro "vuelve a responder tras $((ahora - desde)) s"
+                rm -rf "$datos"; datos=""
+            fi
+            fallos=0 desde=0
+            [ -n "$aviso" ] && avisar
+        fi
+        continue
+    fi
+
+    # ── se ha cerrado ──
+    st=""
+    [ "$hijo" -gt 0 ] && { wait "$hijo" 2>/dev/null; st=$?; }
+    fin=$(date +%s)
+    vivo=$((fin - inicio))
+    registro "el shell ($pid) se ha cerrado${st:+ (estado $st)} tras $vivo s"
+    if [ "$pedido" = 1 ]; then
+        pedido=0 rapidas=0; rm -rf "$datos"; datos=""
+        abrir; continue
+    fi
+    if ! compositor; then registro "Hyprland ya no está: termino"; rm -rf "$datos"; break; fi
+    if [ -n "$(abiertos)" ]; then rm -rf "$datos"; datos=""; abrir; continue; fi
+    if [ "$st" = 0 ]; then registro "ha salido bien (qs kill): no lo vuelvo a abrir"; rm -rf "$datos"; break; fi
+
+    # qué ha pasado
+    sen=""; final=""
+    if [ -z "$st" ]; then final="no se sabe (no lo abrió el vigilante)"
+    elif [ "$st" -gt 128 ]; then sen=$(kill -l $((st - 128)) 2>/dev/null); final="señal $((st - 128)) (${sen:-?})"
+    else final="código de salida $st"; fi
+    que="" motivo="" hora=$(date -d "@$fin" '+%H:%M')
+    if [ "$colgado" -gt 0 ]; then
+        que="El escritorio dejó de responder $colgado s y se volvió a abrir."; motivo="dejó de responder"
+    elif [ "$fallos" -gt 0 ]; then
+        que="El escritorio dejó de responder y se cerró a la fuerza."; motivo="dejó de responder"
+    else
+        case "$sen" in
+            TERM|INT|HUP) ;;    # alguien pidió cerrarlo (pkill…): se vuelve a abrir sin informe
+            KILL)
+                if journalctl -k -b --since "@$((fin - 30))" --no-pager -q 2>/dev/null | grep -q "Killed process $pid "; then
+                    que="El sistema cerró el escritorio por falta de memoria."; motivo="el sistema se quedó sin memoria"
+                else
+                    que="El escritorio se cerró a la fuerza."; motivo="se cerró a la fuerza"
+                fi ;;
+            "")
+                if [ -n "$st" ]; then que="El escritorio se cerró con un error."; motivo="tuvo un error"
+                # no era hijo nuestro: si hay volcado con su pid fue un fallo; si no, alguien lo cerró
+                elif coredumpctl list "$pid" --since "@$((fin - 60))" --no-pager -q >/dev/null 2>&1; then
+                    que="El escritorio se cerró por un fallo."; motivo="tuvo un fallo"
+                fi ;;
+            *) que="El escritorio se cerró por un fallo."; motivo="tuvo un fallo" ;;
+        esac
+    fi
+
+    # cierres seguidos nada más abrirse
+    if [ -z "$que" ]; then rapidas=0
+    elif [ "$vivo" -lt "$RAPIDO" ]; then rapidas=$((rapidas + 1)); else rapidas=1; fi
+
+    # de una racha de cierres al abrirse basta con el primer informe y el del final (dice cuántos)
+    if [ -n "$que" ] && [ "$rapidas" -gt 1 ] && [ "$rapidas" -lt "$SEGUIDAS" ]; then
+        registro "$que ($final): el informe es el del primero de la racha"
+        rm -rf "$datos"; datos=""
+    elif [ -n "$que" ]; then
+        leer_registro
+        printf '%s' "$que" > "$datos/que"
+        echo "$fin" > "$datos/fin"; echo "$inicio" > "$datos/inicio"; echo "$pid" > "$datos/pid"
+        echo "$final" > "$datos/final"; echo "$rapidas" > "$datos/seguidas"
+        [ -n "$despierto" ] && echo "$despierto" > "$datos/despierto"
+        registro "$que ($final)"
+        # el informe se escribe aparte (espera al volcado): el escritorio vuelve ya
+        bzn-informe escritorio "$datos" >/dev/null 2>&1 9>&- &
+        datos=""
+        aviso="A las $hora $motivo. En Ajustes › Sistema tienes un informe con lo que pasó, por si quieres enviarlo."
+    else
+        rm -rf "$datos"; datos=""
+    fi
+
+    if [ "$rapidas" -ge "$SEGUIDAS" ]; then
+        atascado
+        rapidas=0
+    elif [ "$rapidas" -gt 1 ]; then
+        esperar $(( rapidas * 2 ))     # un respiro, por si es algo pasajero
+    fi
+    abrir
+done

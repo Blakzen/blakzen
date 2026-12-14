@@ -679,6 +679,19 @@ function O.key(dir)
     end
 end
 
+-- ── el escritorio ─────────────────────────────────────────
+-- El shell (qs -c blakzen) lo abre y lo vigila bzn-escritorio: si se cierra o se cuelga lo vuelve a
+-- abrir, en vez de dejar la pantalla en negro, y guarda un informe. Un hyprland.lua de antes
+-- (skel < 3) abre el shell él mismo con hl.exec_cmd("qs -c blakzen"): esa orden pasa a ser esta.
+O.desktop = "command -v bzn-escritorio >/dev/null && exec bzn-escritorio || exec qs -c blakzen"
+if (O.skel or 0) < 3 and not hl._bzn_exec then
+    hl._bzn_exec = hl.exec_cmd
+    hl.exec_cmd = function(cmd, ...)
+        if cmd == "qs -c blakzen" then cmd = O.desktop end
+        return hl._bzn_exec(cmd, ...)
+    end
+end
+
 -- ── arranque ──────────────────────────────────────────────
 lastState = "false none 0 0 0 0 false"
 O.pressing = false

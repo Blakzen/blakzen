@@ -1,39 +1,184 @@
 #!/bin/bash
 # bzn-informe: reúne en un archivo de texto lo que hace falta para entender un fallo de Blakzen.
-# Nada se envía solo: el archivo queda en tu carpeta personal para que lo leas y decidas si lo
-# compartes. No incluye tus archivos, tu nombre de usuario ni las redes wifi guardadas.
-#   bzn-informe            crea el informe y escribe su ruta
+# Nada se envía solo: cada informe es un archivo que puedes leer antes de decidir si lo compartes.
+# No incluye tus archivos, tu nombre de usuario, el del equipo ni las direcciones de red.
+#   bzn-informe                        crea el informe completo en Documentos y escribe su ruta
+#   bzn-informe escritorio DATOS       informe de un cierre del escritorio, con lo que bzn-escritorio
+#                                      deja en la carpeta DATOS (la borra al terminar). Se guarda en
+#                                      ~/.local/state/blakzen/informes (los 20 últimos)
+#   bzn-informe lista                  los informes guardados, del más nuevo al más viejo, uno por línea
+#                                      y separados por tabuladores: archivo, fecha (s), qué pasó,
+#                                      enviado (0/1)
+#   bzn-informe enviar ARCHIVO         lo manda por HTTPS al destino configurado
+#   bzn-informe destino                escribe el destino; sale con 1 si todavía no hay
+#   bzn-informe borrar [ARCHIVO]       borra ese informe guardado; sin archivo, todos
+# El destino sale de /usr/share/blakzen/informes.conf (URL=…, lo escribe el paquete a partir de
+# BLAKZEN_INFORMES en distribucion.conf); BLAKZEN_INFORMES en el entorno manda, para pruebas.
 set -u
-out="${XDG_DOCUMENTS_DIR:-$(xdg-user-dir DOCUMENTS 2>/dev/null || echo "$HOME")}"
-[ -d "$out" ] || out="$HOME"
-f="$out/Informe de Blakzen $(date '+%Y-%m-%d %H.%M').txt"
+dir="${XDG_STATE_HOME:-$HOME/.local/state}/blakzen/informes"
+conf=/usr/share/blakzen/informes.conf
 user="${USER:-$(id -un)}"
 host="$(cat /etc/hostname 2>/dev/null)"
-anon() { sed -e "s/$user/usuario/g" ${host:+-e "s/$host/equipo/g"} -e 's/\b\([0-9a-fA-F]\{2\}:\)\{5\}[0-9a-fA-F]\{2\}\b/xx:xx:xx:xx:xx:xx/g'; }
+# fuera el usuario, el equipo (el de fábrica, «blakzen», no dice nada y se queda: si no, saldría
+# «equipo-desktop»), las MAC y las IP (las versiones, con tres números, se quedan). Solo palabras
+# enteras (sed dos veces: dos seguidas comparten el separador)
+case "$host" in blakzen|localhost|archiso|"") host="" ;; esac
+anon() {
+    local b='(^|[^[:alnum:]_-])' e='([^[:alnum:]_-]|$)' x=()
+    for w in "$user:usuario" ${host:+"$host:equipo"}; do
+        x+=(-e "s/$b${w%%:*}$e/\\1${w#*:}\\2/g" -e "s/$b${w%%:*}$e/\\1${w#*:}\\2/g")
+    done
+    sed -E "${x[@]}" \
+        -e 's/\b([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}\b/xx:xx:xx:xx:xx:xx/g' \
+        -e 's/\b([0-9]{1,3}\.){3}[0-9]{1,3}\b/x.x.x.x/g'
+}
 section() { printf '\n== %s ==\n' "$1"; }
-{
-    echo "Informe de Blakzen OS — $(date -R)"
+
+sistema() {
     section "Sistema"
     grep -E '^(NAME|BUILD_ID|IMAGE_VERSION|VERSION_ID)=' /etc/os-release
     [ -d /run/archiso ] && echo "Sistema en vivo (USB)"
     uname -r
     echo "Hyprland: $(hyprctl version 2>/dev/null | head -1)"
-    pacman -Q quickshell blakzen-desktop blakzen-hyprbars mesa 2>/dev/null
+    pacman -Q quickshell blakzen-desktop blakzen-hyprbars mesa qt6-base nvidia-open nvidia nvidia-utils 2>/dev/null
     echo "Raíz: $(findmnt -nro FSTYPE /)  ·  Memoria: $(awk '/MemTotal/{printf "%.1f GB", $2/1048576}' /proc/meminfo)"
     section "Hardware"
     grep -m1 'model name' /proc/cpuinfo | cut -d: -f2-
-    lspci -nn 2>/dev/null | grep -Ei 'vga|3d|display|network|audio'
+    # con el controlador que usa cada una
+    lspci -nnk 2>/dev/null | grep -EiA2 'vga|3d|display|network|audio' | grep -Ev 'Subsystem|modules|^--'
     cat /sys/class/dmi/id/sys_vendor /sys/class/dmi/id/product_name 2>/dev/null | paste -sd' '
     section "Pantallas"
     hyprctl monitors 2>/dev/null | grep -E '^Monitor|^\s+(scale|[0-9]+x[0-9]+@)' | head -12
-    section "Programas que se han cerrado de golpe (últimos 7 días)"
-    coredumpctl list --since=-7d --no-pager 2>/dev/null | tail -15 || echo "(ninguno o sin acceso)"
-    section "Errores del sistema en este arranque"
-    journalctl -b -p err --no-pager -q 2>/dev/null | tail -60
-    section "Mensajes del escritorio (shell)"
-    qs -c blakzen log 2>/dev/null | grep -E 'WARN|ERROR|error' | grep -v 'org.bluez\|host portal' | tail -40
-    section "Servicios que fallaron"
-    systemctl --failed --no-legend --no-pager 2>/dev/null
-    systemctl --user --failed --no-legend --no-pager 2>/dev/null
-} 2>/dev/null | anon > "$f"
-echo "$f"
+}
+
+completo() {
+    local out f
+    out="${XDG_DOCUMENTS_DIR:-$(xdg-user-dir DOCUMENTS 2>/dev/null || echo "$HOME")}"
+    [ -d "$out" ] || out="$HOME"
+    f="$out/Informe de Blakzen $(date '+%Y-%m-%d %H.%M').txt"
+    {
+        echo "Informe de Blakzen OS — $(date -R)"
+        sistema
+        section "Cierres del escritorio guardados"
+        lista | head -5 | cut -f2,3 | while IFS=$'\t' read -r t q; do echo "$(date -d "@$t" '+%F %T')  $q"; done
+        section "Programas que se han cerrado de golpe (últimos 7 días)"
+        coredumpctl list --since=-7d --no-pager 2>/dev/null | tail -15 || echo "(ninguno o sin acceso)"
+        section "Errores del sistema en este arranque"
+        journalctl -b -p err --no-pager -q 2>/dev/null | tail -60
+        section "Mensajes del escritorio (shell)"
+        qs -c blakzen log --no-color 2>/dev/null | grep -E 'WARN|ERROR|error' | grep -v 'org.bluez\|host portal' | tail -40
+        section "Servicios que fallaron"
+        systemctl --failed --no-legend --no-pager 2>/dev/null
+        systemctl --user --failed --no-legend --no-pager 2>/dev/null
+    } 2>/dev/null | anon > "$f"
+    echo "$f"
+}
+
+# duración legible: 4 h 12 min, 3 min 20 s, 45 s
+dura() {
+    local s=$1
+    if [ "$s" -ge 3600 ]; then echo "$((s / 3600)) h $((s % 3600 / 60)) min"
+    elif [ "$s" -ge 60 ]; then echo "$((s / 60)) min $((s % 60)) s"
+    else echo "$s s"; fi
+}
+
+# El cierre del escritorio. DATOS trae un archivo por dato (los escribe bzn-escritorio):
+#   que      qué pasó, en una frase        fin      cuándo se cerró (s)    inicio  cuándo se abrió (s)
+#   pid      del shell que se cerró        final    cómo terminó («señal 9 (KILL)», «código 1»…)
+#   seguidas cierres seguidos al abrirse   despierto  cuándo volvió el equipo de la suspensión (s)
+#   hilos    en qué estaba cada hilo mientras no respondía
+#   registro sus últimos mensajes
+escritorio() {
+    local d=$1 que fin inicio pid final seguidas desp f n
+    [ -d "$d" ] || { echo "bzn-informe: no existe $d" >&2; return 1; }
+    leer() { cat "$d/$1" 2>/dev/null; }
+    que=$(leer que); fin=$(leer fin); inicio=$(leer inicio); pid=$(leer pid)
+    final=$(leer final); seguidas=$(leer seguidas); desp=$(leer despierto)
+    : "${fin:=$(date +%s)}"
+    mkdir -p "$dir"
+    f="$dir/escritorio-$(date -d "@$fin" '+%Y-%m-%d-%H%M%S').txt"
+    # el volcado de un cierre de golpe tarda unos segundos en aparecer (systemd-coredump)
+    local dump=""
+    if [ -n "$pid" ] && [[ "$final" =~ SEGV|ABRT|BUS|FPE|ILL|TRAP ]]; then
+        for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+            dump=$(coredumpctl info "$pid" --since "@$((fin - 60))" --no-pager 2>/dev/null) && [ -n "$dump" ] && break
+            sleep 1
+        done
+    fi
+    {
+        echo "Informe de Blakzen OS · el escritorio se cerró"
+        echo "Qué pasó: ${que:-El escritorio se cerró.}"
+        echo "Cuándo: $(date -d "@$fin" -R)${inicio:+ · llevaba abierto $(dura $((fin - inicio)))}"
+        [ -n "$desp" ] && [ $((fin - desp)) -lt 600 ] && echo "Antes: el equipo acababa de volver de la suspensión (hace $(dura $((fin - desp))))."
+        [ -n "$seguidas" ] && [ "$seguidas" -gt 1 ] && echo "Se ha cerrado $seguidas veces seguidas nada más abrirse."
+        [ -n "$final" ] && echo "Cómo terminó: $final"
+        sistema
+        if [ -s "$d/hilos" ]; then
+            section "Hilos del escritorio mientras no respondía"
+            echo "(estado R = trabajando, S = esperando, D = esperando al disco o al controlador)"
+            cat "$d/hilos"
+        fi
+        if [ -n "$dump" ]; then
+            section "Volcado del cierre (coredumpctl)"
+            # la pila de cada hilo, sin la cabecera de rutas y unidades
+            echo "$dump" | sed -n '/Message:/,$p' | head -150
+        fi
+        section "Últimos mensajes del escritorio"
+        if [ -s "$d/registro" ]; then tail -150 "$d/registro"; else echo "(no se pudieron leer)"; fi
+        section "Avisos del sistema en los 5 minutos anteriores"
+        journalctl -b -p warning --since "@$((fin - 300))" --until "@$((fin + 5))" --no-pager -q 2>/dev/null \
+            | grep -Ev '^\s|systemd-coredump|tailscaled|wpa_supplicant|NetworkManager|avahi|gcr-prompter|bluetoothd' | tail -60
+    } 2>/dev/null | anon > "$f"
+    rm -rf "$d"
+    # solo los 20 últimos (con su marca de enviado)
+    ls -1t "$dir"/escritorio-*.txt 2>/dev/null | tail -n +21 | while read -r n; do rm -f "$n" "$n.enviado"; done
+    echo "$f"
+}
+
+lista() {
+    local f q
+    ls -1t "$dir"/*.txt 2>/dev/null | while read -r f; do
+        q=$(sed -n 's/^Qué pasó: //p;3q' "$f")
+        printf '%s\t%s\t%s\t%s\n' "$f" "$(stat -c %Y "$f")" "${q:-Informe}" "$([ -e "$f.enviado" ] && echo 1 || echo 0)"
+    done
+}
+
+destino() {
+    local url="${BLAKZEN_INFORMES:-}"
+    [ -n "$url" ] || url=$(sed -n 's/^URL=//p' "$conf" 2>/dev/null | head -1)
+    [ -n "$url" ] || return 1
+    echo "$url"
+}
+
+# solo los informes guardados aquí: nunca otro archivo, aunque alguien lo pida
+guardado() {
+    case "$(realpath -m "$1")" in "$(realpath -m "$dir")"/*.txt) [ -f "$1" ] ;; *) return 1 ;; esac
+}
+
+enviar() {
+    local f=$1 url
+    url=$(destino) || { echo "Todavía no se pueden recibir informes." >&2; return 1; }
+    guardado "$f" || { echo "No es un informe guardado." >&2; return 1; }
+    [ "$(stat -c %s "$f")" -le 1048576 ] || { echo "El informe es demasiado grande." >&2; return 1; }
+    curl -fsS --max-time 30 -H 'Content-Type: text/plain; charset=utf-8' --data-binary @"$f" "$url" >/dev/null \
+        || { echo "No hay conexión con el servidor de informes." >&2; return 1; }
+    : > "$f.enviado"
+}
+
+borrar() {
+    if [ $# -gt 0 ]; then
+        guardado "$1" && rm -f "$1" "$1.enviado"
+    else
+        rm -f "$dir"/*.txt "$dir"/*.enviado
+    fi
+}
+
+case "${1:-}" in
+    "") completo ;;
+    escritorio) escritorio "${2:?falta la carpeta de datos}" ;;
+    lista) lista ;;
+    destino) destino ;;
+    enviar) enviar "${2:?falta el archivo}" ;;
+    borrar) shift; borrar "$@" ;;
+    *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

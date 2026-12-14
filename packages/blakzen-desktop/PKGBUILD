@@ -36,4 +36,6 @@ package() {
     chmod 755 "$pkgdir"/usr/local/bin/*
     # destino de la encuesta de hardware (BLAKZEN_ENCUESTA de distribucion.conf, vía build-repo.sh)
     sed -i "s|^URL=.*|URL=${BLAKZEN_ENCUESTA:-}|" "$pkgdir/usr/share/blakzen/encuesta.conf"
+    # destino de los informes de errores (BLAKZEN_INFORMES, igual que la encuesta)
+    sed -i "s|^URL=.*|URL=${BLAKZEN_INFORMES:-}|" "$pkgdir/usr/share/blakzen/informes.conf"
 }

@@ -3,11 +3,13 @@ local terminal = "foot"
 local browser  = "bzn-navegador abrir"   -- el navegador por defecto (Ajustes → Apps por defecto)
 local files    = "nautilus"
 local shell    = "qs -c blakzen"
+-- el escritorio lo abre bzn-escritorio, que lo vuelve a abrir si se cierra o se cuelga
+local desktop  = "command -v bzn-escritorio >/dev/null && exec bzn-escritorio || exec qs -c blakzen"
 
 -- El aspecto de las ventanas (marco, sombra, barra de título) y su manejo los pone el sistema en
 -- /usr/share/blakzen/hypr/windows.lua, que se actualiza con él; esta marca le dice que este archivo
--- ya no fija nada de eso.
-blakzen = { skel = 2 }
+-- ya no fija nada de eso (2) y que el escritorio lo abre bzn-escritorio (3).
+blakzen = { skel = 3 }
 
 -- la resolución preferida de cada pantalla, a su frecuencia más alta
 hl.monitor({ output = "", mode = "highrr", position = "auto", scale = "auto" })
@@ -20,7 +22,7 @@ hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")
 hl.env("XDG_DATA_DIRS", os.getenv("HOME") .. "/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share")
 
 hl.on("hyprland.start", function()
-    hl.exec_cmd(shell)
+    hl.exec_cmd(desktop)
     -- historial del portapapeles (texto e imágenes) para Super + Mayús + V
     hl.exec_cmd("wl-paste --type text --watch cliphist -max-items 200 store")
     hl.exec_cmd("wl-paste --type image --watch cliphist -max-items 200 store")

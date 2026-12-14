@@ -95,7 +95,7 @@ Scope {
         { key: "teclado", name: "Teclado y ratón", svg: "keyboard", detail: "Distribución, ratón y panel táctil", words: "teclado ratón touchpad distribución idioma del teclado atajos" },
         { key: "fecha", name: "Idioma y hora", svg: "clock", detail: "Idioma, zona horaria y reloj", words: "idioma hora fecha zona horaria reloj" },
         { key: "apps", name: "Apps por defecto", svg: "apps", detail: "Navegador, correo y otras", words: "apps aplicaciones predeterminadas por defecto navegador correo" },
-        { key: "acerca", name: "Sistema", svg: "info", detail: "Versión, equipo e informe de errores", words: "sistema actualizar actualizaciones copias informe errores acerca versión" }
+        { key: "acerca", name: "Sistema", svg: "info", detail: "Versión, equipo e informe de errores", words: "sistema actualizar actualizaciones copias informe errores cierres cuelgues fallos acerca versión" }
     ]
     // acciones del sistema que se encuentran escribiendo
     readonly property var actionsIndex: [

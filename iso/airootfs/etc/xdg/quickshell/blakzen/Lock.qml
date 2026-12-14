@@ -35,6 +35,15 @@ Singleton {
     // logind sabe así si la sesión está bloqueada (loginctl show-session -p LockedHint)
     onLockedChanged: Quickshell.execDetached(["busctl", "--system", "call", "org.freedesktop.login1", "/org/freedesktop/login1/session/auto",
                                               "org.freedesktop.login1.Session", "SetLockedHint", "b", locked ? "true" : "false"])
+    // Si el shell se vuelve a abrir (bzn-escritorio) con la sesión bloqueada, se bloquea otra vez: logind
+    // lo recuerda (el shell anterior no llegó a quitar el LockedHint) y Hyprland mantiene la sesión
+    // cerrada hasta que alguien la vuelva a bloquear (allow_session_lock_restore)
+    Process {
+        running: true
+        command: ["busctl", "--system", "get-property", "org.freedesktop.login1", "/org/freedesktop/login1/session/auto",
+                  "org.freedesktop.login1.Session", "LockedHint"]
+        stdout: StdioCollector { onStreamFinished: if (text.trim() === "b true") root.lock() }
+    }
 
     function lock() {
         if (locked) return;

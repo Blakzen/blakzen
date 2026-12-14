@@ -23,7 +23,7 @@ while :; do
         echo; echo "=== gráficas"; lspci -nnk 2>/dev/null | grep -A3 -E "VGA|3D|Display"
         echo; echo "=== pantallas (DRM)"; for c in /sys/class/drm/card*-*; do [ -e "$c/status" ] && echo "$(basename "$c"): $(cat "$c/status") $(head -1 "$c/modes" 2>/dev/null)"; done
         echo; echo "=== servicios con fallo"; systemctl --failed --no-legend 2>&1
-        echo; echo "=== procesos gráficos"; pgrep -a -f "Hyprland|start-hyprland|qs |quickshell|greetd|plymouthd" 2>&1
+        echo; echo "=== procesos gráficos"; pgrep -a -f "Hyprland|start-hyprland|qs |quickshell|bzn-escritorio|greetd|plymouthd" 2>&1
         for f in /run/user/*/hypr/*/hyprland.log /tmp/bzn-greeter/hyprland.log; do
             [ -f "$f" ] && { echo; echo "=== $f (final)"; tail -n 150 "$f"; }
         done

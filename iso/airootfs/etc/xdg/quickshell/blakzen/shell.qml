@@ -17,7 +17,15 @@ ShellRoot {
     readonly property bool aspecto: Aspecto.ready
     // y la barra de captura enseña la cuenta atrás de las grabaciones, también las del atajo
     readonly property bool capture: Capture.open
-    Component.onCompleted: Updates.readHistory()
+    // y la pantalla de bloqueo vuelve si el shell se reabre con la sesión bloqueada (Lock.qml)
+    readonly property bool locked: Lock.locked
+    // El vigilante (bzn-escritorio) vuelve a abrir el shell si se cierra o se cuelga. Normalmente es él
+    // quien lo abre; si no (recién actualizado, o abierto a mano) se lanza aquí y vigila a este. Si ya
+    // hay uno, el nuevo sale solo.
+    Component.onCompleted: {
+        Updates.readHistory();
+        Quickshell.execDetached(["sh", "-c", "command -v bzn-escritorio >/dev/null && exec bzn-escritorio"]);
+    }
     Connections { target: A11y; function onNotice(icon, value, label) { osd.show(icon, value, label); } }
     Launcher { id: launcher }
     Monitor {}

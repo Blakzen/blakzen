@@ -47,7 +47,7 @@ FloatingWindow {
         { key: "apps", name: "Apps por defecto", icon: "apps", group: "Sistema", words: "navegador correo enlaces carpetas archivos fotos vídeos música pdf abrir con predeterminadas" },
         { key: "copias", name: "Copias", icon: "backup", group: "Sistema", words: "copia de seguridad respaldo backup disco usb restaurar volver atrás instantáneas cifrar" },
         { key: "actualizaciones", name: "Actualizaciones", icon: "restart", group: "Sistema", words: "actualizar sistema apps firmware historial paquetes versión nueva reiniciar" },
-        { key: "acerca", name: "Sistema", icon: "info", group: "Sistema", words: "acerca de información nombre del equipo versión procesador memoria disco gráfica informe de errores encuesta de hardware estadísticas datos anónimos instalar blakzen linux hyprland" }
+        { key: "acerca", name: "Sistema", icon: "info", group: "Sistema", words: "acerca de información nombre del equipo versión procesador memoria disco gráfica informe de errores cierres cuelgues fallos encuesta de hardware estadísticas datos anónimos instalar blakzen linux hyprland" }
     ]
     readonly property string section: Ui.settingsSection
     readonly property string sectionName: (sections.find(x => x.key === section) || { name: "Ajustes" }).name
@@ -1156,6 +1156,53 @@ FloatingWindow {
         command: ["notify-send", "-a", "Ajustes", "-i", "blakzen-settings", "--action=abrir=Ver la encuesta",
                   "¿Enviar otra vez la encuesta de hardware?", "Han pasado 6 meses. Antes de enviarla puedes ver qué datos lleva."]
         stdout: StdioCollector { onStreamFinished: if (text.trim() === "abrir") { Ui.settingsSection = "acerca"; Ui.settingsOpen = true; win.surveyOpen = true; } }
+    }
+
+    // ── datos: informes de cierres del escritorio (bzn-escritorio los guarda, bzn-informe los lista) ──
+    // Se guardan solos y no se envían nunca solos: «Ver» abre el texto tal cual se mandaría.
+    property var reports: []                // [{ file, date (ms), what, sent }], del más nuevo al más viejo
+    property bool reportsCan: false         // hay destino configurado (bzn-informe destino)
+    property string reportNote: ""          // «Copiado…», «Enviado…» o el error al enviar
+    readonly property bool reportsShown: win.shows("acerca")
+    onReportsShownChanged: if (reportsShown) { reportNote = ""; reportsRead.running = true; reportsDest.running = true; }
+    Process {
+        id: reportsRead
+        command: ["bzn-informe", "lista"]
+        stdout: StdioCollector {
+            onStreamFinished: win.reports = text.split("\n").filter(l => l.indexOf("\t") > 0).map(l => {
+                const f = l.split("\t");
+                return { file: f[0], date: (+f[1] || 0) * 1000, what: f[2] || "Informe", sent: f[3] === "1" };
+            })
+        }
+    }
+    Process {
+        id: reportsDest
+        command: ["bzn-informe", "destino"]
+        onExited: code => win.reportsCan = code === 0
+    }
+    Process {
+        id: reportSend
+        stderr: StdioCollector { id: reportErr }
+        onExited: code => {
+            win.reportNote = code === 0 ? "Enviado. Gracias: con esto se puede arreglar."
+                : "No se pudo enviar" + (reportErr.text.trim() ? ": " + reportErr.text.trim().split("\n").pop() : ".");
+            reportsRead.running = true;
+        }
+    }
+    function reportSubmit(file) {
+        if (reportSend.running || !reportsCan) return;
+        reportNote = "";
+        reportSend.command = ["bzn-informe", "enviar", file];
+        reportSend.running = true;
+    }
+    function reportCopy(file) {
+        Quickshell.execDetached(["sh", "-c", "wl-copy < \"$1\"", "sh", file]);
+        reportNote = "Copiado al portapapeles: pégalo donde quieras mandarlo.";
+    }
+    Process {
+        id: reportsDel
+        command: ["bzn-informe", "borrar"]
+        onExited: { win.reportNote = ""; reportsRead.running = true; }
     }
 
     // ── datos: copias del sistema (bzn-instantanea, solo con Btrfs) ──
@@ -3462,6 +3509,33 @@ FloatingWindow {
                                 command: ["bzn-informe"]
                                 stdout: StdioCollector { onStreamFinished: if (text.trim()) Quickshell.execDetached(["xdg-open", text.trim()]) }
                             }
+                        }
+                        // los cierres del escritorio que ha guardado bzn-escritorio (los 5 últimos)
+                        Repeater {
+                            model: win.reports.slice(0, 5)
+                            Setting {
+                                required property var modelData
+                                // «Se cerró por un fallo»: lo de «el escritorio» va debajo, con la fecha
+                                readonly property string what: modelData.what.replace(/\.$/, "").replace(/^El escritorio /, "")
+                                title: what.charAt(0).toUpperCase() + what.slice(1)
+                                subtitle: "Escritorio · " + win.longDate(modelData.date) + (modelData.sent ? " · Enviado" : "")
+                                Button { text: "Ver"; onClicked: Quickshell.execDetached(["xdg-open", modelData.file]) }
+                                Button {
+                                    visible: win.reportsCan && !modelData.sent
+                                    text: reportSend.running ? "Enviando…" : "Enviar"; primary: true
+                                    enabled: !reportSend.running
+                                    onClicked: win.reportSubmit(modelData.file)
+                                }
+                                Button { visible: !win.reportsCan; text: "Copiar"; onClicked: win.reportCopy(modelData.file) }
+                            }
+                        }
+                        Setting {
+                            visible: win.reports.length > 0
+                            title: win.reports.length === 1 ? "1 cierre guardado" : win.reports.length + " cierres guardados"
+                            subtitle: win.reportNote
+                                || (win.reportsCan ? "Cuando el escritorio se cierra o se cuelga, vuelve a abrirse solo y guarda aquí lo que pasó. Nada se envía si no lo pides; «Ver» enseña exactamente lo que se mandaría."
+                                                   : "Cuando el escritorio se cierra o se cuelga, vuelve a abrirse solo y guarda aquí lo que pasó. Todavía no se pueden recibir informes: cópialo y mándalo como prefieras.")
+                            Button { text: "Borrar todos"; enabled: !reportsDel.running; onClicked: reportsDel.running = true }
                         }
                     }
 

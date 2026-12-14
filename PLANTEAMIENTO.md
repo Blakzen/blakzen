@@ -347,3 +347,25 @@ Ajustes › Accesibilidad (también desde el lanzador). `A11y.qml` lo lleva al r
   - Dispositivos.
 - El Chrome de Flathub enseña sus términos al abrirse por primera vez; eso lo acepta cada uno.
 - Falta probar en hardware real: NVIDIA, Broadcom y el firmware de fwupd (depende de que el fabricante lo publique en LVFS). Tampoco se ha visto el progreso en Plymouth: en la VM no hay pantalla de arranque gráfica.
+
+### El escritorio no se queda en negro: vigilante e informes de errores (14 dic 2026)
+
+- **Lo que pasó** en el PC: unos 30 s después de volver de la suspensión, Ajustes dejó de responder. «Terminar» en el aviso de Hyprland mata el proceso entero, y barra, fondo, avisos, Ajustes y bloqueo van todos en el mismo `qs -c blakzen`. Como nadie lo volvía a abrir, la pantalla se quedó en negro. El registro del shell vive en `/run` y se perdió al reiniciar, así que no se sabe qué lo colgó (la NVIDIA al despertar es la primera sospecha).
+- **`bzn-escritorio`** abre el shell y lo vigila:
+  - Si se cierra, lo vuelve a abrir enseguida (no si sale bien con `qs kill` ni si se va Hyprland).
+  - Cada 5 s le pregunta si responde (`qs ipc show`, que necesita el hilo principal). Si no contesta, apunta en qué está cada hilo (`/proc/…/task/*/wchan`, sin pararlo). A los 30 s lo cierra con ABRT, para que quede la pila en `coredumpctl`, y lo vuelve a abrir.
+  - Tres cierres seguidos nada más abrirse: deja de insistir y pregunta con `hyprland-dialog`, que no depende del shell (volver a intentarlo, una terminal o cerrar la sesión).
+  - Un vigilante por sesión (flock). Si ya hay un shell abierto, vigila ese. `bzn-escritorio reiniciar` lo reabre sin informe; `tools/vm.py reload` ya lo usa.
+  - Se le quita a Quickshell su propio aviso de fallos (`QS_DISABLE_CRASH_HANDLER`): está en inglés y manda a su web.
+- **Quién lo lanza**: `hyprland.lua` nuevo (`skel = 3`). Para los `hyprland.lua` de antes, que abren `qs -c blakzen` ellos mismos y que las actualizaciones no tocan, `windows.lua` cambia esa orden por el vigilante (envuelve `hl.exec_cmd`). Además el shell lo lanza al cargar (sale solo si ya hay uno), así una sesión recién actualizada queda vigilada sin volver a entrar.
+- **Pantalla de bloqueo**: si el shell se reabre con la sesión bloqueada, se bloquea otra vez. logind lo recuerda (`LockedHint`) y Hyprland mantiene la sesión cerrada mientras tanto (`allow_session_lock_restore`).
+- **Informes** (`bzn-informe escritorio | lista | enviar | borrar`), en `~/.local/state/blakzen/informes`, los 20 últimos:
+  - Qué pasó y cuándo, si acababa de despertar, cómo terminó, sistema y gráfica con su controlador, los hilos mientras no respondía, la pila del volcado, los últimos mensajes del shell y los avisos del sistema de los 5 minutos anteriores.
+  - Sin usuario, nombre del equipo, MAC ni IP. De una racha de cierres, solo el primero y el del final.
+  - Cuando el shell vuelve, un aviso lleva a Ajustes › Sistema: los cierres guardados con «Ver» (el texto exacto que se mandaría), «Enviar» o «Copiar», y «Borrar todos». Nada se envía solo.
+  - El envío es un POST de texto a `BLAKZEN_INFORMES` (`distribucion.conf` → `/usr/share/blakzen/informes.conf`), igual que la encuesta. Solo manda archivos de esa carpeta. Mientras esté vacío, solo se copian.
+- Probado en el PC con una configuración de Quickshell de prueba, sin tocar el escritorio en marcha: un cuelgue de 60 s en el hilo principal (lo detecta, lo cierra con volcado y lo reabre), `kill -9`, `kill -TERM` (sin informe), `reiniciar`, `qs kill` (no se reabre), un bucle de SIGSEGV (ventana y sus tres respuestas) y adoptar un shell ya abierto. Ajustes › Sistema, cargado aparte con y sin destino, y el envío contra un servidor local.
+- Falta:
+  - El servidor que reciba los informes.
+  - Verlo en una sesión real tras publicar el paquete (incluido el bloqueo al reabrirse, que no se ha probado).
+  - El greeter: si su shell se cierra, ya sale de Hyprland y greetd lo relanza, pero un cuelgue no se detecta.

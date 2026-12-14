@@ -234,9 +234,12 @@ def main():
            "mount -t 9p -o trans=virtio,ro shell /etc/xdg/quickshell/blakzen; }")
         print(sh("sudo -u '#1000' bash -c " + shlex.quote(
             # lo lanza Hyprland: así queda en la sesión gráfica (polkit, logind) y no en la de la consola
-            SESSION + "pkill -x qs; pkill -x quickshell; sleep 0.5; "
-            "hyprctl eval 'hl.exec_cmd(\"qs -c blakzen >/tmp/shell.log 2>&1\")' >/dev/null; "
-            "sleep 2; grep -E 'WARN|ERROR|rror' /tmp/shell.log | grep -v 'built against' | head -20")))
+            # con bzn-escritorio (ISO del 14 dic 2026 en adelante) se le pide a él, que lo vigila; sin él,
+            # a mano. Los avisos salen del registro del propio shell
+            SESSION + "if command -v bzn-escritorio >/dev/null; then bzn-escritorio reiniciar; else "
+            "pkill -x qs; pkill -x quickshell; sleep 0.5; "
+            "hyprctl eval 'hl.exec_cmd(\"qs -c blakzen\")' >/dev/null; fi; "
+            "sleep 3; qs -c blakzen log --no-color 2>/dev/null | grep -E 'WARN|ERROR|rror' | grep -v 'built against' | head -20")))
     else:
         sys.exit(__doc__)
 
