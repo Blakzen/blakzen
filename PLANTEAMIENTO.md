@@ -373,7 +373,7 @@ Ajustes › Accesibilidad (también desde el lanzador). `A11y.qml` lo lleva al r
 
 ### Prueba de rendimiento: Blakzen Bench 1 (15 dic 2026)
 
-Ajustes › Rendimiento (grupo Equipo) da una nota al hardware, recomendaciones y el historial. Es la fase 1; la fase 2 será el ranking mundial (servidor en el VPS, envío opcional y anónimo como la encuesta).
+Va en Ajustes › Sistema (antes era una sección aparte, Rendimiento, que repetía la ficha del equipo): la nota con su botón y, en «Tu equipo», una fila por componente con sus puntos que se despliega con los datos, lo que daría bien configurado y sus avisos. También el historial. Es la fase 1; la fase 2 será el ranking mundial (servidor en el VPS, envío opcional y anónimo como la encuesta).
 
 - **Fija.** `blakzen-bench` (`packages/blakzen-bench/bench.c`, en C, sin qsort ni memcpy de libc en lo que se mide) hace siempre el mismo trabajo con datos de semilla fija y opciones de compilación fijas (`-O2 -march=x86-64 -mtune=generic -ffp-contract=off`, no las de makepkg). Cada carga tiene una suma de control: si no coincide, el resultado sale «no válido». Cambiar una carga, su tamaño, las opciones o las referencias es «Bench 2»: no se mezclan.
 - **Qué mide (unos 25 s):**
@@ -383,5 +383,11 @@ Ajustes › Rendimiento (grupo Equipo) da una nota al hardware, recomendaciones 
   - temperatura y frecuencia con todos los núcleos trabajando, para ver si se frena por calor.
 - **Puntos.** 1000 = el equipo de referencia en cada prueba: i5-12600K, 32 GB DDR5 a 4000 MT/s en dos canales (sin XMP), NVMe WD_BLACK SN770 (el PC de desarrollo). Cada categoría es la media geométrica de sus pruebas; el total, la de las cuatro categorías. Las referencias están en `REFERENCIA` de `bzn-bench`.
 - **Recomendaciones** (`bzn-bench`): se frena por calor, sistema en disco mecánico, un NVMe sin usar en el mismo equipo, SSD SATA, disco casi lleno, poca memoria, memoria en un solo canal, memoria por debajo de su velocidad (XMP/EXPO apagado: la BIOS solo da la velocidad estándar, así que la del kit se saca del número de modelo de Corsair, G.Skill, Kingston, Crucial, TeamGroup y Patriot, con la ruta del ajuste en placas ASUS, MSI, Gigabyte y ASRock), ranuras libres o memoria soldada, y la categoría que se queda muy atrás. También avisa si se pasó con batería o en modo ahorro. Las ranuras salen de las tablas SMBIOS 16 y 17, que solo lee root: «Comprobar» pide permiso con pkexec y lo guarda; no se leen números de serie.
+- **Diagnóstico por componente** (`diagnostico()` en `bzn-bench`, sin root salvo las ranuras). Lee la configuración y estima lo que daría cada pieza bien configurada (aproximado; no cambia la puntuación):
+  - procesador: turbo máximo y frecuencia real con un núcleo y con todos (las mide `blakzen-bench`, que solo añade esos datos: la versión de la prueba sigue siendo la 1), temperatura, perfil, gobernador y EPP. Avisa del turbo apagado o de no llegar a él;
+  - memoria: módulos, ranuras, canales (también «Controller0/1» de las placas Intel con DDR5), velocidad frente a la del kit y ancho de banda medido frente al teórico;
+  - disco: enlace PCIe actual frente al que admite el disco, velocidad del puerto SATA, TRIM, espacio y lo que daría en un NVMe sin usar;
+  - gráfica (sin puntos): controlador, memoria, carriles PCIe frente a los que admite y Resizable BAR. La velocidad del enlace no se juzga porque baja en reposo;
+  - pantalla: hercios actuales frente a los que admite en esa resolución.
 - Los resultados se quedan en `~/.local/share/blakzen/rendimiento` (los 20 últimos), con la huella SHA-256 del programa para el ranking. La prueba vive en `Bench.qml` y sigue aunque se cierre Ajustes; al acabar con Ajustes cerrado, avisa con la nota.
 - Sin probar: la lectura de ranuras con tablas reales (solo con tablas de prueba) y en equipos AMD, portátiles y con disco mecánico. La gráfica no se mide todavía.

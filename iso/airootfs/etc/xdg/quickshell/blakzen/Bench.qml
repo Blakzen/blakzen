@@ -4,7 +4,7 @@ import Quickshell
 import Quickshell.Io
 import QtQuick
 
-// Prueba de rendimiento (bzn-bench, Ajustes › Rendimiento). Vive aquí y no en Ajustes para que siga
+// Prueba de rendimiento (bzn-bench, Ajustes › Sistema). Vive aquí y no en Ajustes para que siga
 // aunque se cierre la ventana; al acabar, si Ajustes no está abierto en la página, avisa.
 Singleton {
     id: bench
@@ -31,24 +31,6 @@ Singleton {
         slots.running = true;
     }
 
-    // nombre de cada categoría y su detalle en cifras
-    function rows(r) {
-        if (!r) return [];
-        const p = r.puntos, m = r.medidas, out = [];
-        const n = (x, d) => Number(x).toLocaleString(Qt.locale("es_ES"), 'f', d ?? 0);
-        if (p.cpu1) out.push({ title: "Procesador, un núcleo", score: p.cpu1.total,
-                               detail: "Lo que notas al abrir apps y navegar" });
-        if (p.cpun) out.push({ title: "Procesador, todos los núcleos", score: p.cpun.total,
-                               detail: m.hilos + " hilos · compilar, exportar vídeo, comprimir" });
-        if (p.memoria) out.push({ title: "Memoria", score: p.memoria.total,
-                                  detail: n(m.memoria.lectura, 1) + " GB/s de lectura · " + n(m.memoria.latencia) + " ns de latencia" });
-        if (p.disco) out.push({ title: "Disco", score: p.disco.total,
-                                detail: "Lee a " + n(m.disco.lectura) + " MB/s · escribe a " + n(m.disco.escritura) + " MB/s · "
-                                        + n(m.disco.iops / 1000) + " mil lecturas pequeñas/s" });
-        else if (m.disco?.omitido) out.push({ title: "Disco", score: 0, detail: "Sin medir" });
-        return out;
-    }
-
     Process {
         id: runner
         command: ["bzn-bench", "pasar"]
@@ -65,7 +47,7 @@ Singleton {
             bench.refresh();
             if (bench.cancelled) return;
             if (code !== 0) { if (!bench.error) bench.error = "La prueba no ha terminado."; return; }
-            if (!(Ui.settingsOpen && Ui.settingsSection === "rendimiento")) notifyWhenRead = true;
+            if (!(Ui.settingsOpen && Ui.settingsSection === "acerca")) notifyWhenRead = true;
         }
     }
     // el aviso con la nota, cuando ya está leída
@@ -74,7 +56,7 @@ Singleton {
         notifyWhenRead = false;
         Quickshell.execDetached(["notify-send", "-a", "Rendimiento", "-i", "utilities-system-monitor",
                                  "Prueba terminada: " + result.puntos.total + " puntos",
-                                 "Mira las recomendaciones en Ajustes › Rendimiento."]);
+                                 "Mira cada componente en Ajustes › Sistema."]);
     }
 
     Process {

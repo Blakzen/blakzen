@@ -4,7 +4,7 @@
 # Si cambia una carga, su tamaño o las opciones, es otra versión (VERSION en bench.c y BENCH en bzn-bench).
 pkgname=blakzen-bench
 pkgver=1
-pkgrel=1
+pkgrel=2
 pkgdesc='Prueba de rendimiento de Blakzen OS (Blakzen Bench 1)'
 arch=(x86_64)
 url='https://blakzen.com'

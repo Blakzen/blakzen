@@ -425,6 +425,313 @@ def puede_ampliar(ram, libres, soldada):
     return ": todas las ranuras están ocupadas, así que habría que cambiar módulos por otros más grandes%s" % (" (admite hasta %d GB)" % tope if tope else "")
 
 
+# ═══ diagnóstico por componente: cómo rinde, cómo podría rendir y qué está mal configurado ═══════
+# Lo que cambia la puntuación (cifras en bruto, referencias) no se toca aquí: esto solo lee la
+# configuración del equipo y estima cuánto ganaría cada pieza bien configurada (aproximado).
+GEN = {"2.5": 1, "5.0": 2, "5": 2, "8.0": 3, "8": 3, "16.0": 4, "16": 4, "32.0": 5, "32": 5, "64.0": 6, "64": 6}
+CARRIL = {1: 250, 2: 500, 3: 985, 4: 1969, 5: 3938, 6: 7563}      # MB/s por carril PCIe
+
+
+def num(x, d=0):
+    """1234.5 → «1.234,5» (como en Ajustes)."""
+    t = "{:,.{}f}".format(x, d)
+    return t.replace(",", "·").replace(".", ",").replace("·", ".")
+
+
+def ghz(mhz):
+    return num(mhz / 1000, 2 if mhz % 100 else 1) + " GHz"
+
+
+def enlace_pci(dev):
+    def gen(t):
+        r = re.match(r"([\d.]+) GT/s", t or "")
+        return GEN.get(r.group(1)) if r else None
+    def ancho(t):
+        try:
+            return int(t)
+        except ValueError:
+            return 0
+    return {"gen": gen(leer(dev + "/current_link_speed")), "ancho": ancho(leer(dev + "/current_link_width", "0")),
+            "gen_max": gen(leer(dev + "/max_link_speed")), "ancho_max": ancho(leer(dev + "/max_link_width", "0"))}
+
+
+def aviso(nivel, comp, titulo, texto):
+    return {"nivel": nivel, "componente": comp, "titulo": titulo, "texto": texto}
+
+
+def diag_procesador(r, eq, avisos):
+    m = (r or {}).get("medidas", {})
+    t = m.get("termica", {})
+    datos = [["Modelo", eq.get("procesador", "")],
+             ["Núcleos", "%d núcleos, %d hilos" % (eq.get("nucleos", 0), eq.get("hilos", 0))]]
+    cpu0 = "/sys/devices/system/cpu/cpu0/cpufreq/"
+    fmax = t.get("freq_max", -1)
+    if fmax <= 0:
+        try:
+            fmax = max(int(leer(f, "0") or 0) for f in glob.glob("/sys/devices/system/cpu/cpu*/cpufreq/cpuinfo_max_freq")) / 1000
+        except ValueError:
+            fmax = -1
+    if fmax > 0:
+        datos.append(["Turbo máximo", ghz(fmax)])
+    f1, ft = t.get("freq_1nucleo", -1), t.get("freq_todos", -1)
+    if f1 > 0 and fmax > 0:
+        datos.append(["Con un núcleo (en la prueba)", "%s · %d %% del turbo" % (ghz(f1), round(100 * f1 / fmax))])
+    if ft > 0:
+        datos.append(["Con todos los núcleos", ghz(ft)])
+    if t.get("temp_max", -1) > 0:
+        datos.append(["Temperatura máxima", "%d °C" % t["temp_max"]])
+    gob, epp = leer(cpu0 + "scaling_governor"), leer(cpu0 + "energy_performance_preference")
+    drv = leer(cpu0 + "scaling_driver")
+    perfiles = {"performance": "Rendimiento", "balanced": "Equilibrado", "power-saver": "Ahorro"}
+    if eq.get("perfil"):
+        datos.append(["Perfil de energía", perfiles.get(eq["perfil"], eq["perfil"])])
+    if gob:
+        datos.append(["Gobernador", gob + (" · " + epp if epp else "") + (" (" + drv + ")" if drv else "")])
+
+    # turbo apagado
+    no_turbo = leer("/sys/devices/system/cpu/intel_pstate/no_turbo") == "1" or leer("/sys/devices/system/cpu/cpufreq/boost") == "0"
+    if no_turbo:
+        avisos.append(aviso("importante", "procesador", "El turbo está apagado",
+                            "El procesador no pasa de su frecuencia base. Suele ser un ajuste de la BIOS (Turbo Boost o Core Performance "
+                            "Boost) o de alguna herramienta de ahorro."))
+    elif f1 > 0 and fmax > 0 and f1 < 0.88 * fmax and r and r.get("cargador") is not False:
+        causa = ("está en modo ahorro (Ajustes › Energía)" if eq.get("perfil") == "power-saver"
+                 else "el procesador prioriza el ahorro (" + epp + ")" if epp in ("power", "balance_power")
+                 else "puede ser el calor o un límite de potencia de la BIOS")
+        avisos.append(aviso("importante" if f1 < 0.75 * fmax else "sugerencia", "procesador", "Con un núcleo no llega a su turbo",
+                            "En la prueba se quedó en %s de %s: %s." % (ghz(f1), ghz(fmax), causa)))
+    if epp in ("power", "balance_power") and eq.get("perfil") != "power-saver":
+        avisos.append(aviso("sugerencia", "procesador", "El procesador prioriza el ahorro",
+                            "Su preferencia de energía es «%s». Con el perfil Equilibrado o Rendimiento de Ajustes › Energía responde más rápido." % epp))
+
+    p = (r or {}).get("puntos", {})
+    podria = {}
+    if p.get("cpu1") and f1 > 0 and fmax > 0 and f1 < 0.95 * fmax:
+        podria["cpu1"] = round(p["cpu1"]["total"] * fmax / f1)
+    fi, ff = t.get("freq_inicio", -1), t.get("freq_fin", -1)
+    if p.get("cpun") and fi > 0 and ff > 0 and ff < 0.85 * fi:
+        podria["cpun"] = round(p["cpun"]["total"] * fi / ff)
+    puntos = round(media_geo([p["cpu1"]["total"], p["cpun"]["total"]])) if p.get("cpu1") and p.get("cpun") else None
+    return {"clave": "procesador", "nombre": "Procesador", "valor": eq.get("procesador", ""),
+            "puntos": puntos, "partes": [["Un núcleo", p["cpu1"]["total"]], ["Todos los núcleos", p["cpun"]["total"]]] if puntos else [],
+            "podria": podria, "datos": datos}
+
+
+def diag_memoria(r, eq, ram, avisos):
+    m = (r or {}).get("medidas", {}).get("memoria", {})
+    mods = [x for x in (ram or {}).get("modulos", []) if x["mb"] > 0]
+    tipo = mods[0]["tipo"] if mods else ""
+    datos = [["Total", "%d GB%s" % (eq.get("memoria_gb", 0), " " + tipo if tipo else "")]]
+    podria = {}
+    p = (r or {}).get("puntos", {})
+    if mods:
+        iguales = {(x["mb"], x["fabricante"], x["modelo"]) for x in mods}
+        x = mods[0]
+        desc = "%d GB %s" % (x["mb"] // 1024, (x["fabricante"] + " " + x["modelo"]).strip())
+        datos.append(["Módulos", ("%d × " % len(mods) + desc) if len(iguales) == 1 else ", ".join("%d GB" % (y["mb"] // 1024) for y in mods)])
+        datos.append(["Ranuras", "%d de %d ocupadas" % (len(mods), ram.get("ranuras", len(mods)))])
+        canales = {canal(y) for y in mods}
+        n_can = len(canales) if None not in canales else min(len(mods), 2)
+        datos.append(["Canales", "%d" % n_can + (" (un solo canal)" if n_can == 1 else "")])
+        actual = x["configurada"] or x["velocidad"]
+        kit = max(velocidad_kit(x["modelo"], x["tipo"]), x["velocidad"] or 0)
+        if actual:
+            datos.append(["Velocidad", "%s MT/s" % num(actual) + (" · el kit es de %s" % num(kit) if kit > actual * 1.04 else "")])
+        if actual and m.get("lectura"):
+            teorico = actual * 8 * n_can / 1000
+            datos.append(["Ancho de banda", "%s GB/s medidos de %s GB/s teóricos (%d %%)"
+                          % (num(m["lectura"], 1), num(teorico, 1), round(100 * m["lectura"] / teorico))])
+        if p.get("memoria"):
+            f = 1.0
+            if kit > actual * 1.04:
+                f *= (kit / actual) ** 0.75          # el ancho crece con la velocidad; la latencia, algo menos
+            if n_can == 1 and ram.get("ranuras", 1) >= 2:
+                f *= 1.8 ** 0.5                       # dos canales: casi el doble de ancho, la misma latencia
+            if f > 1.04:
+                podria["memoria"] = round(p["memoria"]["total"] * f)
+    elif m.get("lectura"):
+        datos.append(["Ancho de banda", "%s GB/s de lectura" % num(m["lectura"], 1)])
+    if m.get("latencia"):
+        datos.append(["Latencia", "%s ns" % num(m["latencia"])])
+    return {"clave": "memoria", "nombre": "Memoria", "valor": datos[0][1],
+            "puntos": p["memoria"]["total"] if p.get("memoria") else None, "partes": [], "podria": podria, "datos": datos,
+            "ranuras": ram is not None}
+
+
+def diag_disco(r, eq, avisos):
+    casa = eq.get("disco") or {}
+    md = (r or {}).get("medidas", {}).get("disco", {})
+    p = (r or {}).get("puntos", {})
+    datos, podria = [], {}
+    if not casa:
+        return None
+    datos.append(["Modelo", casa.get("modelo") or casa.get("nombre", "")])
+    dev = os.path.realpath("/sys/block/%s/device" % casa["nombre"])
+    limite = None
+    if casa["tipo"] == "NVMe":
+        e = enlace_pci(os.path.realpath(dev + "/device") if os.path.exists(dev + "/device/current_link_speed") else dev)
+        if e["gen"]:
+            limite = CARRIL[e["gen"]] * e["ancho"]
+            datos.append(["Conexión", "PCIe Gen%d x%d" % (e["gen"], e["ancho"])
+                          + (" · el disco admite Gen%d x%d" % (e["gen_max"], e["ancho_max"]) if (e["gen_max"] or 0) > e["gen"] or e["ancho_max"] > e["ancho"] else "")])
+            if (e["gen_max"] or 0) > e["gen"] or e["ancho_max"] > e["ancho"]:
+                avisos.append(aviso("importante", "disco", "El disco va por una conexión más lenta de la que admite",
+                                    "Funciona a PCIe Gen%d x%d y admite Gen%d x%d. Suele pasar en ranuras M.2 que comparten carriles o van por el "
+                                    "chipset: mira el manual de la placa y prueba otra ranura." % (e["gen"], e["ancho"], e["gen_max"], e["ancho_max"])))
+    elif casa.get("bus") == "sata":
+        ata = re.search(r"/ata(\d+)/", dev)
+        spd = leer("/sys/class/ata_link/link%s/sata_spd" % ata.group(1)) if ata else ""
+        if spd and "Gbps" in spd:
+            gbps = float(spd.split()[0])
+            limite = {6.0: 550, 3.0: 280, 1.5: 140}.get(gbps)
+            datos.append(["Conexión", "SATA a %s Gb/s" % num(gbps, 1)])
+            if gbps < 6:
+                avisos.append(aviso("importante", "disco", "El puerto SATA va a media velocidad",
+                                    "El disco está enlazado a %s Gb/s y los SSD van a 6. Cambia el cable SATA o conéctalo a otro puerto "
+                                    "(los primeros de la placa suelen ser los rápidos)." % num(gbps, 1)))
+    if md.get("lectura"):
+        datos.append(["Medido", "lee %s MB/s · escribe %s MB/s · %s mil lecturas pequeñas/s"
+                      % (num(md["lectura"]), num(md["escritura"]), num(md["iops"] / 1000))])
+    if limite and md.get("lectura"):
+        datos.append(["Límite de la conexión", "unos %s MB/s · lee al %d %%" % (num(limite), round(100 * md["lectura"] / limite))])
+    if eq.get("libre_pct") is not None:
+        datos.append(["Espacio libre", "%d %%" % eq["libre_pct"]])
+    # TRIM: o se monta con discard o lo hace fstrim.timer cada semana
+    opciones = orden(["findmnt", "-no", "OPTIONS", "--target", os.path.expanduser("~")])
+    timer = orden(["systemctl", "is-enabled", "fstrim.timer"]).strip() == "enabled"
+    if casa["tipo"] in ("SSD", "NVMe"):
+        trim = "continuo (discard)" if "discard" in opciones and "nodiscard" not in opciones else "semanal (fstrim)" if timer else ""
+        datos.append(["TRIM", trim or "apagado"])
+        if not trim:
+            avisos.append(aviso("sugerencia", "disco", "TRIM está apagado",
+                                "Sin TRIM los SSD se vuelven más lentos con el tiempo. Se activa con: sudo systemctl enable --now fstrim.timer"))
+    # en el NVMe que no se usa: aproximado por su conexión (la referencia es un NVMe Gen4 x4)
+    otros = [d for d in eq.get("discos", []) if d["tipo"] == "NVMe" and d["nombre"] != casa.get("nombre")]
+    if p.get("disco") and otros and casa["tipo"] != "NVMe":
+        e = enlace_pci(os.path.realpath("/sys/block/%s/device/device" % otros[0]["nombre"]))
+        aprox = {3: 550, 4: 1000, 5: 1400}.get(min(e["gen"] or 0, e["gen_max"] or 0) or e["gen"], 0)
+        if aprox > p["disco"]["total"]:
+            podria["disco"] = aprox
+    return {"clave": "disco", "nombre": "Disco del sistema",
+            "valor": (casa.get("modelo") or casa["nombre"]) + " · " + (casa["tipo"] if casa["tipo"] != "SSD" else "SSD " + (casa.get("bus") or "").upper()).strip(),
+            "puntos": p["disco"]["total"] if p.get("disco") else None, "partes": [], "podria": podria, "datos": datos}
+
+
+def diag_grafica(eq, avisos):
+    out = []
+    for d in sorted(glob.glob("/sys/bus/pci/devices/*")):
+        if not leer(d + "/class").startswith("0x03"):
+            continue
+        ven = leer(d + "/vendor")
+        drv = os.path.basename(os.readlink(d + "/driver")) if os.path.islink(d + "/driver") else ""
+        campos = re.findall(r'"([^"]*)"', orden(["lspci", "-mm", "-s", os.path.basename(d)]))
+        modelo = campos[2] if len(campos) >= 3 else os.path.basename(d)
+        marca = {"0x10de": "NVIDIA", "0x1002": "AMD", "0x8086": "Intel"}.get(ven, "")
+        datos = [["Modelo", (marca + " " + re.sub(r"^.*\[(.*)\]$", r"\1", modelo)).strip()], ["Controlador", drv or "ninguno"]]
+        # memoria de vídeo y tamaño del BAR grande (Resizable BAR)
+        vram = 0
+        if drv == "nvidia":
+            try:
+                vram = int(orden(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits", "-i", os.path.basename(d)]).strip() or 0)
+            except ValueError:
+                vram = 0
+        elif drv == "amdgpu":
+            for c in glob.glob(d + "/drm/card*/device/mem_info_vram_total") + glob.glob(d + "/mem_info_vram_total"):
+                vram = int(leer(c, "0") or 0) // 1048576
+        bars = []
+        for i, l in enumerate(leer(d + "/resource").split("\n")[:6]):
+            a = l.split()
+            if len(a) >= 2 and int(a[1], 16) > int(a[0], 16):
+                bars.append((int(a[1], 16) - int(a[0], 16) + 1) // 1048576)
+        if vram:
+            datos.append(["Memoria de vídeo", "%d GB" % round(vram / 1024)])
+        e = enlace_pci(d)
+        discreta = e["ancho_max"] >= 4 and ven in ("0x10de", "0x1002")
+        if discreta and e["gen"]:
+            datos.append(["Conexión", "PCIe Gen%d x%d" % (e["gen_max"] or e["gen"], e["ancho"])
+                          + (" (admite x%d)" % e["ancho_max"] if e["ancho"] < e["ancho_max"] else " · todos sus carriles")])
+            if e["ancho"] < e["ancho_max"]:
+                avisos.append(aviso("importante", "grafica", "La gráfica va con menos carriles PCIe",
+                                    "Está conectada a x%d y admite x%d. Ponla en la ranura principal de la placa (la más cercana al procesador) "
+                                    "o mira si otra tarjeta o un disco M.2 le quita carriles." % (e["ancho"], e["ancho_max"])))
+        if vram and bars:
+            rebar = max(bars) >= min(vram, 1024)
+            datos.append(["Resizable BAR", "activo" if rebar else "apagado"])
+            if not rebar and discreta:
+                avisos.append(aviso("sugerencia", "grafica", "Resizable BAR está apagado",
+                                    "Deja al procesador ver toda la memoria de la gráfica: en algunos juegos da hasta un 10 % más. Se activa en la "
+                                    "BIOS con «Above 4G Decoding» y «Re-Size BAR Support»."))
+        if ven == "0x10de" and drv == "nouveau":
+            avisos.append(aviso("importante", "grafica", "La gráfica NVIDIA usa el controlador libre",
+                                "Con nouveau va mucho más lenta y sin aceleración de vídeo. Instala el de NVIDIA en Ajustes › Dispositivos."))
+        elif not drv and discreta:
+            avisos.append(aviso("importante", "grafica", "La gráfica no tiene controlador",
+                                "Instálalo en Ajustes › Dispositivos."))
+        out.append({"clave": "grafica", "nombre": "Gráfica" if not out else "Gráfica %d" % (len(out) + 1), "valor": datos[0][1],
+                    "puntos": None, "partes": [], "podria": {}, "datos": datos, "nota": "La gráfica aún no se puntúa."})
+    return out
+
+
+def diag_pantallas(avisos):
+    try:
+        mons = json.loads(orden(["hyprctl", "monitors", "all", "-j"]) or "[]")
+    except ValueError:
+        return None
+    datos = []
+    for mo in mons:
+        if mo.get("disabled"):
+            continue
+        hz = mo.get("refreshRate", 0)
+        res = "%dx%d" % (mo["width"], mo["height"])
+        max_hz = 0
+        for mode in mo.get("availableModes", []):
+            r = re.match(r"(\d+)x(\d+)@([\d.]+)Hz", mode)
+            if r and "%sx%s" % (r.group(1), r.group(2)) == res:
+                max_hz = max(max_hz, float(r.group(3)))
+        # fabricante y modelo, sin el número de serie que va al final de «description»
+        nombre = (mo.get("make", "") + " " + mo.get("model", "")).strip() or mo["name"]
+        datos.append([nombre,
+                      "%s a %d Hz" % (res.replace("x", "×"), round(hz)) + (" · admite %d Hz" % round(max_hz) if max_hz > hz * 1.05 else "")
+                      + (" · VRR" if mo.get("vrr") else "")])
+        if max_hz > hz * 1.05:
+            avisos.append(aviso("importante", "pantalla", "La pantalla va a menos hercios de los que admite",
+                                "%s va a %d Hz y a %s admite %d Hz: todo se movería más suave. Cámbialo en Ajustes › Pantalla."
+                                % (mo["name"], round(hz), res.replace("x", "×"), round(max_hz))))
+    if not datos:
+        return None
+    return {"clave": "pantalla", "nombre": "Pantalla" if len(datos) == 1 else "Pantallas",
+            "valor": datos[0][1].split(" · ")[0] if len(datos) == 1 else "%d pantallas" % len(datos),
+            "puntos": None, "partes": [], "podria": {}, "datos": datos}
+
+
+def diagnostico(r, eq, ram):
+    """Componentes con sus datos, puntos, lo que podrían dar y sus avisos (incluidas las recomendaciones)."""
+    avisos = recomendaciones(r, eq, ram) if r else []
+    extra = []
+    comps = [diag_procesador(r, eq, extra), diag_memoria(r, eq, ram, extra), diag_disco(r, eq, extra)]
+    comps += diag_grafica(eq, extra)
+    comps.append(diag_pantallas(extra))
+    comps = [c for c in comps if c]
+    # sin repetir: si una recomendación ya habla de lo mismo (mismo título), queda la primera
+    vistos = {a["titulo"] for a in avisos}
+    avisos += [a for a in extra if a["titulo"] not in vistos]
+    orden_niv = {"aviso": 0, "importante": 1, "sugerencia": 2, "info": 3}
+    for c in comps:
+        c["avisos"] = sorted([a for a in avisos if a["componente"] == c["clave"]], key=lambda a: orden_niv[a["nivel"]])
+    # la nota que podría tener con todo bien configurado (aproximada)
+    podria_total = None
+    if r:
+        p = r["puntos"]
+        mejor = {}
+        for c in comps:
+            mejor.update(c.get("podria", {}))
+        if mejor:
+            cats = [mejor.get(k, p[k]["total"]) for k in ("cpu1", "cpun", "memoria", "disco") if k in p]
+            podria_total = round(media_geo(cats))
+    prueba = sorted([a for a in avisos if a["componente"] == "prueba"], key=lambda a: orden_niv[a["nivel"]])
+    return {"componentes": comps, "prueba": prueba, "podria_total": podria_total}
+
+
 # ═══ órdenes ══════════════════════════════════════════════════════════════════════════════
 def huella_nucleo():
     try:
@@ -503,7 +810,8 @@ def ultimo():
     if hist:
         res = json.loads(leer(hist[0]["archivo"]))
         res["recomendaciones"] = recomendaciones(res, eq, ram)
-    emitir({"bench": BENCH, "resultado": res, "equipo": eq, "ranuras": ram, "historial": hist})
+    emitir({"bench": BENCH, "resultado": res, "equipo": eq, "ranuras": ram, "historial": hist,
+            "diagnostico": diagnostico(res, eq, ram)})
     return 0
 
 

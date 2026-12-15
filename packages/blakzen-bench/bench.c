@@ -344,6 +344,20 @@ static double cpu_temp_c(void) {
     closedir(d);
     return best < 0 ? -1 : best / 1000.0;
 }
+// frecuencia de un núcleo mientras hace la prueba de un núcleo (¿llega a su turbo?)
+typedef struct { volatile int on; int cpu; double sum; int n; } onefreq;
+static onefreq of;
+static void *onefreq_watch(void *p) {
+    (void)p; char path[128];
+    snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_cur_freq", of.cpu);
+    while (of.on) {
+        double v = read_num(path);
+        if (v > 0) { of.sum += v / 1000.0; of.n++; }
+        usleep(100000);
+    }
+    return NULL;
+}
+
 static void *thermal_watch(void *p) {
     (void)p;
     while (th.on) {
@@ -549,13 +563,17 @@ int main(int argc, char **argv) {
 
     int do_cpu = !only || !strcmp(only, "cpu"), do_mem = !only || !strcmp(only, "memoria"), do_disk = !only || !strcmp(only, "disco");
     double single[NK] = {0}, multi[NK] = {0};
+    int fast = -1;
     if (do_cpu) {
         cpu_set_t all, one;
         sched_getaffinity(0, sizeof all, &all);
-        int fast = fastest_cpu();
+        fast = fastest_cpu();
+        pthread_t tf = 0;
+        if (fast >= 0) { of.cpu = fast; of.on = 1; pthread_create(&tf, NULL, onefreq_watch, NULL); }
         if (fast >= 0 && CPU_ISSET(fast, &all)) { CPU_ZERO(&one); CPU_SET(fast, &one); sched_setaffinity(0, sizeof one, &one); }
         for (int k = 0; k < NK; k++) single[k] = cpu_single(k, (double)k / NK, 1.0 / NK);
         sched_setaffinity(0, sizeof all, &all);      // los hilos de después heredan la de todos
+        if (tf) { of.on = 0; pthread_join(tf, NULL); }
         th.on = 1; th.t_max = -1;
         pthread_t tw; pthread_create(&tw, NULL, thermal_watch, NULL);
         for (int k = 0; k < NK; k++) multi[k] = cpu_multi(k, threads, (double)k / NK, 1.0 / NK);
@@ -574,7 +592,14 @@ int main(int argc, char **argv) {
         // frecuencia al principio y al final del trabajo con todos los núcleos (2 s de cada lado)
         int m = th.n < 10 ? th.n : 10; double f0 = 0, f1 = 0;
         for (int i = 0; i < m; i++) { f0 += th.f[i]; f1 += th.f[th.n - 1 - i]; }
-        printf(",\"termica\":{\"freq_inicio\":%.0f,\"freq_fin\":%.0f,\"temp_max\":%.0f}", m ? f0 / m : -1, m ? f1 / m : -1, th.t_max);
+        double fall = 0; for (int i = 0; i < th.n; i++) fall += th.f[i];
+        char mx[128]; snprintf(mx, sizeof mx, "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", fast >= 0 ? fast : 0);
+        double fmax = read_num(mx);
+        // las frecuencias no cambian la puntuación: sirven para ver si el procesador llega a lo que puede
+        printf(",\"termica\":{\"freq_inicio\":%.0f,\"freq_fin\":%.0f,\"freq_todos\":%.0f,\"temp_max\":%.0f,"
+               "\"freq_1nucleo\":%.0f,\"freq_max\":%.0f}",
+               m ? f0 / m : -1, m ? f1 / m : -1, th.n ? fall / th.n : -1, th.t_max,
+               of.n ? of.sum / of.n : -1, fmax > 0 ? fmax / 1000.0 : -1);
     }
     if (do_mem) printf(",\"memoria\":{\"lectura\":%.3f,\"escritura\":%.3f,\"copia\":%.3f,\"latencia\":%.2f}", rd, wr, cp, lat);
     if (do_disk) {
