@@ -1302,6 +1302,7 @@ FloatingWindow {
     function longDate(ms) { return Qt.locale("es_ES").toString(new Date(ms), "d 'de' MMMM, HH:mm"); }
     property bool updAll: false        // lista del sistema entera o solo el principio
     property string benchOpen: ""      // componente desplegado en Sistema › Tu equipo
+    property bool btUnnamed: false     // Bluetooth: enseñar también los dispositivos sin nombre
     // si alguna actualización del sistema toca lo que arranca o está en uso, se instala al reiniciar
     readonly property bool updNeedsReboot: Updates.system.some(u => Updates.critical.test(u.name))
 
@@ -1909,12 +1910,50 @@ FloatingWindow {
                             BtList { id: pairedList; x: 8; y: 8; width: parent.width - 16; devices: Bt.paired; limit: 20; active: win.visible }
                         }
                     }
-                    Label { text: Bt.nearby.length ? "Cerca" : "Buscando dispositivos…"; visible: Bt.on }
+                    Label { text: Bt.nearby.length || Bt.unnamed.length ? "Cerca" : "Buscando dispositivos…"; visible: Bt.on }
                     Card {
-                        visible: Bt.on && Bt.nearby.length > 0
+                        visible: Bt.on && (Bt.nearby.length > 0 || Bt.unnamed.length > 0)
+                        // con muchos cerca la lista no pasa de unos 10 y se desplaza por dentro
                         Item {
-                            width: parent.width; height: nearList.implicitHeight + 16
-                            BtList { id: nearList; x: 8; y: 8; width: parent.width - 16; devices: Bt.nearby; limit: 20; active: win.visible }
+                            visible: Bt.nearby.length > 0 || win.btUnnamed && Bt.unnamed.length > 0
+                            width: parent.width; height: Math.min(nearCol.implicitHeight, 440) + 16
+                            Flickable {
+                                id: nearFlick
+                                readonly property bool scrolls: contentHeight > height + 1
+                                x: 8; y: 8; width: parent.width - 16; height: parent.height - 16
+                                contentHeight: nearCol.implicitHeight
+                                clip: true
+                                interactive: scrolls
+                                boundsBehavior: Flickable.StopAtBounds
+                                Column {
+                                    id: nearCol
+                                    width: nearFlick.width - (nearFlick.scrolls ? 12 : 0)
+                                    spacing: 4
+                                    BtList { width: parent.width; devices: Bt.nearby; limit: 200; active: win.visible }
+                                    Text {
+                                        visible: win.btUnnamed && Bt.unnamed.length > 0
+                                        width: parent.width; topPadding: Bt.nearby.length ? 10 : 2; bottomPadding: 2; leftPadding: 10
+                                        text: "Sin nombre"
+                                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.DemiBold }
+                                    }
+                                    BtList { visible: win.btUnnamed; width: parent.width; devices: win.btUnnamed ? Bt.unnamed : []; limit: 200; active: win.visible }
+                                }
+                            }
+                            // barra de desplazamiento
+                            Rectangle {
+                                visible: nearFlick.scrolls
+                                x: parent.width - 10; width: 4; radius: 2
+                                y: nearFlick.y + nearFlick.visibleArea.yPosition * nearFlick.height
+                                height: nearFlick.visibleArea.heightRatio * nearFlick.height
+                                color: Theme.alpha(Theme.text, 0.25)
+                            }
+                        }
+                        Setting {
+                            first: !(Bt.nearby.length > 0 || win.btUnnamed && Bt.unnamed.length > 0)
+                            title: "Mostrar los que no tienen nombre"
+                            subtitle: (Bt.unnamed.length === 1 ? "Hay 1 cerca" : "Hay " + Bt.unnamed.length + " cerca")
+                                    + " (móviles, relojes, balizas…). Salen con su dirección: para saber cuál es el tuyo, apágalo y vuelve a encenderlo; es el que desaparece y vuelve."
+                            Switch { checked: win.btUnnamed; onToggled: win.btUnnamed = !win.btUnnamed }
                         }
                     }
                     Text {

@@ -21,6 +21,8 @@ Singleton {
         (b.connected - a.connected) || (b.paired - a.paired) || label(a).localeCompare(label(b)))
     readonly property var paired: sorted.filter(d => d.paired)
     readonly property var nearby: sorted.filter(d => !d.paired)
+    // los que no dicen su nombre (cerca, sin emparejar): Ajustes los enseña aparte si se pide
+    readonly property var unnamed: devices.filter(d => !d.paired && !d.connected && !named(d)).slice().sort((a, b) => a.address.localeCompare(b.address))
     readonly property var connected: devices.filter(d => d.connected)
 
     // la barra lo muestra solo encendido; con algo conectado, en el color del texto
@@ -31,7 +33,7 @@ Singleton {
                                     : "encendido"
 
     function setOn(v) { if (adapter) adapter.enabled = v; }
-    function label(d) { return d.name || d.deviceName || d.address; }
+    function label(d) { return !d.paired && !d.connected && !named(d) ? d.address : d.name || d.deviceName || d.address; }
 
     // ── batería de los dispositivos (la dan los que la saben: BLE y, con BlueZ experimental, auriculares) ──
     readonly property int lowAt: 20
