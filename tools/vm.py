@@ -157,9 +157,15 @@ def start(uefi, flat=False, disk=False, new_disk=False, hdd=False, dual=False, u
            "-vnc", f"unix:{VNC}", "-daemonize", "-pidfile", PID]
     if uefi:
         nvram = os.path.join(RUN, "vars.fd")
-        shutil.copy("/usr/share/OVMF/OVMF_VARS_4M.fd", nvram)
+        # el firmware UEFI: la ruta de Arch (edk2-ovmf) o la de Debian/Ubuntu (ovmf)
+        code, vars_ = next(((c, v) for c, v in (("/usr/share/edk2/x64/OVMF_CODE.4m.fd", "/usr/share/edk2/x64/OVMF_VARS.4m.fd"),
+                                                 ("/usr/share/OVMF/OVMF_CODE_4M.fd", "/usr/share/OVMF/OVMF_VARS_4M.fd"))
+                            if os.path.exists(c)), (None, None))
+        if not code:
+            sys.exit("Falta el firmware UEFI de QEMU: instala edk2-ovmf")
+        shutil.copy(vars_, nvram)
         cmd += ["-machine", "q35",
-                "-drive", "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd",
+                "-drive", f"if=pflash,format=raw,readonly=on,file={code}",
                 "-drive", f"if=pflash,format=raw,file={nvram}"]
     subprocess.run(cmd, check=True)
     if hdd:
