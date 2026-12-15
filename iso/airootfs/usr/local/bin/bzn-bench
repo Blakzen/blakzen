@@ -33,8 +33,8 @@ DATOS = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.l
 RANURAS = os.path.join(DATOS, "memoria.json")
 GUARDAR = 20                        # pruebas que se guardan en el historial
 
-# Equipo de referencia de la versión 1 (1000 puntos): Intel Core i5-12600K, 32 GB en dos
-# canales y SSD NVMe WD_BLACK SN770 de 1 TB. Cifras en bruto de blakzen-bench en ese equipo.
+# Equipo de referencia de la versión 1 (1000 puntos): Intel Core i5-12600K, 32 GB DDR5 a 4000 MT/s
+# en dos canales (sin XMP) y SSD NVMe WD_BLACK SN770 de 1 TB. Cifras en bruto de blakzen-bench en ese equipo.
 REFERENCIA = {
     "cpu1": {"hash": 390.0, "ordenar": 18.1, "matrices": 7.9, "comprimir": 584.0},
     "cpun": {"hash": 3240.0, "ordenar": 200.0, "matrices": 53.5, "comprimir": 5900.0},
@@ -231,11 +231,60 @@ def memoria_root(base="/sys/firmware/dmi/entries"):
 
 def canal(m):
     t = (m.get("banco", "") + " " + m.get("ranura", "")).upper()
+    # placas Intel con DDR5: «Controller0-DIMM0», «Controller1-DIMM0» (un canal por controlador)
+    r = re.search(r"CONTROLLER\s*(\d)", t)
+    if r:
+        return "C" + r.group(1)
     for pat in (r"CHANNEL\s*([A-H])", r"CHANNEL([A-H])", r"\bCH\s*([A-H])\b", r"DIMM[_ ]?([A-H])\d", r"\b([A-H])\d\b"):
         r = re.search(pat, t)
         if r:
             return r.group(1)
     return None
+
+
+# Velocidad para la que se vende un módulo, sacada de su número de modelo. La BIOS solo informa de la
+# velocidad estándar (JEDEC) y de la configurada: con XMP o EXPO apagado, las dos son la baja y no se
+# ve que el módulo da para más. Formatos de los fabricantes más comunes:
+#   Corsair    CMH32GX5M2E6000C36, CMK16GX4M2B3200C16   →  6000, 3200
+#   G.Skill    F5-6000J3038F16G, F4-3600C16D-32GTZN      →  6000, 3600
+#   Kingston   KF560C36BBE-16, KF432C16BB/16 (Fury)      →  6000, 3200
+#   Crucial    BL16G32C16U4B, CP16G60C36U5B              →  3200, 6000
+#   TeamGroup  FF3D532G6000HC38A, TF10D416G3600HC18J     →  6000, 3600
+#   Patriot    PVV532G600C36K                            →  6000
+VELOCIDADES = (
+    (r"^F[345]-(\d{4})[A-Z]", 1),
+    (r"^KF\d(\d{2})C\d", 100),
+    (r"^(?:BL|CP)\d+G(\d{2})C\d", 100),
+    (r"^PV[A-Z]?\d{3}G(\d{3})C\d", 10),
+    (r"(\d{4})(?:HC|C|J|CL)\d{2}", 1),
+)
+
+
+def velocidad_kit(modelo, tipo):
+    modelo = (modelo or "").strip().upper()
+    for pat, mult in VELOCIDADES:
+        r = re.search(pat, modelo)
+        if r:
+            v = int(r.group(1)) * mult
+            lim = {"DDR3": (1066, 3200), "DDR4": (2133, 5333), "DDR5": (4000, 10000)}.get(tipo, (1066, 10000))
+            if lim[0] <= v <= lim[1]:
+                return v
+    return 0
+
+
+def donde_xmp():
+    """Dónde está el ajuste en la BIOS de cada fabricante de placas (si se conoce)."""
+    v = leer("/sys/class/dmi/id/board_vendor").upper()
+    amd = "AMD" in leer("/proc/cpuinfo")[:2000].upper()
+    perfil = "EXPO (o XMP)" if amd else "XMP"
+    sitios = {
+        "ASUS": "en placas ASUS: Ai Tweaker › Ai Overclock Tuner › " + ("EXPO" if amd else "XMP I"),
+        "MICRO-STAR": "en placas MSI: el botón " + ("EXPO" if amd else "XMP") + " de la pantalla principal",
+        "GIGABYTE": "en placas Gigabyte: Tweaker › Extreme Memory Profile",
+        "ASROCK": "en placas ASRock: OC Tweaker › DRAM Configuration › Load XMP Setting",
+    }
+    sitio = next((t for k, t in sitios.items() if k in v), "")
+    return perfil, sitio
 
 
 # ═══ recomendaciones ═════════════════════════════════════════════════════════════════════
@@ -314,11 +363,21 @@ def recomendaciones(r, eq, ram):
                 "Tienes %s en %s. Con un módulo igual (mismo tamaño y velocidad) en la ranura del otro canal, la memoria "
                 "tendría casi el doble de ancho de banda: se nota en juegos, gráficas integradas y apps pesadas."
                 % ("un módulo" if len(mods) == 1 else "%d módulos" % len(mods), "una ranura" if len(mods) == 1 else "el mismo canal"))
-        lentos = [x for x in mods if x["configurada"] and x["velocidad"] and x["configurada"] < x["velocidad"]]
+        # va más lenta de lo que admite: por el número de modelo (XMP/EXPO apagado) o porque la BIOS lo dice
+        lentos = []
+        for x in mods:
+            puede = max(velocidad_kit(x["modelo"], x["tipo"]), x["velocidad"] or 0)
+            if x["configurada"] and puede > x["configurada"] * 1.04:
+                lentos.append((x, puede))
         if lentos:
-            x = lentos[0]
-            add("sugerencia", "memoria", "La memoria va más lenta de lo que admite",
-                "Funciona a %d MT/s y admite %d. Activa el perfil XMP o EXPO en la BIOS (o UEFI) del equipo." % (x["configurada"], x["velocidad"]))
+            x, puede = lentos[0]
+            perfil, sitio = donde_xmp()
+            ganancia = round(100 * (puede / x["configurada"] - 1))
+            add("importante" if ganancia >= 20 else "sugerencia", "memoria", "La memoria va más lenta de lo que admite",
+                "Funciona a %d MT/s, pero %s es de %d MT/s: hasta un %d %% más rápida. Activa el perfil %s en la BIOS (UEFI) "
+                "al arrancar el equipo%s. Si después el equipo no arranca o se cuelga, vuelve a dejarlo en «Auto»."
+                % (x["configurada"], "el kit " + (x["fabricante"] + " " + x["modelo"]).strip() if x["modelo"] else "el módulo",
+                   puede, ganancia, perfil, " (" + sitio + ")" if sitio else ""))
     if gb and gb < 8:
         add("importante", "memoria", "Poca memoria",
             "Con %d GB el equipo va justo con el navegador y varias apps abiertas. 16 GB es lo razonable hoy%s." % (gb, puede_ampliar(ram, libres, soldada)))

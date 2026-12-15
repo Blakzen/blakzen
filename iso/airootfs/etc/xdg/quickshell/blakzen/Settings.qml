@@ -2141,7 +2141,7 @@ FloatingWindow {
 
                     Text {
                         width: parent.width; wrapMode: Text.WordWrap
-                        text: "1000 puntos es el equipo de referencia en cada prueba: Intel Core i5-12600K, 32 GB de memoria en dos canales y SSD NVMe WD_BLACK SN770. La gráfica aún no se mide. Los resultados se quedan en este equipo; el ranking mundial llegará más adelante."
+                        text: "1000 puntos es el equipo de referencia en cada prueba: Intel Core i5-12600K, 32 GB DDR5 a 4000 MT/s en dos canales y SSD NVMe WD_BLACK SN770. La gráfica aún no se mide. Los resultados se quedan en este equipo; el ranking mundial llegará más adelante."
                         color: Theme.dim; lineHeight: 1.2; font { family: Theme.ui; pixelSize: Theme.px(12) }
                     }
                 }
