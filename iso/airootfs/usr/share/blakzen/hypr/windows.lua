@@ -184,7 +184,9 @@ end
 
 hl.config({
     general = { gaps_in = GAP_IN, gaps_out = GAP_OUT },
-    decoration = { rounding = ROUND, rounding_power = 2, blur = { enabled = true, size = 8, passes = 3, vibrancy = 0.17 } },
+    -- color.frag: un poco más de intensidad de color (+10 %); Ajustes › Pantalla lo cambia en hypr.lua
+    decoration = { rounding = ROUND, rounding_power = 2, blur = { enabled = true, size = 8, passes = 3, vibrancy = 0.17 },
+                   screen_shader = "/usr/share/blakzen/hypr/color.frag" },
 })
 if bars then
     hl.config({ plugin = { hyprbars = {

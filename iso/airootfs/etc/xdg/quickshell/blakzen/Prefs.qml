@@ -67,6 +67,11 @@ Singleton {
             property int nightFrom: 1260
             property int nightTo: 420
             property int nightTemp: 4000
+            // color por software (ScreenColor.qml): intensidad -1…0,5 (+10 % de serie), brillo y contraste
+            // solo para pantallas que no los cambian por sí mismas
+            property real colorVibrance: 0.10
+            property real colorBrightness: 1
+            property real colorContrast: 1
             // copias de la carpeta personal en un disco externo, cada hora con el disco conectado
             property bool backupAuto: true
             // apps en segundo plano que no se muestran en la barra: clave → nombre (para listarlas
@@ -113,7 +118,8 @@ Singleton {
             "hl.config({ input = { kb_layout = " + q(a.kbLayout) + ", kb_variant = " + q(a.kbVariant)
                 + ", sensitivity = " + Number(a.mouseSpeed).toFixed(2) + ", natural_scroll = " + b(a.mouseNatural)
                 + ", touchpad = { natural_scroll = " + b(a.touchpadNatural) + ", tap_to_click = " + b(a.tapToClick) + " } } })",
-            "hl.config({ animations = { enabled = " + b(!a.reduceMotion) + " } })"
+            "hl.config({ animations = { enabled = " + b(!a.reduceMotion) + " } })",
+            "hl.config({ decoration = { screen_shader = " + q(ScreenColor.shader) + " } })"
         ];
         const m = a.monitors || {};
         for (const name in m)

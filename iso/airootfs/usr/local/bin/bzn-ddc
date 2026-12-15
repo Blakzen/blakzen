@@ -1,0 +1,47 @@
+#!/bin/bash
+# bzn-ddc: brillo y contraste de los monitores externos por DDC/CI (ddcutil), para el escritorio.
+#
+#   bzn-ddc lista                       una línea por monitor que responde:
+#                                       bus|conector|modelo|brillo|brillo máx|contraste|contraste máx
+#                                       (conector como «DP-1», el nombre de la salida en Hyprland; un
+#                                       valor que el monitor no da sale vacío)
+#   bzn-ddc poner BUS VCP VALOR [BUS VCP VALOR…]
+#                                       cambia valores (VCP 10 = brillo, 12 = contraste)
+#
+# Los portátiles no van por aquí (su pantalla se cambia con logind). Sin ddcutil, o sin ningún monitor
+# que responda, «lista» no escribe nada. ddcutil trae la regla de udev que da acceso a /dev/i2c-* al
+# usuario de la sesión y carga el módulo i2c-dev (modules-load.d).
+set -u
+command -v ddcutil >/dev/null || exit 3
+# ddcutil guarda en caché qué buses tienen monitor (más rápido la segunda vez)
+opts=(--noverify --sleep-multiplier 0.5)
+
+case "${1:-}" in
+lista)
+    ddcutil detect 2>/dev/null | awk '
+        /^Display [0-9]+/        { if (bus != "") print bus "|" con "|" mod; bus = ""; con = ""; mod = ""; ok = 1; next }
+        /^Invalid display/       { if (bus != "") print bus "|" con "|" mod; bus = ""; ok = 0; next }
+        ok && /I2C bus:/         { sub(/.*\/dev\/i2c-/, ""); bus = $1 }
+        ok && /DRM[_ ]connector:/ { c = $NF; sub(/^card[0-9]+-/, "", c); con = c }
+        ok && /^ *Model:/        { sub(/^ *Model: */, ""); mod = $0 }
+        END                      { if (bus != "") print bus "|" con "|" mod }' |
+    while IFS='|' read -r bus con mod; do
+        [ -n "$bus" ] || continue
+        b=""; bm=""; c=""; cm=""
+        while read -r _ code _ cur max; do
+            case "$code" in 10) b=$cur; bm=$max ;; 12) c=$cur; cm=$max ;; esac
+        done < <(ddcutil --bus "$bus" "${opts[@]}" --brief getvcp 10 12 2>/dev/null | grep '^VCP ')
+        [ -n "$b$c" ] && printf '%s|%s|%s|%s|%s|%s|%s\n' "$bus" "$con" "$mod" "$b" "$bm" "$c" "$cm"
+    done
+    ;;
+poner)
+    shift
+    while [ $# -ge 3 ]; do
+        case "$1$2$3" in *[!0-9a-fA-F]*) exit 2 ;; esac
+        ddcutil --bus "$1" "${opts[@]}" setvcp "$2" "$3" >/dev/null 2>&1
+        shift 3
+    done
+    ;;
+*)
+    sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

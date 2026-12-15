@@ -391,3 +391,10 @@ Va en Ajustes › Sistema (antes era una sección aparte, Rendimiento, que repet
   - pantalla: hercios actuales frente a los que admite en esa resolución.
 - Los resultados se quedan en `~/.local/share/blakzen/rendimiento` (los 20 últimos), con la huella SHA-256 del programa para el ranking. La prueba vive en `Bench.qml` y sigue aunque se cierre Ajustes; al acabar con Ajustes cerrado, avisa con la nota.
 - Sin probar: la lectura de ranuras con tablas reales (solo con tablas de prueba) y en equipos AMD, portátiles y con disco mecánico. La gráfica no se mide todavía.
+
+### Brillo y color de la pantalla (15 dic 2026)
+
+- **Brillo** (`Brightness.qml`), el mismo para el panel rápido, las teclas y Ajustes: la pantalla del portátil por logind; los monitores externos por DDC/CI (`Ddc.qml` y `bzn-ddc`, con `ddcutil`, que trae la regla de udev y carga `i2c-dev`; leer tarda ~1 s y cambiar ~0,4 s, así que se lee al abrir y los cambios se mandan de uno en uno); si no hay ninguno, se oscurece por software.
+- **Color** (`ScreenColor.qml`): un shader de Hyprland (`decoration.screen_shader`) con la intensidad (vibrance: aviva los colores apagados y apenas toca los vivos; en negativo quita color hasta el blanco y negro) y, sin DDC/CI ni portátil, brillo y contraste. Se escribe en `~/.config/blakzen/color-a|b.frag` (se alternan porque Hyprland no relee un archivo con el mismo nombre) y lo apunta `hypr.lua`. Con todo neutro no hay shader.
+- **De serie, +10 % de intensidad**: `windows.lua` carga `/usr/share/blakzen/hypr/color.frag` (la misma cuenta) hasta que Ajustes escribe el suyo.
+- El shader no sale en las capturas (comprobado con `grim`). Cuesta poco, pero en juegos a pantalla completa Hyprland deja de mandar la imagen directa al monitor: para eso y para retocar fotos, intensidad a 0.

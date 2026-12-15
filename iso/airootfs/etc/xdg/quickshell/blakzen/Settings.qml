@@ -33,7 +33,7 @@ FloatingWindow {
         { key: "red", name: "Red", icon: "wifi-3", group: "Conexiones", words: "wifi wi-fi internet cable ethernet vpn wireguard openvpn red oculta redes conexión contraseña del wifi" },
         { key: "bluetooth", name: "Bluetooth", icon: "bluetooth", group: "Conexiones", words: "auriculares altavoz mando ratón teclado inalámbrico emparejar dispositivos cerca" },
         { key: "impresoras", name: "Impresoras", icon: "printer", group: "Conexiones", words: "imprimir impresora cola usb dirección ip escáner página de prueba" },
-        { key: "pantalla", name: "Pantalla", icon: "display", group: "Equipo", words: "resolución escala tamaño hercios hz frecuencia monitor brillo luz nocturna filtro azul noche temperatura de color" },
+        { key: "pantalla", name: "Pantalla", icon: "display", group: "Equipo", words: "resolución escala tamaño hercios hz frecuencia monitor brillo contraste saturación intensidad colores vibrance ddc luz nocturna filtro azul noche temperatura de color" },
         { key: "sonido", name: "Sonido", icon: "volume", group: "Equipo", words: "volumen altavoces auriculares micrófono salida entrada audio silencio" },
         { key: "energia", name: "Energía", icon: "bolt", group: "Equipo", words: "batería suspender apagar pantalla reposo ahorro tapa botón de encendido rendimiento hibernar" },
         { key: "teclado", name: "Teclado y ratón", icon: "keyboard", group: "Equipo", words: "distribución idioma del teclado panel táctil touchpad velocidad del puntero aceleración desplazamiento natural tocar para pulsar" },
@@ -2077,18 +2077,88 @@ FloatingWindow {
                         }
                     }
 
-                    Label { visible: Brightness.available; text: "Brillo" }
+                    // brillo y contraste: los de la propia pantalla (portátil o DDC/CI); si no se puede, por
+                    // software. La intensidad del color siempre por software (ScreenColor.qml).
+                    Label { text: "Brillo y color" }
                     Card {
-                        visible: Brightness.available
                         Level {
+                            visible: Brightness.mode === "backlight" || Brightness.mode === "software"
                             first: true
-                            title: "Brillo de la pantalla"
+                            title: "Brillo"
+                            subtitle: Brightness.mode === "software" ? "Esta pantalla no deja cambiar su brillo desde el equipo: se oscurece la imagen." : ""
                             icon: "sun"
                             tail: Math.round(Brightness.percent * 100) + " %"
                             tailWidest: "100 %"
                             value: Brightness.value; from: Brightness.minimum; to: Brightness.max
                             onMoved: v => Brightness.set(v)
                         }
+                        Level {
+                            visible: Brightness.mode === "software"
+                            title: "Contraste"
+                            icon: "contrast"
+                            tail: Math.round(Prefs.data.colorContrast * 100) + " %"
+                            tailWidest: "100 %"
+                            from: 0.6; to: 1.4
+                            value: Prefs.data.colorContrast
+                            onMoved: v => Prefs.data.colorContrast = Math.round(v * 100) / 100
+                        }
+                        // monitores externos con DDC/CI: por posición, para que mover uno no rehaga la lista
+                        Repeater {
+                            model: Ddc.monitors.length
+                            Column {
+                                id: ddcMon
+                                required property int index
+                                readonly property var m: Ddc.monitors[index] || null
+                                readonly property string suffix: Ddc.monitors.length > 1 && m ? " · " + (m.model || m.output) : ""
+                                width: parent.width
+                                Level {
+                                    visible: ddcMon.m && ddcMon.m.brightnessMax > 0
+                                    first: ddcMon.index === 0 && Brightness.mode !== "backlight"
+                                    title: "Brillo" + ddcMon.suffix
+                                    subtitle: ddcMon.index === 0 ? "El del propio monitor, como con sus botones." : ""
+                                    icon: "sun"
+                                    tail: ddcMon.m ? Math.round(Ddc.percent(ddcMon.m, "brightness") * 100) + " %" : ""
+                                    tailWidest: "100 %"
+                                    from: 0; to: 1
+                                    value: ddcMon.m ? Ddc.percent(ddcMon.m, "brightness") : 0
+                                    onMoved: v => Ddc.set(ddcMon.m, "brightness", v)
+                                }
+                                Level {
+                                    visible: ddcMon.m && ddcMon.m.contrastMax > 0
+                                    title: "Contraste" + ddcMon.suffix
+                                    icon: "contrast"
+                                    tail: ddcMon.m ? Math.round(Ddc.percent(ddcMon.m, "contrast") * 100) + " %" : ""
+                                    tailWidest: "100 %"
+                                    from: 0; to: 1
+                                    value: ddcMon.m ? Ddc.percent(ddcMon.m, "contrast") : 0
+                                    onMoved: v => Ddc.set(ddcMon.m, "contrast", v)
+                                }
+                            }
+                        }
+                        Level {
+                            first: Brightness.mode === "" || Brightness.mode === "ddc" && Ddc.monitors.length === 0
+                            title: "Intensidad del color"
+                            subtitle: "Aviva los colores apagados sin pasarse con los que ya son vivos. De serie, +10 %; a la izquierda, hasta el blanco y negro."
+                            icon: "palette"
+                            readonly property int pct: Math.round(Prefs.data.colorVibrance * 100)
+                            tail: (pct > 0 ? "+" : "") + pct + " %"
+                            tailWidest: "−100 %"
+                            from: -1; to: 0.5
+                            value: Prefs.data.colorVibrance
+                            onMoved: v => Prefs.data.colorVibrance = Math.round(v * 100) / 100
+                        }
+                        Setting {
+                            visible: !ScreenColor.isDefault
+                            title: "Volver al color de serie"
+                            subtitle: "Intensidad +10 %" + (Brightness.mode === "software" ? ", brillo y contraste al 100 %." : ".")
+                            Button { text: "Restablecer"; onClicked: ScreenColor.reset() }
+                        }
+                    }
+                    Text {
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: (Ddc.available ? "El brillo y el contraste de los monitores externos son los suyos (DDC/CI): cambian lo mismo que sus botones. " : "")
+                            + "La intensidad del color se aplica por software a todas las pantallas: para retocar fotos, déjala en 0. Mientras está puesta, los juegos a pantalla completa pueden ir con una pizca más de retraso."
+                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) }
                     }
 
                     Label { text: "Luz nocturna" }
@@ -2725,7 +2795,7 @@ FloatingWindow {
                     Title { title: "Panel rápido"; subtitle: "Lo que sale al pulsar la hora en la barra. Elige qué casillas y barras ves y en qué orden; lo que quites sigue en Ajustes." }
                     Repeater {
                         model: [{ kind: "tiles", name: "Casillas", note: "Van de dos en dos, de izquierda a derecha." },
-                                { kind: "rows", name: "Barras", note: "Debajo de las notificaciones. El brillo solo sale en pantallas que lo permiten, como la de un portátil." }]
+                                { kind: "rows", name: "Barras", note: "Debajo de las notificaciones. El brillo cambia el de la propia pantalla (un portátil o un monitor con DDC/CI) o, si no se puede, oscurece la imagen." }]
                         Column {
                             id: qgroup
                             required property var modelData

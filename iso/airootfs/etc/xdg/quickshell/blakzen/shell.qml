@@ -7,6 +7,8 @@ import QtQuick
 ShellRoot {
     // la luz nocturna se enciende sola a su hora aunque no se abra ni Ajustes ni el panel
     readonly property bool nightLight: NightLight.active
+    // el color de la pantalla (intensidad +10 % de serie) también desde el arranque
+    readonly property bool colorShader: ScreenColor.neutral
     // y las copias se hacen solas con el disco conectado
     readonly property bool backups: Backup.configured
     // y la accesibilidad se aplica desde el arranque (lector de pantalla incluido)
