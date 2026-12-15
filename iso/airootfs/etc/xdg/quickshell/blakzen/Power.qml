@@ -107,11 +107,19 @@ Singleton {
     // hibernar: guarda la sesión en el disco y apaga (solo si hay intercambio suficiente; ver bzn-install)
     function hibernate() { Lock.lock(); Quickshell.execDetached(["systemctl", "hibernate"]); }
     property bool canHibernate: false
+    // estado de bzn-hibernar: si el intercambio es nuestro (Ajustes lo puede quitar) y cuánto ocupa
+    property var hibernation: ({ can: "na", ours: false, size: 0, need: 0, free: 0 })
+    function checkHibernate() { hibCheck.running = true; }
     Process {
+        id: hibCheck
         running: true
-        command: ["busctl", "--system", "call", "org.freedesktop.login1", "/org/freedesktop/login1",
-                  "org.freedesktop.login1.Manager", "CanHibernate"]
-        stdout: StdioCollector { onStreamFinished: power.canHibernate = /"yes"/.test(text) }
+        command: ["/usr/local/bin/bzn-hibernar", "estado"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try { power.hibernation = JSON.parse(text); } catch (e) { return; }
+                power.canHibernate = power.hibernation.can === "yes";
+            }
+        }
     }
     function reboot() { Quickshell.execDetached(["systemctl", "reboot"]); }
     function logout() { Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.exit()"]); }

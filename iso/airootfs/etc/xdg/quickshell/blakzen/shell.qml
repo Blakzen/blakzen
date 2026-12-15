@@ -17,6 +17,8 @@ ShellRoot {
     readonly property int updatesCount: Updates.count
     // y la pantalla de inicio recibe el aspecto elegido (fondo, modo, acento)
     readonly property bool aspecto: Aspecto.ready
+    // el historial de batería se apunta desde el arranque, se abra o no Ajustes
+    readonly property bool batteryLog: BatteryLog.loaded
     // y la barra de captura enseña la cuenta atrás de las grabaciones, también las del atajo
     readonly property bool capture: Capture.open
     // y la pantalla de bloqueo vuelve si el shell se reabre con la sesión bloqueada (Lock.qml)

@@ -11,16 +11,33 @@ Singleton {
 
     property string mode: "dark"
     readonly property bool light: mode === "light"
-    // automático: claro de día y oscuro de noche (Sun); elegir uno a mano lo quita
+    // automático: claro de día y oscuro de noche, con el sol (Sun) o con un horario fijo (Prefs:
+    // themeWhen, themeDarkFrom, themeDarkTo); elegir uno a mano lo quita
     readonly property bool auto: !greeter && Prefs.data.themeAuto
+    readonly property bool bySchedule: Prefs.data.themeWhen === "horario"
     function setMode(m) { Prefs.data.themeAuto = false; mode = m; }
     function setAuto() { Prefs.data.themeAuto = true; syncSun(); }
-    function syncSun() { if (auto && Sun.ready) mode = Sun.day ? "light" : "dark"; }
+    function darkHours(now) {
+        const f = Prefs.data.themeDarkFrom, t = Prefs.data.themeDarkTo;
+        return f <= t ? now >= f && now < t : now >= f || now < t;
+    }
+    function syncSun() {
+        if (!auto) return;
+        if (bySchedule) mode = darkHours(Sun.now) ? "dark" : "light";
+        else if (Sun.ready) mode = Sun.day ? "light" : "dark";
+    }
     onAutoChanged: syncSun()
+    onByScheduleChanged: syncSun()
     Connections {
         target: theme.auto ? Sun : null
         function onDayChanged() { theme.syncSun() }
         function onReadyChanged() { theme.syncSun() }
+        function onNowChanged() { if (theme.bySchedule) theme.syncSun() }
+    }
+    Connections {
+        target: theme.auto ? Prefs.data : null
+        function onThemeDarkFromChanged() { theme.syncSun() }
+        function onThemeDarkToChanged() { theme.syncSun() }
     }
     property int accentIndex: 0
 

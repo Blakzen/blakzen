@@ -10,13 +10,14 @@ import QtQuick.Effects
 // Solo ocupa la franja de arriba. Puede ir como último hijo (encima de todo: el contenido no debe
 // poner controles en esa franja) o como primero (debajo: la franja es una barra de herramientas
 // con controles propios y se arrastra por los huecos; los controles deben dejar libre la esquina
-// de los botones, unos 80 píxeles).
+// de los botones, unos 115 píxeles).
 Item {
     id: chrome
     required property var window          // la FloatingWindow
     property int strip: 44                // alto de la franja que arrastra
     property bool closable: true
     property bool maximizable: true
+    property bool minimizable: true
     property string title: ""             // centrado en la franja (ventanas pequeñas, sin cabecera propia)
     signal closeRequested()
 
@@ -88,5 +89,6 @@ Item {
 
         Dot { visible: chrome.closable; label: "Cerrar"; icon: "win-close"; iconSize: 13; onHit: chrome.closeRequested() }
         Dot { visible: chrome.maximizable; label: "Maximizar"; icon: "win-max"; onHit: chrome.toggleMax() }
+        Dot { visible: chrome.minimizable; label: "Minimizar"; icon: "win-min"; onHit: Dock.minimize(null) }
     }
 }

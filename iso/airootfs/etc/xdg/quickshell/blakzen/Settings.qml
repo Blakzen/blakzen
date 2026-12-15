@@ -1564,7 +1564,7 @@ FloatingWindow {
         // cabecera: el título de la página, fijo arriba junto a los botones de la ventana (WinChrome)
         Text {
             id: header
-            anchors { left: rail.right; leftMargin: 28; right: parent.right; rightMargin: 96 }
+            anchors { left: rail.right; leftMargin: 28; right: parent.right; rightMargin: 130 }
             y: Math.round((chrome.strip - height) / 2)
             elide: Text.ElideRight
             text: win.sectionName
@@ -2174,27 +2174,37 @@ FloatingWindow {
                         Setting {
                             visible: Prefs.data.nightLight
                             title: "Cuándo"
-                            subtitle: NightLight.active ? "Activa ahora." : "Se activará a las " + NightLight.clock(Prefs.data.nightFrom) + "."
+                            subtitle: (NightLight.active ? (NightLight.scheduled ? "Activa hasta las " + NightLight.clock(NightLight.to) + "." : "Activa ahora.")
+                                                         : "Se activará a las " + NightLight.clock(NightLight.from) + ".")
+                                      + (Prefs.data.nightAuto && Prefs.data.nightSun && !NightLight.bySun ? " No se sabe cuándo anochece en tu zona horaria: se usa el horario." : "")
                             Segmented {
-                                options: [{ label: "De noche", value: "noche" }, { label: "Siempre", value: "siempre" }]
-                                current: Prefs.data.nightAuto ? "noche" : "siempre"
-                                onPicked: value => Prefs.data.nightAuto = value === "noche"
+                                options: [{ label: "Al anochecer", value: "sol" }, { label: "Horario", value: "horario" }, { label: "Siempre", value: "siempre" }]
+                                current: !Prefs.data.nightAuto ? "siempre" : Prefs.data.nightSun ? "sol" : "horario"
+                                onPicked: value => { Prefs.data.nightAuto = value !== "siempre"; if (value !== "siempre") Prefs.data.nightSun = value === "sol"; }
                             }
                         }
                         Setting {
-                            visible: Prefs.data.nightLight && Prefs.data.nightAuto
+                            visible: Prefs.data.nightLight && Prefs.data.nightAuto && !Prefs.data.nightSun
                             title: "Horario"
                             TimeBox { minutes: Prefs.data.nightFrom; onChanged: m => Prefs.data.nightFrom = m }
                             Text { anchors.verticalCenter: parent.verticalCenter; text: "a"; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) } }
                             TimeBox { minutes: Prefs.data.nightTo; onChanged: m => Prefs.data.nightTo = m }
                         }
-                        // la barra va de menos a más cálida: 5500 K → 2500 K
+                        Setting {
+                            visible: Prefs.data.nightLight && Prefs.data.nightAuto
+                            title: "Poco a poco"
+                            subtitle: "Entra y sale en media hora, sin que se note el cambio."
+                            Switch { checked: Prefs.data.nightFade; onToggled: Prefs.data.nightFade = !Prefs.data.nightFade }
+                        }
+                        // la barra va de menos a más cálida: 5500 K → 1500 K (el extremo ya es rojo, lo que
+                        // menos molesta para dormir)
                         Level {
                             visible: Prefs.data.nightLight
                             title: "Calidez"
+                            subtitle: Prefs.data.nightTemp <= 2200 ? "Rojiza: la que menos quita el sueño." : ""
                             lead: "Menos"
                             tail: "Más"
-                            from: 2500; to: 5500
+                            from: 2500; to: 6500
                             value: 8000 - Prefs.data.nightTemp
                             onMoved: v => Prefs.data.nightTemp = Math.round((8000 - v) / 100) * 100
                         }
@@ -2379,6 +2389,31 @@ FloatingWindow {
                         }
                     }
 
+                    // historial guardado (BatteryLog): sigue ahí después de reiniciar
+                    Label { visible: Power.hasBattery; text: "Historial" }
+                    Card {
+                        visible: Power.hasBattery
+                        Setting {
+                            id: batHist
+                            first: true
+                            property int hours: 24
+                            title: BatteryLog.lastUnplug ? "Con batería desde hace " + (Power.duration(BatteryLog.sinceUnplug()) || "un momento") : "Carga"
+                            subtitle: "Lo enchufado va marcado abajo. Los huecos son ratos con el equipo apagado o suspendido."
+                            Segmented {
+                                options: [{ label: "24 h", value: 24 }, { label: "7 días", value: 168 }]
+                                current: batHist.hours
+                                onPicked: value => batHist.hours = value
+                            }
+                        }
+                        Item {
+                            width: parent.width; height: 196
+                            BatteryChart {
+                                anchors { fill: parent; leftMargin: 16; rightMargin: 16; bottomMargin: 14 }
+                                hours: batHist.hours
+                            }
+                        }
+                    }
+
                     Card {
                         visible: Power.profilesAvailable
                         Setting {
@@ -2470,6 +2505,52 @@ FloatingWindow {
                         Setting {
                             title: "Suspender"
                             Button { text: "Suspender"; onClicked: Power.suspend() }
+                        }
+                        Setting {
+                            visible: Power.canHibernate
+                            title: "Hibernar"
+                            Button { text: "Hibernar"; onClicked: Power.hibernate() }
+                        }
+                    }
+
+                    // hibernar: guarda lo abierto en el disco y apaga; necesita un archivo de intercambio
+                    // del tamaño de la memoria (bzn-hibernar lo crea o lo quita)
+                    Label { visible: Power.hibernation.size > 0; text: "Hibernar" }
+                    Card {
+                        visible: Power.hibernation.size > 0
+                        Setting {
+                            id: hibRow
+                            first: true
+                            readonly property var h: Power.hibernation
+                            readonly property bool on: h.can === "yes"
+                            title: "Permitir hibernar"
+                            subtitle: hibAction.running ? (on ? "Quitando…" : "Preparando el disco…")
+                                : on ? "Hibernar aparece en el menú de apagado. Guarda lo abierto en el disco, apaga del todo y al encender vuelve tal como lo dejaste."
+                                : !h.ours && h.free < h.need ? "Hacen falta " + h.need + " GB libres en el disco para guardar la memoria."
+                                : "Guarda lo abierto en el disco y apaga del todo" + (Power.hasBattery ? ", sin gastar batería" : "") + ". Ocupa " + h.size + " GB del disco."
+                            Switch {
+                                // si ya se podía hibernar sin nosotros (una partición de intercambio), no hay nada que quitar
+                                enabled: !hibAction.running && (Power.hibernation.ours || (!hibRow.on && Power.hibernation.free >= Power.hibernation.need))
+                                opacity: enabled ? 1 : 0.5
+                                checked: hibRow.on
+                                onToggled: {
+                                    Ui.authHint = hibRow.on ? "Para dejar de hibernar y liberar el disco." : "Para preparar el disco para hibernar.";
+                                    hibAction.command = ["pkexec", "/usr/local/bin/bzn-hibernar", hibRow.on ? "quitar" : "activar"];
+                                    hibAction.running = true;
+                                }
+                            }
+                        }
+                    }
+                    Error { visible: text !== ""; text: hibAction.error }
+                    Process {
+                        id: hibAction
+                        property string error: ""
+                        onStarted: error = ""
+                        stdout: StdioCollector { id: hibOut }
+                        onExited: code => {
+                            const m = /ERROR (.*)/.exec(hibOut.text);
+                            error = code === 0 ? "" : code === 126 ? "No se autorizó." : m ? m[1] + "." : "No se pudo preparar el disco.";
+                            Power.checkHibernate();
                         }
                     }
                 }
@@ -2960,8 +3041,27 @@ FloatingWindow {
                             }
                         }
                     }
-                    Text {
+                    Card {
                         visible: Theme.auto
+                        Setting {
+                            first: true
+                            title: "Cambiar"
+                            Segmented {
+                                options: [{ label: "Con el sol", value: "sol" }, { label: "Horario", value: "horario" }]
+                                current: Prefs.data.themeWhen === "horario" ? "horario" : "sol"
+                                onPicked: value => Prefs.data.themeWhen = value
+                            }
+                        }
+                        Setting {
+                            visible: Theme.bySchedule
+                            title: "Oscuro"
+                            TimeBox { minutes: Prefs.data.themeDarkFrom; onChanged: m => Prefs.data.themeDarkFrom = m }
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: "a"; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) } }
+                            TimeBox { minutes: Prefs.data.themeDarkTo; onChanged: m => Prefs.data.themeDarkTo = m }
+                        }
+                    }
+                    Text {
+                        visible: Theme.auto && !Theme.bySchedule
                         width: parent.width; wrapMode: Text.WordWrap
                         text: !Sun.ready ? "No sé cuándo anochece en tu zona horaria (" + (Sun.zone || "sin zona") + "), así que se queda como está. Elige la zona en Ajustes › Idioma y hora."
                             : Sun.rise < 0 || Sun.set < 0 ? (Sun.polarDay ? "Hoy no se pone el sol donde estás: modo claro todo el día." : "Hoy no sale el sol donde estás: modo oscuro todo el día.")

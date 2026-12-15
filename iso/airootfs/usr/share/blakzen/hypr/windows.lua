@@ -175,12 +175,27 @@ function O.style(mode)
     if bars.clear_buttons then bars.clear_buttons()
     elseif legacy or O.buttons then return end
     O.buttons = true
-    -- de derecha a izquierda: cerrar y maximizar
+    -- de derecha a izquierda: cerrar, maximizar y minimizar (en el mismo orden que WinChrome.qml)
     bars.add_button({ bg_color = k.button, fg_color = k.sign, size = BUTTON, icon = "✕",
         action = [[hyprctl dispatch 'hl.dsp.window.close()']] })
     bars.add_button({ bg_color = k.button, fg_color = k.sign, size = BUTTON, icon = "□",
         action = [[hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" })']] })
+    bars.add_button({ bg_color = k.button, fg_color = k.sign, size = BUTTON, icon = "−",
+        action = [[hyprctl dispatch 'hl.dsp.window.move({ workspace = "special:minimizadas", follow = false })']] })
 end
+
+-- ── minimizar ─────────────────────────────────────────────
+-- Hyprland no minimiza: la ventana pasa a un escritorio especial que nunca se enseña y vuelve al
+-- escritorio de ahora al pulsar su app en la barra (Dock.qml). Así responde también el botón de
+-- minimizar que dibujan las apps (GTK, Qt, Firefox, Chrome).
+O.MIN_WS = "special:minimizadas"
+hl.on("window.minimize", function(w, on)
+    pcall(function()
+        if on == false or on == 0 then return end
+        w = w or hl.get_active_window()
+        if w then dispatch(hl.dsp.window.move({ workspace = O.MIN_WS, follow = false, window = addr(w) })) end
+    end)
+end)
 
 -- Bloq Num al empezar, de serie (Ajustes › Teclado y ratón lo cambia en hypr.lua): encendido en los equipos de sobremesa y apagado en los portátiles, que muchas
 -- veces llevan el teclado numérico dentro de las letras (con él encendido, la contraseña saldría con

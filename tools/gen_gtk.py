@@ -60,26 +60,38 @@ def defines(p):
     return "\n".join(f"@define-color {k.replace('-', '_')}_color {v};" for k, v in p.items())
 
 # Retoques de los controles para que las apps se parezcan a las ventanas de Blakzen: los botones de
-# la ventana son los mismos círculos que dibuja Blakzen (gris maximizar, rojo cerrar, el símbolo al
-# pasar por encima).
-WIDGETS4 = """
-windowcontrols { border-spacing: 0; }
+# la ventana son los mismos círculos que dibuja Blakzen (WinChrome.qml y la barra de Hyprland):
+# grises, de 26 px, con el signo siempre a la vista y cerrar sin rojo, como en el diseño v2.
+WIN_BUTTON = {  # fondo (normal, encima, pulsado) y signo
+    "dark": ("rgba(233, 235, 241, 0.08)", "rgba(233, 235, 241, 0.14)", "rgba(233, 235, 241, 0.20)", "#c9cdd6"),
+    "light": ("rgba(20, 22, 29, 0.08)", "rgba(20, 22, 29, 0.14)", "rgba(20, 22, 29, 0.20)", "#3b404c"),
+}
+
+def win4(mode):
+    bg, hover, press, sign = WIN_BUTTON[mode]
+    return f"""windowcontrols > button > image {{ background-color: {bg}; color: {sign}; }}
+  windowcontrols > button:hover > image {{ background-color: {hover}; }}
+  windowcontrols > button:active > image {{ background-color: {press}; }}"""
+
+WIDGETS4 = f"""
+windowcontrols {{ border-spacing: 8px; }}
 windowcontrols > button,
 windowcontrols > button:hover,
-windowcontrols > button:active {
-  min-width: 22px; min-height: 22px; padding: 0; margin: 0;
+windowcontrols > button:active {{
+  min-width: 26px; min-height: 26px; padding: 0; margin: 0;
   background: none; box-shadow: none; border: none;
-}
-windowcontrols > button > image {
-  min-width: 0; min-height: 0; padding: 2px; margin: 0;
-  -gtk-icon-size: 9px; border-radius: 50%; box-shadow: none;
-  background-color: #6f7686; color: transparent;
-}
-windowcontrols > button.close > image { background-color: #ff6b6b; }
-windowcontrols > button:hover > image { filter: brightness(1.12); }
-windowcontrols:hover > button > image { color: #0b0d12; }
-windowcontrols:hover > button.close > image { color: #2a0d0d; }
-windowcontrols.end { margin-right: 4px; }
+}}
+windowcontrols > button > image {{
+  min-width: 0; min-height: 0; padding: 7px; margin: 0;
+  -gtk-icon-size: 12px; border-radius: 50%; box-shadow: none;
+}}
+@media (prefers-color-scheme: dark) {{
+  {win4("dark")}
+}}
+@media (prefers-color-scheme: light) {{
+  {win4("light")}
+}}
+windowcontrols.end {{ margin-right: 4px; }}
 """
 
 # Paleta y retoques de GTK 4: el sistema los lleva en /usr/share/blakzen/gtk/gtk4.css y bzn-style los
@@ -124,25 +136,23 @@ def accent4(dark, light):
 @media (prefers-color-scheme: light) {{ :root {{ --accent-color: {light}; --accent-bg-color: {light}; --accent-fg-color: #ffffff; }} }}
 """
 
-WIDGETS3 = """
-/* Botones de la ventana como los del resto de Blakzen: círculos gris y rojo. GTK 3 no pasa el «encima» a la
-   barra, así que el símbolo sale solo en el botón que tiene el ratón encima. */
+# GTK 3: lo mismo, con los colores del modo (bzn-style copia el archivo del modo activo)
+def widgets3(mode):
+    bg, hover, press, sign = WIN_BUTTON[mode]
+    return f"""
+/* Botones de la ventana como los del resto de Blakzen: círculos grises de 26 px con el signo a la vista. */
 button.titlebutton,
 button.titlebutton:hover,
 button.titlebutton:active,
-button.titlebutton:backdrop {
-  min-width: 13px; min-height: 13px; padding: 0; margin: 0 2px;
+button.titlebutton:backdrop {{
+  min-width: 26px; min-height: 26px; padding: 0; margin: 0 4px;
   border: none; border-radius: 50%; box-shadow: none; outline: none;
-  background-image: none; background-color: #6f7686;
-  color: transparent; -gtk-icon-shadow: none;
-}
-button.titlebutton.close { background-color: #ff6b6b; }
-button.titlebutton.minimize { min-width: 0; min-height: 0; margin: 0; padding: 0; opacity: 0; }
-button.titlebutton:hover { background-color: shade(#6f7686, 1.12); }
-button.titlebutton.close:hover { background-color: shade(#ff6b6b, 1.08); }
-button.titlebutton image { margin: -2px; -gtk-icon-transform: scale(0.62); }
-button.titlebutton:hover { color: #0b0d12; }
-button.titlebutton.close:hover { color: #2a0d0d; }
+  background-image: none; background-color: {bg};
+  color: {sign}; -gtk-icon-shadow: none;
+}}
+button.titlebutton:hover {{ background-color: {hover}; }}
+button.titlebutton:active {{ background-color: {press}; }}
+button.titlebutton image {{ -gtk-icon-transform: scale(0.75); }}
 """
 
 def gtk3(p, acc, fg):
@@ -151,7 +161,7 @@ def gtk3(p, acc, fg):
 @define-color accent_bg_color {acc};
 @define-color accent_fg_color {fg};
 {defines(p)}
-{WIDGETS3}"""
+{widgets3("dark")}"""
 
 def write(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -169,8 +179,8 @@ def main():
     # Plantillas de GTK 3 para bzn-style (sin acento: lo añade el script).
     share = os.path.join(ROOT, SHARE)
     write(f"{share}/gtk4.css", GTK4)
-    write(f"{share}/gtk3-dark.css", defines(DARK) + "\n" + WIDGETS3)
-    write(f"{share}/gtk3-light.css", defines(LIGHT) + "\n" + WIDGETS3)
+    write(f"{share}/gtk3-dark.css", defines(DARK) + "\n" + widgets3("dark"))
+    write(f"{share}/gtk3-light.css", defines(LIGHT) + "\n" + widgets3("light"))
     print("ok")
 
 if __name__ == "__main__":

@@ -659,6 +659,7 @@ FloatingWindow {
             window: first
             strip: 46
             maximizable: false
+            minimizable: false
             onCloseRequested: first.later()
         }
     }

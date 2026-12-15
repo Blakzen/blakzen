@@ -68,6 +68,10 @@ Singleton {
             property int nightFrom: 1260
             property int nightTo: 420
             property int nightTemp: 4000
+            // de noche: con la puesta y la salida del sol (Sun) en vez de nightFrom/nightTo
+            property bool nightSun: false
+            // entrar y salir poco a poco (media hora) en vez de cambiar de golpe
+            property bool nightFade: true
             // color por software (ScreenColor.qml): intensidad -1…0,5 (+10 % de serie), brillo y contraste
             // solo para pantallas que no los cambian por sí mismas
             property real colorVibrance: 0.10
@@ -93,6 +97,10 @@ Singleton {
             property bool barHidden: false
             // modo claro u oscuro según la salida y la puesta del sol (Theme y Sun)
             property bool themeAuto: false
+            // automático: «sol» (salida y puesta) u «horario» (oscuro de themeDarkFrom a themeDarkTo)
+            property string themeWhen: "sol"
+            property int themeDarkFrom: 1200
+            property int themeDarkTo: 480
             // actualizaciones: buscar solas, en pausa hasta (ms) y lo último que se avisó
             property bool updatesAuto: true
             property real updatesPausedUntil: 0

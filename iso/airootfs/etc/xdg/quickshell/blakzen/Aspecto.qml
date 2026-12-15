@@ -17,7 +17,7 @@ Singleton {
         if (Theme.greeter || !Theme.loaded) return;
         const d = Prefs.data, b = v => v ? "1" : "0";
         Quickshell.execDetached(["bzn-aspecto", Theme.mode, String(Theme.accentIndex), Fondos.resolve(d.wallpaper),
-            String(d.textScale || 1), b(d.highContrast), b(d.reduceMotion), b(d.themeAuto), d.kbLayout || "es", d.kbVariant || ""]);
+            String(d.textScale || 1), b(d.highContrast), b(d.reduceMotion), b(d.themeAuto && d.themeWhen !== "horario"), d.kbLayout || "es", d.kbVariant || ""]);
     }
     // varios cambios seguidos (arrastrar el acento, cargar ajustes.json) hacen una sola copia
     Timer { id: later; interval: 500; onTriggered: aspecto.publish() }
@@ -35,6 +35,7 @@ Singleton {
         function onHighContrastChanged() { later.restart() }
         function onReduceMotionChanged() { later.restart() }
         function onThemeAutoChanged() { later.restart() }
+        function onThemeWhenChanged() { later.restart() }
         function onKbLayoutChanged() { later.restart() }
         function onKbVariantChanged() { later.restart() }
     }

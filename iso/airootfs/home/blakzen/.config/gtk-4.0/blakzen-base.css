@@ -107,20 +107,25 @@
   }
 }
 
-windowcontrols { border-spacing: 0; }
+windowcontrols { border-spacing: 8px; }
 windowcontrols > button,
 windowcontrols > button:hover,
 windowcontrols > button:active {
-  min-width: 22px; min-height: 22px; padding: 0; margin: 0;
+  min-width: 26px; min-height: 26px; padding: 0; margin: 0;
   background: none; box-shadow: none; border: none;
 }
 windowcontrols > button > image {
-  min-width: 0; min-height: 0; padding: 2px; margin: 0;
-  -gtk-icon-size: 9px; border-radius: 50%; box-shadow: none;
-  background-color: #6f7686; color: transparent;
+  min-width: 0; min-height: 0; padding: 7px; margin: 0;
+  -gtk-icon-size: 12px; border-radius: 50%; box-shadow: none;
 }
-windowcontrols > button.close > image { background-color: #ff6b6b; }
-windowcontrols > button:hover > image { filter: brightness(1.12); }
-windowcontrols:hover > button > image { color: #0b0d12; }
-windowcontrols:hover > button.close > image { color: #2a0d0d; }
+@media (prefers-color-scheme: dark) {
+  windowcontrols > button > image { background-color: rgba(233, 235, 241, 0.08); color: #c9cdd6; }
+  windowcontrols > button:hover > image { background-color: rgba(233, 235, 241, 0.14); }
+  windowcontrols > button:active > image { background-color: rgba(233, 235, 241, 0.20); }
+}
+@media (prefers-color-scheme: light) {
+  windowcontrols > button > image { background-color: rgba(20, 22, 29, 0.08); color: #3b404c; }
+  windowcontrols > button:hover > image { background-color: rgba(20, 22, 29, 0.14); }
+  windowcontrols > button:active > image { background-color: rgba(20, 22, 29, 0.20); }
+}
 windowcontrols.end { margin-right: 4px; }

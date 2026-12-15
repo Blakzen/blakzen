@@ -60,7 +60,9 @@ gsettings set org.gnome.desktop.interface gtk-theme "$theme" 2>/dev/null
 gsettings set org.gnome.desktop.interface accent-color "$name" 2>/dev/null
 # las apps GTK dibujan su barra con los botones de Blakzen (la barra de Hyprland se quita sola en
 # las ventanas que dibujan la suya, así que no salen dos)
-gsettings set org.gnome.desktop.wm.preferences button-layout ":maximize,close" 2>/dev/null
+# (minimizar: windows.lua lleva la ventana a un escritorio especial y la barra la devuelve)
+gsettings set org.gnome.desktop.wm.preferences button-layout ":minimize,maximize,close" 2>/dev/null
+[ -f "$cfg/gtk-3.0/settings.ini" ] && sed -i 's/^gtk-decoration-layout=.*/gtk-decoration-layout=:minimize,maximize,close/' "$cfg/gtk-3.0/settings.ini"
 
 # ── terminal (foot) ───────────────────────────────────────
 mkdir -p "$cfg/foot"

@@ -1,0 +1,111 @@
+#!/bin/bash
+# bzn-hibernar: prepara el equipo para hibernar (o deja de hacerlo), desde Ajustes › Energía.
+#
+# Hibernar guarda la memoria en el disco y apaga del todo; al encender vuelve todo tal como estaba.
+# Hace falta un archivo de intercambio al menos del tamaño de la memoria en uso y decirle al arranque
+# dónde está (resume= y resume_offset=). bzn-install lo deja hecho si el disco va sobrado; esto sirve
+# para los equipos que se instalaron sin él o que se pasaron a Blakzen a mano.
+#
+#   bzn-hibernar estado      JSON: si se puede hibernar, si hay intercambio nuestro y cuánto haría falta
+#   bzn-hibernar activar     (root) crea /swap/swapfile del tamaño de la RAM (32 GB como mucho),
+#                            lo añade a fstab y pone resume= en las entradas de systemd-boot
+#   bzn-hibernar quitar      (root) lo deshace todo
+#
+# Escribe «ERROR texto» si algo falla.
+set -u
+
+SWAPDIR=/swap
+SWAPFILE=$SWAPDIR/swapfile
+FSTAB=/etc/fstab
+ENTRIES=/boot/loader/entries
+
+ram_gb() { echo $(( ($(awk '/MemTotal/ {print $2}' /proc/meminfo) + 1048575) / 1048576 )); }
+size_gb() { local r; r=$(ram_gb); (( r > 32 )) && r=32; echo "$r"; }
+die() { echo "ERROR $*"; exit 1; }
+
+estado() {
+  local can ours=false need free
+  can=$(busctl --system call org.freedesktop.login1 /org/freedesktop/login1 \
+        org.freedesktop.login1.Manager CanHibernate 2>/dev/null | cut -d'"' -f2)
+  grep -qE "^$SWAPFILE[[:space:]]" "$FSTAB" 2>/dev/null && ours=true
+  need=$(( $(size_gb) + 10 ))
+  free=$(( $(df -B1G --output=avail / | tail -1) ))
+  printf '{"can":"%s","ours":%s,"size":%d,"need":%d,"free":%d}\n' "${can:-na}" "$ours" "$(size_gb)" "$need" "$free"
+}
+
+# quita resume= y resume_offset= de las líneas «options» de las entradas de arranque y, si se pasan,
+# pone los nuevos
+set_resume() {
+  local params="$1" f
+  [ -d "$ENTRIES" ] || die "No se encuentra el arranque (systemd-boot)"
+  for f in "$ENTRIES"/*.conf; do
+    [ -f "$f" ] || continue
+    grep -q '^options' "$f" || continue
+    sed -i -E '/^options/ { s/[[:space:]]+resume(_offset)?=[^[:space:]]*//g }' "$f"
+    [ -n "$params" ] && sed -i -E "/^options/ s|\$| $params|" "$f"
+  done
+  return 0
+}
+
+activar() {
+  [ "$(id -u)" = 0 ] || die "Hace falta ser administrador"
+  local fs size dev uuid off
+  fs=$(findmnt -no FSTYPE /)
+  size=$(size_gb)
+  (( $(df -B1G --output=avail / | tail -1) >= size + 10 )) || die "No hay sitio en el disco: hacen falta $(( size + 10 )) GB libres"
+  grep -q '\bresume\b' /etc/mkinitcpio.conf.d/blakzen.conf /etc/mkinitcpio.conf 2>/dev/null \
+    || grep -q 'systemd' /etc/mkinitcpio.conf.d/blakzen.conf 2>/dev/null \
+    || die "El arranque no sabe reanudar (falta el paso «resume» en mkinitcpio)"
+
+  if ! grep -qE "^$SWAPFILE[[:space:]]" "$FSTAB"; then
+    if [ "$fs" = btrfs ]; then
+      # un subvolumen aparte: no entra en las instantáneas del sistema
+      [ -d "$SWAPDIR" ] || btrfs subvolume create "$SWAPDIR" >/dev/null || die "No se pudo crear $SWAPDIR"
+      [ -f "$SWAPFILE" ] || btrfs filesystem mkswapfile --size "${size}g" "$SWAPFILE" >/dev/null \
+        || die "No se pudo crear el archivo de intercambio"
+    else
+      mkdir -p "$SWAPDIR"
+      [ -f "$SWAPFILE" ] || { fallocate -l "${size}G" "$SWAPFILE" && chmod 600 "$SWAPFILE" && mkswap "$SWAPFILE" >/dev/null; } \
+        || { rm -f "$SWAPFILE"; die "No se pudo crear el archivo de intercambio"; }
+    fi
+    # prioridad baja: con memoria de sobra no se usa para nada más que para hibernar
+    echo "$SWAPFILE none swap defaults,pri=10 0 0" >> "$FSTAB"
+  fi
+  swapon "$SWAPFILE" 2>/dev/null || swapon --show=NAME --noheadings | grep -qx "$SWAPFILE" || die "No se pudo usar el archivo de intercambio"
+
+  dev=$(findmnt -no SOURCE / | sed 's/\[.*//')
+  if [ "$fs" = btrfs ]; then
+    off=$(btrfs inspect-internal map-swapfile -r "$SWAPFILE" 2>/dev/null)
+  else
+    off=$(filefrag -v "$SWAPFILE" | awk '$1 == "0:" { sub(/\.\.$/, "", $4); print $4; exit }')
+  fi
+  [[ "$off" =~ ^[0-9]+$ ]] || die "No se pudo saber dónde está el archivo de intercambio"
+  case "$dev" in
+    /dev/mapper/*) uuid="$dev" ;;
+    *) uuid="UUID=$(blkid -s UUID -o value "$dev")" ;;
+  esac
+  set_resume "resume=$uuid resume_offset=$off"
+  # NVIDIA: guarda la memoria de la gráfica antes de hibernar (si no, la pantalla vuelve en negro)
+  if [ -d /sys/module/nvidia ]; then
+    systemctl enable nvidia-hibernate.service nvidia-resume.service >/dev/null 2>&1
+  fi
+  echo "HECHO"
+}
+
+quitar() {
+  [ "$(id -u)" = 0 ] || die "Hace falta ser administrador"
+  set_resume ""
+  swapoff "$SWAPFILE" 2>/dev/null
+  sed -i "\|^$SWAPFILE[[:space:]]|d" "$FSTAB"
+  rm -f "$SWAPFILE"
+  [ "$(findmnt -no FSTYPE /)" = btrfs ] && btrfs subvolume show "$SWAPDIR" >/dev/null 2>&1 \
+    && ! mountpoint -q "$SWAPDIR" && btrfs subvolume delete "$SWAPDIR" >/dev/null 2>&1
+  echo "HECHO"
+}
+
+case "${1:-}" in
+  estado) estado ;;
+  activar) activar ;;
+  quitar) quitar ;;
+  *) echo "uso: bzn-hibernar estado|activar|quitar" >&2; exit 2 ;;
+esac

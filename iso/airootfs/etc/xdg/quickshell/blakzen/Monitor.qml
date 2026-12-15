@@ -698,6 +698,14 @@ FloatingWindow {
                         Stat { width: parent.cw; label: "Carga"; value: win.hasBat ? win.s.battery.capacity + " %" : "—" }
                         Stat { width: parent.cw; label: "Estado"; value: win.hasBat ? win.batStatus(win.s.battery.status) : "—" }
                     }
+                    // lo guardado (BatteryLog), también de antes de reiniciar; el detalle, en Ajustes › Energía
+                    Column {
+                        visible: win.sec === "bat"
+                        width: parent.width
+                        topPadding: 18; spacing: 8
+                        Label { text: "Últimas 24 horas" }
+                        BatteryChart { width: parent.width; height: 150; hours: 24 }
+                    }
                 }
             }
         }

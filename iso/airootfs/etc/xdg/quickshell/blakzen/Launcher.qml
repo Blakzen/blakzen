@@ -8,7 +8,8 @@ import QtQuick.Effects
 // Lanzador: escribe para filtrar, Intro abre, Esc cierra, Tab cambia de modo.
 //  · Apps: al abrir, lo que más se usa y los últimos archivos (la lista entera, en «Todas las apps»);
 //    al escribir, apps, ajustes, acciones, cuentas («2*(3+4)», «15 % de 80» no; «80*15%» sí) y archivos de la carpeta personal.
-//  · Portapapeles (Super + Mayús + V): lo último copiado (cliphist); Intro lo vuelve a copiar.
+//  · Portapapeles (Super + Mayús + V): lo último copiado (cliphist); Intro lo vuelve a copiar y
+//    Ctrl + P lo fija (se guarda aparte, también después de reiniciar).
 //  · Emojis (Super + .): búsqueda en español; Intro lo copia.
 Scope {
     id: root
@@ -171,6 +172,43 @@ Scope {
         stdout: StdioCollector { onStreamFinished: root.recent = text.split("\n").filter(l => l.length > 0).slice(0, 3) }
     }
 
+    // ── portapapeles fijado ──
+    // Lo fijado se guarda aparte (~/.local/share/blakzen/portapapeles: un archivo por elemento, con su
+    // contenido tal cual, y fijados.json con el orden y el texto que se enseña), así no se va con los
+    // 200 últimos de cliphist, ni al borrar el historial, y sigue ahí después de reiniciar.
+    readonly property string pinDir: (Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share") + "/blakzen/portapapeles"
+    property var pins: []                 // [{ id, label }], el último fijado primero
+    Component.onCompleted: Quickshell.execDetached(["mkdir", "-p", pinDir])
+    FileView {
+        id: pinFile
+        path: root.pinDir + "/fijados.json"
+        printErrors: false
+        onLoaded: { try { root.pins = JSON.parse(text()) || []; } catch (e) { root.pins = []; } }
+    }
+    function savePins() { pinFile.setText(JSON.stringify(pins)); }
+    function isPinned(label) { return pins.some(p => p.label === label); }
+    Process {
+        id: pinWrite
+        property var entry: null
+        onExited: code => {
+            if (code === 0 && entry) { root.pins = [entry].concat(root.pins); root.savePins(); }
+            entry = null;
+        }
+    }
+    function pin(line) {
+        const label = clipLabel(line);
+        if (pinWrite.running || isPinned(label)) return;
+        const id = String(Date.now());
+        pinWrite.entry = { id: id, label: label };
+        pinWrite.command = ["sh", "-c", "mkdir -p \"$2\" && printf '%s' \"$1\" | cliphist decode > \"$2/$3\"", "sh", line, pinDir, id];
+        pinWrite.running = true;
+    }
+    function unpin(id) {
+        Quickshell.execDetached(["rm", "-f", "--", pinDir + "/" + id]);
+        pins = pins.filter(p => p.id !== id);
+        savePins();
+    }
+
     function clipLabel(line) {
         const t = line.slice(line.indexOf("\t") + 1);
         const img = t.match(/^\[\[ binary data .*? (\w+) (\d+)x(\d+) \]\]$/);
@@ -294,12 +332,24 @@ Scope {
                     out = [best].concat(out.slice(0, b), out.slice(b + 1));
                 }
             } else if (root.mode === "clip") {
+                // primero lo fijado y después lo último copiado (sin repetir lo que ya está fijado)
+                const pinned = root.pins.length > 0;
+                for (const p of root.pins) {
+                    if (q && !p.label.toLowerCase().includes(q)) continue;
+                    const file = root.pinDir + "/" + p.id;
+                    out.push({ name: p.label.replace(/\s+/g, " ").slice(0, 160), detail: "", svg: p.label.startsWith("Imagen ") ? "image" : "clipboard",
+                               group: "Fijado", pinned: true, togglePin: () => root.unpin(p.id),
+                               run: () => Quickshell.execDetached(["sh", "-c", "wl-copy < \"$1\"", "sh", file]) });
+                }
+                let n = 0;
                 for (const l of root.clips) {
                     const label = root.clipLabel(l);
                     if (q && !label.toLowerCase().includes(q)) continue;
-                    out.push({ name: label.replace(/\s+/g, " ").slice(0, 160), detail: "", svg: label.startsWith("Imagen ") ? "image" : "clipboard", group: "",
+                    if (pinned && root.isPinned(label)) continue;
+                    out.push({ name: label.replace(/\s+/g, " ").slice(0, 160), detail: "", svg: label.startsWith("Imagen ") ? "image" : "clipboard",
+                               group: pinned ? "Recientes" : "", pinned: false, togglePin: () => root.pin(l),
                                run: () => Quickshell.execDetached(["sh", "-c", "printf '%s' \"$1\" | cliphist decode | wl-copy", "sh", l]) });
-                    if (out.length >= 9) break;
+                    if (++n >= 9) break;
                 }
             }
             // rótulo de cada grupo, sobre su primera fila
@@ -424,6 +474,10 @@ Scope {
                                 event.accepted = true;
                             } else if (event.key === Qt.Key_Backspace && text.length === 0 && root.allApps) {
                                 root.allApps = false; event.accepted = true;
+                            } else if (root.mode === "clip" && event.key === Qt.Key_P && (event.modifiers & Qt.ControlModifier)) {
+                                const r = win.results[Math.min(win.selected, win.results.length - 1)];
+                                if (r && r.togglePin) r.togglePin();
+                                event.accepted = true;
                             }
                         }
                     }
@@ -583,7 +637,7 @@ Scope {
                     height: 56
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
-                    text: root.mode === "clip" && root.clips.length === 0 ? "Aún no has copiado nada" : "Sin resultados"
+                    text: root.mode === "clip" && root.clips.length === 0 && root.pins.length === 0 ? "Aún no has copiado nada" : "Sin resultados"
                     color: Theme.dim
                     font { family: Theme.ui; pixelSize: Theme.px(15) }
                 }
@@ -605,6 +659,9 @@ Scope {
                         Item { visible: !win.home && win.q === ""; width: 2; height: 1 }
                         KeyChip { visible: !win.home && win.q === ""; text: "Tab" }
                         FootText { visible: !win.home && win.q === ""; text: win.nextName }
+                        Item { visible: root.mode === "clip" && win.count > 0; width: 2; height: 1 }
+                        KeyChip { visible: root.mode === "clip" && win.count > 0; text: "Ctrl + P" }
+                        FootText { visible: root.mode === "clip" && win.count > 0; text: "Fijar" }
                         Item { width: 2; height: 1 }
                         KeyChip { text: "Esc" }
                         FootText { text: "Cerrar" }
@@ -656,7 +713,7 @@ Scope {
                         property bool ask: false
                         visible: root.mode === "clip" && root.clips.length > 0
                         anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
-                        text: ask ? "¿Borrar todo lo copiado? Pulsa otra vez" : "Borrar historial"
+                        text: ask ? (root.pins.length ? "¿Borrar lo copiado (lo fijado se queda)? Pulsa otra vez" : "¿Borrar todo lo copiado? Pulsa otra vez") : "Borrar historial"
                         color: ask || wipeArea.containsMouse ? Theme.text : Theme.dim
                         font { family: Theme.ui; pixelSize: Theme.px(12); weight: ask ? Font.DemiBold : Font.Normal; underline: wipeArea.containsMouse }
                         Accessible.role: Accessible.Button
@@ -729,16 +786,40 @@ Scope {
                 id: rowName
                 visible: !row.best
                 anchors { left: icon.right; leftMargin: 12; verticalCenter: parent.verticalCenter }
-                width: Math.min(implicitWidth, parent.width - 12 - 28 - 12 - 12 - Math.min(rowDetail.implicitWidth, parent.width * 0.45) - 12)
+                width: Math.min(implicitWidth, parent.width - 12 - 28 - 12 - 12 - Math.min(rowDetail.implicitWidth, parent.width * 0.45) - 12 - (pinBtn.visible ? 32 : 0))
                 elide: Text.ElideRight
                 text: row.item ? row.item.name : ""
                 color: Theme.text
                 font { family: Theme.ui; pixelSize: Theme.px(14.5); weight: Font.Medium }
             }
+            // portapapeles: chincheta para fijar o soltar (siempre a la vista en lo fijado; en lo demás,
+            // en la fila elegida o con el ratón encima)
+            Rectangle {
+                id: pinBtn
+                readonly property bool can: !!row.item && !!row.item.togglePin
+                visible: can && (row.item.pinned || row.chosen || rowArea.containsMouse || pinArea.containsMouse)
+                z: 3                      // encima del área de la fila, que copia al hacer clic
+                anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                width: can ? 28 : 0; height: 28; radius: 8
+                color: pinArea.containsMouse ? Theme.hover : "transparent"
+                Accessible.role: Accessible.Button
+                Accessible.name: row.item && row.item.pinned ? "Soltar" : "Fijar"
+                Accessible.onPressAction: row.item.togglePin()
+                Image {
+                    anchors.centerIn: parent
+                    source: Qt.resolvedUrl("icons/pin.svg")
+                    sourceSize { width: 32; height: 32 }
+                    width: 16; height: 16
+                    layer.enabled: true
+                    layer.effect: MultiEffect { colorization: 1; colorizationColor: row.item && row.item.pinned ? Theme.accent : Theme.dim }
+                }
+                MouseArea { id: pinArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: { row.item.togglePin(); input.forceActiveFocus(); } }
+            }
             Text {
                 id: rowDetail
                 visible: !row.best
-                anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                anchors { right: pinBtn.visible ? pinBtn.left : parent.right; rightMargin: pinBtn.visible ? 4 : 12; verticalCenter: parent.verticalCenter }
                 width: Math.min(implicitWidth, parent.width * 0.45)
                 elide: Text.ElideLeft
                 horizontalAlignment: Text.AlignRight
@@ -747,6 +828,7 @@ Scope {
                 font { family: Theme.ui; pixelSize: Theme.px(12.5) }
             }
             MouseArea {
+                id: rowArea
                 anchors.fill: parent
                 hoverEnabled: true
                 // solo al mover el ratón: que el puntero esté encima al abrir no cambia la selección

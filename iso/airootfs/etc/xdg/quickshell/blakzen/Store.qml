@@ -696,10 +696,10 @@ FloatingWindow {
         Keys.onEscapePressed: { if (store.shotOpen) store.shotOpen = ""; else if (store.detail) store.back(); }
 
         // cabecera: el título de lo que se ve o, en una ficha, el botón que vuelve (y dice adónde).
-        // La esquina derecha (80 px) es de los botones de la ventana
+        // La esquina derecha (115 px) es de los botones de la ventana
         Item {
             id: header
-            anchors { top: parent.top; left: parent.left; right: parent.right; rightMargin: 80 }
+            anchors { top: parent.top; left: parent.left; right: parent.right; rightMargin: 115 }
             height: 52
             Text {
                 visible: !store.detail

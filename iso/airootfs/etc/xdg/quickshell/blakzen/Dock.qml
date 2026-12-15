@@ -3,6 +3,7 @@ pragma Singleton
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
+import Quickshell.Hyprland
 import QtQuick
 
 // Apps de la barra: las ancladas (Prefs.data.pinned, en su orden) y, detrás, las abiertas que no lo están.
@@ -99,14 +100,42 @@ Singleton {
         else if (k) Quickshell.execDetached(k.command);
         else { const e = entry(id); if (e) e.execute(); }
     }
-    // clic: si no hay ventanas, abre; si las hay, las va trayendo al frente por turnos
+    // ── minimizar ──
+    // Hyprland no minimiza: la ventana se guarda en un escritorio especial que no se enseña
+    // («special:minimizadas») y vuelve al escritorio de ahora al pulsar su app en la barra.
+    readonly property string minWorkspace: "special:minimizadas"
+    // Quickshell no pide a Hyprland la lista de ventanas hasta que se le dice; después la siguen los
+    // eventos. Tras mover una, se vuelve a pedir por si el evento llega tarde.
+    Component.onCompleted: Hyprland.refreshToplevels()
+    Timer { id: refreshLater; interval: 250; onTriggered: Hyprland.refreshToplevels() }
+    function hyprOf(t) { return Hyprland.toplevels.values.find(h => h.wayland === t) ?? null; }
+    function isMinimized(t) { const h = hyprOf(t); return !!h && h.workspace?.name === minWorkspace; }
+    function addressOf(h) { const a = String(h.address); return "address:" + (a.startsWith("0x") ? a : "0x" + a); }
+    // la ventana activa (la de los botones que se pulsan) o una concreta
+    function minimize(t) {
+        const h = t ? hyprOf(t) : null;
+        Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.window.move({ workspace = \"" + minWorkspace + "\", follow = false"
+            + (h ? ", window = \"" + addressOf(h) + "\"" : "") + " })"]);
+        refreshLater.restart();
+    }
+    // al escritorio de ahora («e+0»), y con el foco
+    function restore(t) {
+        const h = hyprOf(t);
+        if (h) Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.window.move({ workspace = \"e+0\", window = \"" + addressOf(h) + "\" })"]);
+        refreshLater.restart();
+    }
+
+    // clic: si no hay ventanas, abre; si las hay, las va trayendo al frente por turnos (las
+    // minimizadas vuelven al escritorio de ahora)
     function activate(id) {
         const w = windows[id] || [];
         if (w.length === 0) { launch(id); return; }
         const k = known[id];
         if (k && k.open) { k.open(); }
         const i = w.findIndex(t => t.activated);
-        w[(i + 1) % w.length].activate();
+        const next = w[(i + 1) % w.length];
+        if (isMinimized(next)) restore(next);
+        else next.activate();
     }
     function closeAll(id) {
         const k = known[id];
