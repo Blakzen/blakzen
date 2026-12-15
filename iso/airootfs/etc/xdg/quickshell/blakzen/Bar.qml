@@ -769,6 +769,7 @@ PanelWindow {
                 label: "Controles: red, " + Net.summary
                        + (Net.vpnActive !== null ? ", VPN conectada" : "")
                        + (Bt.connected.length ? ", Bluetooth conectado" : "")
+                       + (Bt.isLow(Bt.lowestPercent) ? ", " + Bt.label(Bt.lowest) + " con poca batería, " + Bt.lowestPercent + " %" : "")
                        + (!sink ? "" : muted ? ", sonido silenciado" : ", volumen al " + Math.round(sink.volume * 100) + " %")
                        + (Power.hasBattery ? ", batería al " + Power.percent + " %" : "")
                 onClicked: Ui.togglePanel(bar.screen.name)
@@ -776,8 +777,20 @@ PanelWindow {
                     id: status
                     anchors.centerIn: parent
                     spacing: 12
-                    // Bluetooth, solo con algo conectado
-                    BarIcon { anchors.verticalCenter: parent.verticalCenter; visible: Bt.connected.length > 0; icon: "bluetooth-connected" }
+                    // Bluetooth, solo con algo conectado; si a un dispositivo le queda poca batería, su % en rojo
+                    Row {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: Bt.connected.length > 0
+                        spacing: 4
+                        BarIcon { anchors.verticalCenter: parent.verticalCenter; icon: "bluetooth-connected" }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: Bt.isLow(Bt.lowestPercent)
+                            text: Bt.lowestPercent + "%"
+                            color: Theme.light ? "#c62828" : "#ff8a8a"
+                            font { family: Theme.mono; pixelSize: Theme.px(12) }
+                        }
+                    }
                     // VPN conectada
                     BarIcon { anchors.verticalCenter: parent.verticalCenter; visible: Net.vpnActive !== null; icon: "vpn"; size: 18; tint: Theme.accent }
                     // red (o el avión del modo avión)

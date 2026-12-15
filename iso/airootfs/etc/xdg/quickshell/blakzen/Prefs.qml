@@ -55,6 +55,7 @@ Singleton {
             property int suspendAC: 60
             property string lidAction: "suspend"
             property bool notifSound: true
+            property bool btBatteryWarn: true       // avisar con poca batería en un dispositivo Bluetooth
             property var pinned: ["foot", "org.gnome.Nautilus", "firefox", "blakzen-store"]
             property string powerAction: "ask"
             // fondo: clave del catálogo (Fondos.qml), «lienzo» (el dibujo que sigue al color de acento)

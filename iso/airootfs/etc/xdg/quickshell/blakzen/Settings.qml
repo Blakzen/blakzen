@@ -1885,6 +1885,12 @@ FloatingWindow {
                                     : "Apagado"
                             Switch { visible: Bt.available; checked: Bt.on; onToggled: Bt.setOn(!Bt.on) }
                         }
+                        Setting {
+                            visible: Bt.available
+                            title: "Avisar con poca batería"
+                            subtitle: "Una notificación cuando a unos auriculares, un ratón o un mando conectados les quede un " + Bt.lowAt + " % o menos."
+                            Switch { checked: Prefs.data.btBatteryWarn; onToggled: Prefs.data.btBatteryWarn = !Prefs.data.btBatteryWarn }
+                        }
                     }
                     // visible para otros (un móvil que quiere emparejarse) solo con esta página abierta
                     Binding {
@@ -1909,6 +1915,12 @@ FloatingWindow {
                             width: parent.width; height: nearList.implicitHeight + 16
                             BtList { id: nearList; x: 8; y: 8; width: parent.width - 16; devices: Bt.nearby; limit: 20; active: win.visible }
                         }
+                    }
+                    Text {
+                        visible: Bt.on
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "La batería se ve junto a cada dispositivo conectado que la comunica; algunos mandos y auriculares no lo hacen."
+                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) }
                     }
                     Text {
                         visible: Bt.on

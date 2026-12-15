@@ -23,11 +23,57 @@ Singleton {
     // la barra lo muestra solo encendido; con algo conectado, en el color del texto
     readonly property string icon: !on ? "" : connected.length ? "bluetooth-connected" : "bluetooth"
     readonly property string summary: !available ? "sin adaptador" : !on ? "apagado"
-                                    : connected.length === 1 ? label(connected[0])
-                                    : connected.length > 1 ? connected.length + " conectados" : "encendido"
+                                    : connected.length === 1 ? withBattery(connected[0])
+                                    : connected.length > 1 ? connected.length + " conectados" + (isLow(lowestPercent) ? " · " + label(lowest) + " " + lowestPercent + " %" : "")
+                                    : "encendido"
 
     function setOn(v) { if (adapter) adapter.enabled = v; }
     function label(d) { return d.name || d.deviceName || d.address; }
+
+    // ── batería de los dispositivos (la dan los que la saben: BLE y, con BlueZ experimental, auriculares) ──
+    readonly property int lowAt: 20
+    // carga en %, o -1 si el dispositivo no la da
+    function battery(d) { return d && d.connected && d.batteryAvailable ? Math.round(d.battery * 100) : -1; }
+    function batteryIcon(p) { return p < 0 ? "" : "battery-" + Math.min(4, Math.floor((p + 12) / 25)); }
+    function isLow(p) { return p >= 0 && p <= lowAt; }
+    // el conectado con menos carga (para la barra y el panel), o null
+    readonly property var lowest: {
+        let best = null;
+        for (const d of connected) {
+            const p = battery(d);
+            if (p >= 0 && (best === null || p < battery(best))) best = d;
+        }
+        return best;
+    }
+    readonly property int lowestPercent: battery(lowest)
+    // texto corto: «Auriculares · 80 %»
+    function withBattery(d) { const p = battery(d); return label(d) + (p >= 0 ? " · " + p + " %" : ""); }
+
+    // aviso de poca batería: una vez al 20 % y otra al 10 %, por dispositivo; se rearma al cargarlo
+    property var warned: ({})
+    readonly property string levels: connected.map(d => d.address + "=" + battery(d)).join(",")
+    onLevelsChanged: checkBatteries()
+    function checkBatteries() {
+        const w = Object.assign({}, warned);
+        for (const d of connected) {
+            const p = battery(d);
+            if (p < 0) continue;
+            const last = w[d.address] ?? 100;
+            if (p > lowAt + 5) { delete w[d.address]; continue; }
+            if (!Prefs.data.btBatteryWarn) continue;
+            if (p <= 10 && last > 10) {
+                w[d.address] = 10;
+                notifyLow("critical", label(d) + " casi sin batería", "Le queda un " + p + " %. Cárgalo pronto o se desconectará.");
+            } else if (p <= lowAt && last > lowAt) {
+                w[d.address] = lowAt;
+                notifyLow("normal", label(d) + " con poca batería", "Le queda un " + p + " %.");
+            }
+        }
+        warned = w;
+    }
+    function notifyLow(urgency, title, body) {
+        Quickshell.execDetached(["notify-send", "-a", "Bluetooth", "-u", urgency, "-i", "battery-caution", title, body]);
+    }
 
     // tipo de dispositivo a partir del icono que da BlueZ
     function kind(d) {

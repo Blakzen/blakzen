@@ -68,17 +68,38 @@ Column {
                     color: row.d.connected ? Theme.accent : Theme.text
                     font { family: Theme.ui; pixelSize: Theme.px(14); weight: row.d.connected ? Font.DemiBold : Font.Normal }
                 }
-                Text {
+                // a la derecha: lo que está pasando o, conectado, la batería (en rojo si queda poca)
+                Row {
                     id: tail
+                    readonly property int pct: Bt.battery(row.d)
+                    readonly property bool low: Bt.isLow(pct)
+                    readonly property color warn: Theme.light ? "#c62828" : "#ff8a8a"
+                    readonly property bool showBattery: pct >= 0 && !row.busy && list.failed !== row.d.address
                     anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
-                    text: row.d.pairing ? "emparejando…"
-                        : row.d.state === BluetoothDeviceState.Connecting ? "conectando…"
-                        : row.d.state === BluetoothDeviceState.Disconnecting ? "desconectando…"
-                        : list.failed === row.d.address ? "falló"
-                        : row.d.connected ? (row.d.batteryAvailable ? Math.round(row.d.battery * 100) + " %" : "conectado")
-                        : row.d.paired ? "emparejado" : ""
-                    color: list.failed === row.d.address && !row.busy ? "#ff8a8a" : Theme.dim
-                    font { family: Theme.mono; pixelSize: Theme.px(11) }
+                    spacing: 5
+                    Image {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: tail.showBattery
+                        source: visible ? Qt.resolvedUrl("icons/" + Bt.batteryIcon(tail.pct) + ".svg") : ""
+                        sourceSize { width: 32; height: 32 }
+                        width: 16; height: 16
+                        layer.enabled: true
+                        layer.effect: MultiEffect { colorization: 1; colorizationColor: tail.low ? tail.warn : Theme.dim }
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: row.d.pairing ? "emparejando…"
+                            : row.d.state === BluetoothDeviceState.Connecting ? "conectando…"
+                            : row.d.state === BluetoothDeviceState.Disconnecting ? "desconectando…"
+                            : list.failed === row.d.address ? "falló"
+                            : tail.showBattery ? tail.pct + " %"
+                            : row.d.connected ? "conectado"
+                            : row.d.paired ? "emparejado" : ""
+                        color: list.failed === row.d.address && !row.busy || tail.showBattery && tail.low ? tail.warn : Theme.dim
+                        font { family: Theme.mono; pixelSize: Theme.px(11) }
+                    }
+                    Accessible.role: Accessible.StaticText
+                    Accessible.name: tail.showBattery ? "Batería al " + tail.pct + " %" : ""
                 }
                 MouseArea {
                     id: rowArea
