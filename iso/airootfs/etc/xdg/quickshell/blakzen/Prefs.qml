@@ -44,6 +44,7 @@ Singleton {
             property bool mouseNatural: false
             property bool touchpadNatural: true
             property bool tapToClick: true
+            property var numLock: null              // Bloq Num al empezar: null = de serie (encendido en sobremesa)
             property var monitors: ({})             // salida → { mode, scale }
             // notificaciones (no van a Hyprland)
             property bool dnd: false
@@ -108,6 +109,12 @@ Singleton {
 
     FileView { id: luaFile; path: prefs.dir + "/hypr.lua"; printErrors: false }
 
+    // tipo de equipo (DMI), para el Bloq Num de serie: encendido en sobremesa, apagado en portátiles
+    // (muchos llevan el teclado numérico dentro de las letras). La misma lista que windows.lua.
+    FileView { id: chassisFile; path: "/sys/class/dmi/id/chassis_type"; printErrors: false }
+    readonly property bool desktop: [3, 4, 5, 6, 7, 13, 15, 16, 17, 23, 24, 35].includes(parseInt(chassisFile.text()))
+    readonly property bool numLockOn: adapter.numLock === null || adapter.numLock === undefined ? desktop : !!adapter.numLock
+
     function q(s) { return JSON.stringify(String(s)); }      // cadena válida también en Lua
     function b(v) { return v ? "true" : "false"; }
 
@@ -119,6 +126,8 @@ Singleton {
                 + ", sensitivity = " + Number(a.mouseSpeed).toFixed(2) + ", natural_scroll = " + b(a.mouseNatural)
                 + ", touchpad = { natural_scroll = " + b(a.touchpadNatural) + ", tap_to_click = " + b(a.tapToClick) + " } } })",
             "hl.config({ animations = { enabled = " + b(!a.reduceMotion) + " } })",
+            // solo si se ha elegido en Ajustes; si no, manda el de serie de windows.lua
+            ...(a.numLock === null || a.numLock === undefined ? [] : ["hl.config({ input = { numlock_by_default = " + b(!!a.numLock) + " } })"]),
             "hl.config({ decoration = { screen_shader = " + q(ScreenColor.shader) + " } })"
         ];
         const m = a.monitors || {};
@@ -133,7 +142,8 @@ Singleton {
         const text = lua();
         luaFile.setText(text);
         // sin la línea de comentario: hyprctl tomaría el «--» inicial por una opción
-        Quickshell.execDetached(["hyprctl", "eval", text.split("\n").filter(l => !l.startsWith("--")).join("\n")]);
+        // el Bloq Num solo al empezar: aplicarlo ahora lo volvería a encender si se ha apagado con la tecla
+        Quickshell.execDetached(["hyprctl", "eval", text.split("\n").filter(l => !l.startsWith("--") && !l.includes("numlock_by_default")).join("\n")]);
     }
 
     // ── panel rápido ──────────────────────────────────────────

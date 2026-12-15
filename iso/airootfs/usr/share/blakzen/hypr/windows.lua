@@ -182,6 +182,22 @@ function O.style(mode)
         action = [[hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" })']] })
 end
 
+-- Bloq Num al empezar, de serie (Ajustes › Teclado y ratón lo cambia en hypr.lua): encendido en los equipos de sobremesa y apagado en los portátiles, que muchas
+-- veces llevan el teclado numérico dentro de las letras (con él encendido, la contraseña saldría con
+-- números). El tipo de equipo, de la DMI: 3-7, 13, 15-17, 23, 24 y 35 son de sobremesa o torre.
+local function sobremesa()
+    local f = io.open("/sys/class/dmi/id/chassis_type", "r")
+    if not f then return false end
+    local t = tonumber(f:read("*l"))
+    f:close()
+    for _, d in ipairs({ 3, 4, 5, 6, 7, 13, 15, 16, 17, 23, 24, 35 }) do
+        if t == d then return true end
+    end
+    return false
+end
+
+hl.config({ input = { numlock_by_default = sobremesa() } })
+
 hl.config({
     general = { gaps_in = GAP_IN, gaps_out = GAP_OUT },
     -- color.frag: un poco más de intensidad de color (+10 %); Ajustes › Pantalla lo cambia en hypr.lua

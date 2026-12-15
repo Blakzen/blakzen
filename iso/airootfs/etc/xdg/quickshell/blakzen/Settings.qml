@@ -36,7 +36,7 @@ FloatingWindow {
         { key: "pantalla", name: "Pantalla", icon: "display", group: "Equipo", words: "resolución escala tamaño hercios hz frecuencia monitor brillo contraste saturación intensidad colores vibrance ddc luz nocturna filtro azul noche temperatura de color" },
         { key: "sonido", name: "Sonido", icon: "volume", group: "Equipo", words: "volumen altavoces auriculares micrófono salida entrada audio silencio" },
         { key: "energia", name: "Energía", icon: "bolt", group: "Equipo", words: "batería suspender apagar pantalla reposo ahorro tapa botón de encendido rendimiento hibernar" },
-        { key: "teclado", name: "Teclado y ratón", icon: "keyboard", group: "Equipo", words: "distribución idioma del teclado panel táctil touchpad velocidad del puntero aceleración desplazamiento natural tocar para pulsar" },
+        { key: "teclado", name: "Teclado y ratón", icon: "keyboard", group: "Equipo", words: "distribución idioma del teclado bloq num bloqueo numérico teclado numérico panel táctil touchpad velocidad del puntero aceleración desplazamiento natural tocar para pulsar" },
         { key: "dispositivos", name: "Dispositivos", icon: "chip", group: "Equipo", words: "controladores drivers nvidia gráfica firmware hardware componentes tarjeta" },
         { key: "apariencia", name: "Apariencia", icon: "palette", group: "Personalizar", words: "modo claro oscuro automático tema color de acento fondo de pantalla foto wallpaper barra ocultar la barra" },
         { key: "panel", name: "Panel rápido", icon: "toggles", group: "Personalizar", words: "casillas barras orden interruptores accesos panel de la hora" },
@@ -3198,6 +3198,26 @@ FloatingWindow {
                             color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(15) }
                             clip: true
                             Text { visible: !parent.text; anchors.verticalCenter: parent.verticalCenter; text: "Prueba a escribir aquí: ñ, ç, @, €…"; color: Theme.alpha(Theme.dim, 0.7); font: parent.font }
+                        }
+                    }
+                    Card {
+                        Setting {
+                            first: true
+                            title: "Bloq Num al iniciar"
+                            subtitle: "El teclado numérico listo para escribir cifras al entrar en tu sesión. "
+                                    + (Prefs.data.numLock === null || Prefs.data.numLock === undefined
+                                       ? (Prefs.desktop ? "De serie, encendido en este equipo de sobremesa." : "De serie, apagado en los portátiles: muchos llevan el teclado numérico dentro de las letras.")
+                                       : "Con la tecla Bloq Num se cambia en cualquier momento.")
+                            Switch {
+                                checked: Prefs.numLockOn
+                                onToggled: {
+                                    const on = !Prefs.numLockOn;
+                                    Prefs.data.numLock = on;
+                                    Prefs.commit();
+                                    // encenderlo se nota ya; apagarlo, al volver a entrar (o con la tecla)
+                                    if (on) Quickshell.execDetached(["hyprctl", "eval", "hl.config({ input = { numlock_by_default = true } })"]);
+                                }
+                            }
                         }
                     }
                     Label { text: "Ratón" }
