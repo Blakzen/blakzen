@@ -14,7 +14,10 @@ Singleton {
     readonly property bool on: adapter !== null && adapter.enabled
     readonly property var devices: adapter ? adapter.devices.values : []
     // conectados primero, después los emparejados y al final los que están cerca; dentro, por nombre
-    readonly property var sorted: devices.filter(d => d.name || d.paired).slice().sort((a, b) =>
+    // sin nombre propio BlueZ les pone la dirección (AA-BB-…): con muchos cerca (móviles, relojes)
+    // llenaban la lista y empujaban fuera los que sí se pueden reconocer
+    function named(d) { return !!d.deviceName && d.deviceName.replace(/[-:]/g, "").toUpperCase() !== d.address.replace(/:/g, "").toUpperCase(); }
+    readonly property var sorted: devices.filter(d => d.paired || d.connected || named(d)).slice().sort((a, b) =>
         (b.connected - a.connected) || (b.paired - a.paired) || label(a).localeCompare(label(b)))
     readonly property var paired: sorted.filter(d => d.paired)
     readonly property var nearby: sorted.filter(d => !d.paired)
