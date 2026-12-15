@@ -9,6 +9,9 @@
 #    a los 30 s, lo cierra con un volcado (la pila, en coredumpctl) y lo vuelve a abrir;
 #  · si se cierra nada más abrirse 3 veces seguidas, deja de insistir y lo dice con una ventana de
 #    Hyprland (hyprland-dialog, no depende del shell): volver a intentarlo, una terminal o salir;
+#  · si al empezar la sesión el controlador de NVIDIA pierde la imagen («Flip event timeout» en el
+#    kernel, pasa a veces en el traspaso desde la pantalla de inicio), apaga y enciende el monitor:
+#    la sesión sigue viva y así vuelve a verse;
 #  · deja un informe de cada cierre (bzn-informe escritorio) y, cuando el shell vuelve, un aviso para
 #    verlo en Ajustes › Sistema y enviarlo si se quiere. No se envía nada solo.
 #
@@ -19,6 +22,8 @@
 # Registro: $XDG_RUNTIME_DIR/blakzen-escritorio.log
 # Para probarlo sin tocar el escritorio: BZN_QS_SEL="-p /ruta/shell.qml" BZN_NOMBRE=prueba, y los
 # tiempos con BZN_PING, BZN_CUELGUE, BZN_GRACIA, BZN_RAPIDO, BZN_SEGUIDAS; BZN_DIALOGO cambia la ventana.
+# La pantalla negra, con BZN_FLIP_LOG="-t prueba" (y logger -t prueba "Flip event timeout"), BZN_DPMS
+# (la orden que apaga y enciende) y BZN_VENTANA (segundos que se vigila).
 set -u
 
 sel=(-c blakzen)
@@ -55,7 +60,7 @@ if [ "${1:-}" = reiniciar ]; then
     sleep 0.5
     exec hyprctl eval 'hl.exec_cmd("bzn-escritorio")' >/dev/null
 elif [ -n "${1:-}" ]; then
-    sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 2
+    sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 2
 fi
 
 # un solo vigilante por sesión de Hyprland (el candado no pasa a los hijos: 9>&-)
@@ -181,6 +186,39 @@ atascado() {
 trap 'pedido=1; kill -TERM "$pid" 2>/dev/null' USR1
 trap 'registro "el vigilante termina"; exit 0' TERM INT HUP
 trap 'rm -f "$base.pid"' EXIT
+
+# Pantalla negra al entrar: el controlador de NVIDIA (nvidia-drm) a veces deja de pasar imágenes al
+# monitor justo al arrancar Hyprland («Flip event timeout on head N»). Todo sigue funcionando, pero no
+# se ve nada hasta que se vuelve a encender el monitor. Se vigila el kernel el primer minuto de la
+# sesión y, si sale, se apaga y enciende el monitor (como mucho 3 veces).
+VENTANA=${BZN_VENTANA:-60}
+pantalla() {
+    local inicio p="" visto=0 n veces=0 dpms
+    [ -n "$sig" ] && read -r p < "$run/hypr/$sig/hyprland.lock" 2>/dev/null
+    local e; e=$(ps -o etimes= -p "${p:-0}" 2>/dev/null | tr -d ' ')   # segundos que lleva abierto Hyprland
+    inicio=$(( $(date +%s) - ${e:-10} ))
+    [ -e "$base.pantalla" ] && return
+    : > "$base.pantalla"
+    read -ra dpms <<<"${BZN_DPMS:-hyprctl eval}"
+    while [ $(( $(date +%s) - inicio )) -lt "$VENTANA" ]; do
+        # shellcheck disable=SC2086
+        n=$(journalctl ${BZN_FLIP_LOG:--k} --since "@$inicio" -o cat --no-pager 2>/dev/null | grep -c "Flip event timeout")
+        if [ "$n" -gt "$visto" ]; then
+            visto=$n
+            sleep 3   # suelen salir dos seguidos: se espera a que pase
+            veces=$((veces + 1))
+            registro "el controlador de la gráfica perdió la imagen (Flip event timeout): apago y enciendo el monitor ($veces)"
+            "${dpms[@]}" 'hl.dispatch(hl.dsp.dpms({ action = "off" }))' >/dev/null 2>&1
+            sleep 1
+            "${dpms[@]}" 'hl.dispatch(hl.dsp.dpms({ action = "on" }))' >/dev/null 2>&1
+            [ "$veces" -ge 3 ] && return
+            n=$(journalctl ${BZN_FLIP_LOG:--k} --since "@$inicio" -o cat --no-pager 2>/dev/null | grep -c "Flip event timeout")
+            visto=$n
+        fi
+        sleep 2
+    done
+}
+pantalla 9>&- &
 
 registro "empieza el vigilante (Hyprland ${sig:0:12})"
 abrir
