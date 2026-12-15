@@ -2522,7 +2522,7 @@ FloatingWindow {
                             id: hibRow
                             first: true
                             readonly property var h: Power.hibernation
-                            readonly property bool on: h.can === "yes"
+                            readonly property bool on: Power.canHibernate
                             title: "Permitir hibernar"
                             subtitle: hibAction.running ? (on ? "Quitando…" : "Preparando el disco…")
                                 : on ? "Hibernar aparece en el menú de apagado. Guarda lo abierto en el disco, apaga del todo y al encender vuelve tal como lo dejaste."

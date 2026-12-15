@@ -117,7 +117,8 @@ Singleton {
         stdout: StdioCollector {
             onStreamFinished: {
                 try { power.hibernation = JSON.parse(text); } catch (e) { return; }
-                power.canHibernate = power.hibernation.can === "yes";
+                // «challenge»: se puede, con contraseña (logind la pide si hay otra sesión abierta)
+                power.canHibernate = power.hibernation.can === "yes" || power.hibernation.can === "challenge";
             }
         }
     }
