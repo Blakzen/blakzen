@@ -1,0 +1,26 @@
+# Blakzen OS: la prueba de rendimiento (Ajustes › Rendimiento, bzn-bench). Es el programa que mide;
+# la puntuación y las recomendaciones van en bzn-bench (blakzen-desktop).
+# «Blakzen Bench 1» es fija: el código de bench.c y estas opciones de compilación son parte de ella.
+# Si cambia una carga, su tamaño o las opciones, es otra versión (VERSION en bench.c y BENCH en bzn-bench).
+pkgname=blakzen-bench
+pkgver=1
+pkgrel=1
+pkgdesc='Prueba de rendimiento de Blakzen OS (Blakzen Bench 1)'
+arch=(x86_64)
+url='https://blakzen.com'
+license=(GPL-3.0-or-later)
+depends=(glibc)
+options=(!debug)
+source=(bench.c)
+sha256sums=('SKIP')
+
+build() {
+	# opciones fijas, sin las de makepkg (-march=native o -O3 cambiarían las cifras): x86-64 básico,
+	# igual en todos los equipos, y sin fusionar multiplicaciones y sumas (cambiaría la suma de control)
+	gcc -O2 -march=x86-64 -mtune=generic -ffp-contract=off -pthread -Wall \
+		"$srcdir/bench.c" -o "$srcdir/blakzen-bench" $LDFLAGS
+}
+
+package() {
+	install -Dm755 "$srcdir/blakzen-bench" "$pkgdir/usr/lib/blakzen/blakzen-bench"
+}

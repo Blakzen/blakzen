@@ -38,6 +38,7 @@ FloatingWindow {
         { key: "energia", name: "Energía", icon: "bolt", group: "Equipo", words: "batería suspender apagar pantalla reposo ahorro tapa botón de encendido rendimiento hibernar" },
         { key: "teclado", name: "Teclado y ratón", icon: "keyboard", group: "Equipo", words: "distribución idioma del teclado panel táctil touchpad velocidad del puntero aceleración desplazamiento natural tocar para pulsar" },
         { key: "dispositivos", name: "Dispositivos", icon: "chip", group: "Equipo", words: "controladores drivers nvidia gráfica firmware hardware componentes tarjeta" },
+        { key: "rendimiento", name: "Rendimiento", icon: "gauge", group: "Equipo", words: "benchmark prueba puntuación velocidad potencia procesador cpu memoria ram disco ssd cuello de botella mejorar ampliar ranuras comparar" },
         { key: "apariencia", name: "Apariencia", icon: "palette", group: "Personalizar", words: "modo claro oscuro automático tema color de acento fondo de pantalla foto wallpaper barra ocultar la barra" },
         { key: "panel", name: "Panel rápido", icon: "toggles", group: "Personalizar", words: "casillas barras orden interruptores accesos panel de la hora" },
         { key: "ventanas", name: "Ventanas", icon: "windows", group: "Personalizar", words: "mosaico libres ordenar atajos de teclado teclas escritorios colocar" },
@@ -1927,6 +1928,221 @@ FloatingWindow {
                         width: parent.width; wrapMode: Text.WordWrap
                         text: "Pon el dispositivo en modo de emparejamiento (suele ser mantener pulsado su botón de encendido o el de Bluetooth) y pulsa su nombre."
                         color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) }
+                    }
+                }
+
+                // ── rendimiento (Bench.qml, bzn-bench) ──
+                Column {
+                    id: perf
+                    visible: win.section === "rendimiento"
+                    width: parent.width; spacing: 12
+                    onVisibleChanged: if (visible && !Bench.running) Bench.refresh()
+                    readonly property var res: Bench.result
+                    readonly property var recs: res?.recomendaciones ?? []
+                    readonly property var eq: Bench.data?.equipo ?? null
+                    readonly property var ram: Bench.data?.ranuras ?? null
+                    function levelColor(l) {
+                        return l === "aviso" ? win.bad : l === "importante" ? (Theme.light ? "#b0620a" : "#f2a54a")
+                             : l === "sugerencia" ? Theme.accent : Theme.dim;
+                    }
+                    function ramText() {
+                        if (!perf.eq) return "";
+                        let t = perf.eq.memoria_gb + " GB";
+                        const mods = (perf.ram?.modulos ?? []).filter(m => m.mb > 0);
+                        if (mods.length) {
+                            const m = mods[0];
+                            t += " " + (m.tipo || "") + (m.configurada ? " a " + m.configurada + " MT/s" : "")
+                               + " · " + mods.length + " de " + perf.ram.ranuras + " ranuras";
+                        }
+                        return t;
+                    }
+
+                    Title { title: "Rendimiento"; subtitle: "Blakzen Bench 1: una prueba de menos de un minuto que puntúa el procesador, la memoria y el disco. Es siempre la misma, así que las cifras se pueden comparar entre equipos y a lo largo del tiempo." }
+
+                    Card {
+                        // la nota y el botón
+                        Item {
+                            width: parent.width
+                            height: Math.max(scoreCol.implicitHeight, 34) + 36
+                            Column {
+                                id: scoreCol
+                                x: 18; anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - benchBtn.width - 52
+                                spacing: 2
+                                Text {
+                                    text: perf.res ? Number(perf.res.puntos.total).toLocaleString(win.es, 'f', 0) : "Sin puntuar"
+                                    color: perf.res ? Theme.text : Theme.dim
+                                    font { family: Theme.ui; pixelSize: Theme.px(perf.res ? 40 : 22); weight: Font.Bold }
+                                }
+                                Text {
+                                    width: parent.width; wrapMode: Text.WordWrap
+                                    text: perf.res ? "puntos · " + win.longDate(Date.parse(perf.res.fecha))
+                                                     + (perf.res.puntos.completa ? "" : " · incompleta: no se puede comparar")
+                                                   : "Todavía no has pasado la prueba en este equipo."
+                                    color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12.5) }
+                                }
+                            }
+                            Button {
+                                id: benchBtn
+                                anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
+                                text: Bench.running ? "Cancelar" : perf.res ? "Repetir la prueba" : "Pasar la prueba"
+                                primary: !Bench.running
+                                onClicked: Bench.running ? Bench.cancel() : Bench.start()
+                            }
+                        }
+                        // avance
+                        Item {
+                            visible: Bench.running
+                            width: parent.width; height: 58
+                            Divider {}
+                            Text {
+                                x: 18; y: 12
+                                text: Bench.step + " · " + Math.round(Bench.progress * 100) + " %"
+                                color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13) }
+                            }
+                            Rectangle {
+                                x: 18; y: 38; width: parent.width - 36; height: 6; radius: 3
+                                color: Theme.alpha(Theme.text, 0.1)
+                                Rectangle {
+                                    width: parent.width * Bench.progress; height: parent.height; radius: 3
+                                    color: Theme.accent
+                                    Behavior on width { NumberAnimation { duration: 250 } }
+                                }
+                            }
+                        }
+                        Setting {
+                            visible: !Bench.running
+                            title: "Antes de empezar"
+                            subtitle: "Conecta el cargador y cierra lo que no uses: durante la prueba el equipo trabaja al máximo y el ventilador puede sonar."
+                        }
+                    }
+                    Error { text: Bench.error }
+
+                    // puntos por componente: la barra llega a la mitad con 1000 (el equipo de referencia)
+                    Label { text: "Por componente"; visible: perf.res !== null }
+                    Card {
+                        visible: perf.res !== null
+                        Repeater {
+                            model: Bench.rows(perf.res)
+                            Item {
+                                id: sr
+                                required property var modelData
+                                required property int index
+                                readonly property bool isSettingRow: true
+                                readonly property string title: modelData.title
+                                readonly property string subtitle: modelData.detail
+                                width: parent.width; height: srTexts.implicitHeight + 46
+                                Accessible.role: Accessible.StaticText
+                                Accessible.name: modelData.title + ": " + (modelData.score ? modelData.score + " puntos" : "sin medir") + ". " + modelData.detail
+                                Divider { visible: sr.index > 0 }
+                                Column {
+                                    id: srTexts
+                                    x: 16; y: 12; width: parent.width - 32 - srScore.width - 12
+                                    spacing: 3
+                                    Text { width: parent.width; text: sr.modelData.title; elide: Text.ElideRight; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.Medium } }
+                                    Text { width: parent.width; text: sr.modelData.detail; wrapMode: Text.WordWrap; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) } }
+                                }
+                                Text {
+                                    id: srScore
+                                    anchors { right: parent.right; rightMargin: 16; top: parent.top; topMargin: 12 }
+                                    text: sr.modelData.score ? Number(sr.modelData.score).toLocaleString(win.es, 'f', 0) : "—"
+                                    color: Theme.text; font { family: Theme.mono; pixelSize: Theme.px(15); weight: Font.DemiBold }
+                                }
+                                Rectangle {
+                                    id: srTrack
+                                    x: 16; y: srTexts.y + srTexts.implicitHeight + 12
+                                    width: parent.width - 32; height: 6; radius: 3
+                                    color: Theme.alpha(Theme.text, 0.1)
+                                    Rectangle {
+                                        width: parent.width * Math.min(1, sr.modelData.score / 2000); height: parent.height; radius: 3
+                                        color: sr.modelData.score < 500 ? (Theme.light ? "#b0620a" : "#f2a54a") : Theme.accent
+                                    }
+                                    // la referencia (1000)
+                                    Rectangle { x: parent.width / 2 - 1; y: -3; width: 2; height: parent.height + 6; radius: 1; color: Theme.alpha(Theme.text, 0.35) }
+                                }
+                            }
+                        }
+                    }
+
+                    Label { text: "Recomendaciones"; visible: perf.res !== null }
+                    Card {
+                        visible: perf.res !== null
+                        Setting {
+                            visible: perf.recs.length === 0
+                            first: true
+                            title: "Equipo equilibrado"
+                            subtitle: "No hay nada que frene claramente al resto. Para ir más rápido haría falta cambiar varias piezas a la vez."
+                        }
+                        Repeater {
+                            model: perf.recs
+                            Item {
+                                id: rc
+                                required property var modelData
+                                required property int index
+                                readonly property bool isSettingRow: true
+                                readonly property string title: modelData.titulo
+                                readonly property string subtitle: modelData.texto
+                                readonly property bool slotsRow: modelData.componente === "memoria" && modelData.nivel === "info"
+                                width: parent.width; height: Math.max(rcTexts.implicitHeight, rcBtn.visible ? 34 : 0) + 26
+                                Divider { visible: rc.index > 0 }
+                                Rectangle {
+                                    x: 18; y: 19; width: 8; height: 8; radius: 4
+                                    color: perf.levelColor(rc.modelData.nivel)
+                                }
+                                Column {
+                                    id: rcTexts
+                                    x: 38; y: 13
+                                    width: parent.width - 38 - 16 - (rcBtn.visible ? rcBtn.width + 12 : 0)
+                                    spacing: 3
+                                    Text { width: parent.width; text: rc.modelData.titulo; wrapMode: Text.WordWrap; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.Medium } }
+                                    Text { width: parent.width; text: rc.modelData.texto; wrapMode: Text.WordWrap; color: Theme.dim; lineHeight: 1.15; font { family: Theme.ui; pixelSize: Theme.px(12.5) } }
+                                }
+                                Button {
+                                    id: rcBtn
+                                    visible: rc.slotsRow
+                                    anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
+                                    text: Bench.slotsBusy ? "Leyendo…" : "Comprobar"
+                                    enabled: !Bench.slotsBusy
+                                    onClicked: Bench.checkSlots()
+                                }
+                            }
+                        }
+                    }
+
+                    Label { text: "Tu equipo"; visible: perf.eq !== null }
+                    Card {
+                        visible: perf.eq !== null
+                        Spec { first: true; title: "Procesador"; value: perf.eq ? perf.eq.procesador + " · " + perf.eq.nucleos + " núcleos, " + perf.eq.hilos + " hilos" : "" }
+                        Spec { title: "Memoria"; value: perf.ramText() }
+                        Spec { visible: (perf.eq?.grafica ?? []).length > 0; title: "Gráfica"; value: (perf.eq?.grafica ?? []).join(" · ") }
+                        Spec {
+                            visible: perf.eq?.disco ? true : false
+                            title: "Disco del sistema"
+                            value: perf.eq?.disco ? (perf.eq.disco.modelo || perf.eq.disco.nombre) + " · " + perf.eq.disco.tipo
+                                                    + (perf.eq.disco.tipo === "SSD" && perf.eq.disco.bus ? " " + perf.eq.disco.bus.toUpperCase() : "")
+                                                    + " · " + (perf.eq.disco.gb >= 1000 ? Math.round(perf.eq.disco.gb / 1000) + " TB" : perf.eq.disco.gb + " GB") : ""
+                        }
+                    }
+
+                    Label { text: "Historial"; visible: (Bench.data?.historial ?? []).length > 1 }
+                    Card {
+                        visible: (Bench.data?.historial ?? []).length > 1
+                        Repeater {
+                            model: (Bench.data?.historial ?? []).slice(0, 8)
+                            Spec {
+                                required property var modelData
+                                required property int index
+                                first: index === 0
+                                title: win.longDate(Date.parse(modelData.fecha))
+                                value: Number(modelData.total).toLocaleString(win.es, 'f', 0) + " puntos" + (modelData.completa ? "" : " (incompleta)")
+                            }
+                        }
+                    }
+
+                    Text {
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "1000 puntos es el equipo de referencia en cada prueba: Intel Core i5-12600K, 32 GB de memoria en dos canales y SSD NVMe WD_BLACK SN770. La gráfica aún no se mide. Los resultados se quedan en este equipo; el ranking mundial llegará más adelante."
+                        color: Theme.dim; lineHeight: 1.2; font { family: Theme.ui; pixelSize: Theme.px(12) }
                     }
                 }
 

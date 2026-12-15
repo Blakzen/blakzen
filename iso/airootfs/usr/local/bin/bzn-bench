@@ -1,0 +1,484 @@
+#!/usr/bin/env python3
+"""bzn-bench: la prueba de rendimiento de Blakzen (Ajustes › Rendimiento).
+
+    bzn-bench pasar          pasa la prueba (blakzen-bench); escribe el avance como líneas JSON
+                             ({"progreso": 0…1, "texto": …}) y al final {"listo": archivo}
+    bzn-bench ultimo         la última prueba con sus puntuaciones, las recomendaciones, el equipo
+                             y el historial, en un JSON (lo que enseña Ajustes)
+    bzn-bench ranuras        lee las ranuras de memoria (pide permiso de administrador: pkexec)
+                             y lo guarda para las recomendaciones
+    bzn-bench memoria-root   (como root) escribe las ranuras de memoria en JSON; lo usa «ranuras»
+
+«Blakzen Bench 1» es fija: las cargas (blakzen-bench) y las referencias de abajo no cambian nunca.
+Si algo de eso cambia, es «Blakzen Bench 2», con sus propias cifras, y no se mezclan.
+1000 puntos = el equipo de referencia en cada prueba (ver REFERENCIA).
+Todo se guarda en ~/.local/share/blakzen/rendimiento; no se envía nada.
+"""
+import glob
+import hashlib
+import importlib.machinery
+import importlib.util
+import json
+import math
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+
+BENCH = 1
+NUCLEO = os.environ.get("BLAKZEN_BENCH") or "/usr/lib/blakzen/blakzen-bench"
+DATOS = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "blakzen", "rendimiento")
+RANURAS = os.path.join(DATOS, "memoria.json")
+GUARDAR = 20                        # pruebas que se guardan en el historial
+
+# Equipo de referencia de la versión 1 (1000 puntos): Intel Core i5-12600K, 32 GB en dos
+# canales y SSD NVMe WD_BLACK SN770 de 1 TB. Cifras en bruto de blakzen-bench en ese equipo.
+REFERENCIA = {
+    "cpu1": {"hash": 390.0, "ordenar": 18.1, "matrices": 7.9, "comprimir": 584.0},
+    "cpun": {"hash": 3240.0, "ordenar": 200.0, "matrices": 53.5, "comprimir": 5900.0},
+    "memoria": {"lectura": 56.0, "escritura": 41.5, "copia": 51.0, "latencia": 86.0},   # GB/s y ns
+    "disco": {"lectura": 4800.0, "escritura": 4650.0, "iops": 197000.0},              # MB/s y operaciones/s
+}
+
+FASES = {   # parte de la barra de avance de cada fase y su nombre
+    "cpu1": (0.00, 0.22, "Procesador, un núcleo"),
+    "cpun": (0.22, 0.30, "Procesador, todos los núcleos"),
+    "memoria": (0.52, 0.18, "Memoria"),
+    "disco": (0.70, 0.30, "Disco"),
+}
+
+
+def leer(ruta, defecto=""):
+    try:
+        with open(ruta, encoding="utf-8", errors="replace") as f:
+            return f.read().strip()
+    except OSError:
+        return defecto
+
+
+def orden(cmd, entrada=None):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=30, input=entrada).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def encuesta():
+    """Las funciones de hardware de bzn-encuesta (procesador, gráfica, memoria): las mismas cifras."""
+    ruta = os.path.join(os.path.dirname(os.path.realpath(__file__)), "bzn-encuesta")
+    try:
+        cargador = importlib.machinery.SourceFileLoader("bzn_encuesta", ruta)
+        mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("bzn_encuesta", cargador))
+        cargador.exec_module(mod)
+        return mod
+    except Exception:
+        return None
+
+
+def media_geo(vals):
+    vals = [v for v in vals if v and v > 0]
+    return math.exp(sum(math.log(v) for v in vals) / len(vals)) if vals else 0
+
+
+# ═══ puntuación ═══════════════════════════════════════════════════════════════════════════
+def puntuar(m):
+    """De las medidas en bruto a puntos (1000 = referencia). Devuelve {categoría: {total, partes}}."""
+    out = {}
+    for cat in ("cpu1", "cpun"):
+        if cat in m:
+            partes = {k: 1000 * m[cat][k] / REFERENCIA[cat][k] for k in REFERENCIA[cat]}
+            out[cat] = {"total": round(media_geo(partes.values())), "partes": {k: round(v) for k, v in partes.items()}}
+    if "memoria" in m:
+        r = REFERENCIA["memoria"]
+        ancho = media_geo([1000 * m["memoria"][k] / r[k] for k in ("lectura", "escritura", "copia")])
+        lat = 1000 * r["latencia"] / m["memoria"]["latencia"]
+        out["memoria"] = {"total": round(media_geo([ancho, lat])), "partes": {"ancho": round(ancho), "latencia": round(lat)}}
+    if "disco" in m and "omitido" not in m["disco"]:
+        partes = {k: 1000 * m["disco"][k] / REFERENCIA["disco"][k] for k in REFERENCIA["disco"]}
+        out["disco"] = {"total": round(media_geo(partes.values())), "partes": {k: round(v) for k, v in partes.items()}}
+    cats = [out[c]["total"] for c in ("cpu1", "cpun", "memoria", "disco") if c in out]
+    out["total"] = round(media_geo(cats))
+    # sin disco (sistema en vivo, sin espacio) la nota no se puede comparar con las completas
+    out["completa"] = all(c in out for c in ("cpu1", "cpun", "memoria", "disco")) and m.get("valido", False)
+    return out
+
+
+# ═══ el equipo ════════════════════════════════════════════════════════════════════════════
+def disco_de(ruta):
+    """El disco físico donde está una carpeta: {nombre, modelo, tipo, gb}."""
+    fuente = orden(["findmnt", "-no", "SOURCE", "--target", ruta]).strip()
+    fuente = re.sub(r"\[.*\]$", "", fuente)
+    if not fuente.startswith("/dev/"):
+        return None
+    padre = orden(["lsblk", "-sno", "NAME,TYPE", fuente]).split("\n")
+    # lsblk -s va de la partición hacia arriba: el último «disk» es el físico (con LUKS o LVM en medio)
+    discos = [l.split()[0].lstrip("└─├│ ") for l in padre if l.split()[-1:] == ["disk"]]
+    return info_disco(discos[-1]) if discos else None
+
+
+def info_disco(n):
+    d = "/sys/block/" + n
+    if not os.path.isdir(d):
+        return None
+    gb = int(leer(d + "/size", "0") or 0) * 512 / 1e9
+    tran = orden(["lsblk", "-dno", "TRAN", "/dev/" + n]).strip()
+    tipo = "NVMe" if n.startswith("nvme") else "eMMC" if n.startswith("mmcblk") \
+        else "HDD" if leer(d + "/queue/rotational") == "1" else "SSD"
+    # lsblk da el modelo entero (en /sys los SATA se cortan a 16 letras)
+    modelo = re.sub(r"\s+", " ", orden(["lsblk", "-dno", "MODEL", "/dev/" + n]) or leer(d + "/device/model")).strip()
+    return {"nombre": n, "modelo": modelo, "tipo": tipo, "bus": tran, "gb": round(gb)}
+
+
+def discos():
+    out = []
+    for d in sorted(glob.glob("/sys/block/*")):
+        n = os.path.basename(d)
+        if re.match(r"(loop|zram|ram|dm-|md|sr|fd|nbd)", n) or leer(d + "/removable") == "1":
+            continue
+        if "/usb" in os.path.realpath(d + "/device"):
+            continue
+        i = info_disco(n)
+        if i and i["gb"] >= 16:
+            out.append(i)
+    return out
+
+
+def portatil():
+    try:
+        ch = int(leer("/sys/class/dmi/id/chassis_type", "0") or 0)
+    except ValueError:
+        ch = 0
+    return ch in (8, 9, 10, 11, 14, 30, 31, 32)
+
+
+def con_cargador():
+    """None si no hay batería; si no, si está enchufado."""
+    bat, red = False, None
+    for p in glob.glob("/sys/class/power_supply/*"):
+        t = leer(p + "/type")
+        if t == "Battery" and leer(p + "/scope", "System") == "System":
+            bat = True
+        elif t == "Mains":
+            red = (red or False) or leer(p + "/online") == "1"
+    return None if not bat else bool(red)
+
+
+def perfil_energia():
+    return orden(["powerprofilesctl", "get"]).strip()
+
+
+def equipo():
+    e = encuesta()
+    cpu = e.procesador() if e else {}
+    gpu = e.grafica() if e else []
+    mem = e.memoria() if e else {}
+    casa = disco_de(os.path.expanduser("~"))
+    st = os.statvfs(os.path.expanduser("~"))
+    return {
+        "procesador": cpu.get("modelo", ""), "nucleos": cpu.get("nucleos", 0), "hilos": cpu.get("hilos", os.cpu_count()),
+        "memoria_gb": mem.get("gb", 0),
+        "grafica": [g["modelo"] for g in gpu],
+        "disco": casa, "discos": discos(),
+        "libre_pct": round(100 * st.f_bavail / st.f_blocks) if st.f_blocks else None,
+        "portatil": portatil(),
+        "cargador": con_cargador(),
+        "perfil": perfil_energia(),
+    }
+
+
+# ═══ ranuras de memoria (SMBIOS, solo root) ════════════════════════════════════════════════
+TIPOS_MEM = {0x12: "DDR", 0x13: "DDR2", 0x18: "DDR3", 0x1A: "DDR4", 0x1B: "LPDDR", 0x1C: "LPDDR2",
+             0x1D: "LPDDR3", 0x1E: "LPDDR4", 0x22: "DDR5", 0x23: "LPDDR5"}
+FORMAS = {0x09: "DIMM", 0x0D: "SODIMM", 0x0B: "soldada", 0x0F: "FB-DIMM"}
+
+
+def dmi_textos(raw):
+    largo = raw[1]
+    return [t.decode("latin-1").strip() for t in raw[largo:].split(b"\0")]
+
+
+def memoria_root(base="/sys/firmware/dmi/entries"):
+    """Lee las tablas 16 (conjunto de memoria) y 17 (cada ranura). Sin números de serie."""
+    def w(b, o): return int.from_bytes(b[o:o + 2], "little") if len(b) >= o + 2 else 0
+    def dw(b, o): return int.from_bytes(b[o:o + 4], "little") if len(b) >= o + 4 else 0
+
+    maximo, ranuras_decl = 0, 0
+    for f in glob.glob(base + "/16-*/raw"):
+        b = open(f, "rb").read()
+        if len(b) > 0x0E and b[5] == 0x03:                       # uso: memoria del sistema
+            cap = dw(b, 0x07)
+            maximo += (int.from_bytes(b[0x0F:0x17], "little") // 1024 if cap == 0x80000000 else cap) // 1024  # MB
+            ranuras_decl += w(b, 0x0D)
+    modulos = []
+    for f in sorted(glob.glob(base + "/17-*/raw"), key=lambda p: int(re.search(r"17-(\d+)", p).group(1))):
+        b = open(f, "rb").read()
+        if len(b) < 0x15:
+            continue
+        txt = dmi_textos(b)
+        def s(i): return txt[b[i] - 1] if i < b[1] and b[i] and b[i] - 1 < len(txt) else ""
+        tam = w(b, 0x0C)
+        mb = 0 if tam in (0, 0xFFFF) else dw(b, 0x1C) & 0x7FFFFFFF if tam == 0x7FFF else (tam & 0x7FFF) // 1024 if tam & 0x8000 else tam
+        modulos.append({
+            "ranura": s(0x10), "banco": s(0x11), "mb": mb,
+            "tipo": TIPOS_MEM.get(b[0x12], ""), "forma": FORMAS.get(b[0x0E], ""),
+            "velocidad": w(b, 0x15), "configurada": w(b, 0x20) if b[1] > 0x21 else 0,
+            "fabricante": s(0x17) if b[1] > 0x17 else "", "modelo": s(0x1A) if b[1] > 0x1A else "",
+        })
+    return {"maximo_mb": maximo, "ranuras": max(ranuras_decl, len(modulos)), "modulos": modulos}
+
+
+def canal(m):
+    t = (m.get("banco", "") + " " + m.get("ranura", "")).upper()
+    for pat in (r"CHANNEL\s*([A-H])", r"CHANNEL([A-H])", r"\bCH\s*([A-H])\b", r"DIMM[_ ]?([A-H])\d", r"\b([A-H])\d\b"):
+        r = re.search(pat, t)
+        if r:
+            return r.group(1)
+    return None
+
+
+# ═══ recomendaciones ═════════════════════════════════════════════════════════════════════
+def recomendaciones(r, eq, ram):
+    """Lista de {nivel, componente, titulo, texto}; nivel: aviso (la prueba en sí), importante, sugerencia."""
+    out = []
+    m, p = r["medidas"], r["puntos"]
+
+    def add(nivel, comp, titulo, texto):
+        out.append({"nivel": nivel, "componente": comp, "titulo": titulo, "texto": texto})
+
+    # ── la propia prueba ──
+    if not m.get("valido", True):
+        add("aviso", "prueba", "Resultado no válido",
+            "Alguna carga no dio el resultado esperado: el programa de la prueba no es el oficial o algo falló al calcular. "
+            "Esta puntuación no sirve para comparar.")
+    if r.get("cargador") is False:
+        add("aviso", "prueba", "Prueba con batería",
+            "Sin el cargador el equipo se limita para ahorrar: las cifras salen más bajas. Repítela enchufado.")
+    if r.get("perfil") == "power-saver":
+        add("aviso", "prueba", "Modo de ahorro de energía",
+            "La prueba se pasó con el perfil de ahorro (Ajustes › Energía), que frena el procesador.")
+    if m.get("disco", {}).get("omitido") == "en vivo":
+        add("aviso", "disco", "Disco sin medir", "En el sistema en vivo los archivos están en la memoria: el disco se mide una vez instalado.")
+    elif m.get("disco", {}).get("omitido") == "sin espacio":
+        add("aviso", "disco", "Disco sin medir", "Hacen falta 3 GB libres en la carpeta personal para medir el disco.")
+
+    # ── calor ──
+    t = m.get("termica", {})
+    f0, f1, tmax = t.get("freq_inicio", -1), t.get("freq_fin", -1), t.get("temp_max", -1)
+    if f0 > 0 and f1 > 0 and f1 < 0.85 * f0:
+        add("importante", "procesador", "El procesador se frena por calor",
+            "Con todos los núcleos trabajando bajó de %d a %d MHz%s. Limpia el polvo de los ventiladores y las rejillas; "
+            "si el equipo tiene años, cambiar la pasta térmica suele devolverle la velocidad.%s"
+            % (f0, f1, " y llegó a %d °C" % tmax if tmax > 0 else "",
+               " En un portátil, úsalo sobre una superficie dura." if eq.get("portatil") else ""))
+    elif tmax >= 95:
+        add("sugerencia", "procesador", "El procesador se calienta mucho",
+            "Llegó a %d °C con todos los núcleos trabajando. Aún no se frena, pero conviene limpiar los ventiladores." % tmax)
+
+    # ── disco ──
+    casa = eq.get("disco") or {}
+    rapidos = [d for d in eq.get("discos", []) if d["tipo"] == "NVMe" and d["nombre"] != casa.get("nombre")]
+    md = m.get("disco", {})
+    if casa.get("tipo") == "HDD":
+        add("importante", "disco", "El sistema está en un disco duro mecánico",
+            "Es lo que más frena el equipo: arrancar, abrir apps y actualizar tardan mucho más. Un SSD es la mejora que más se nota%s."
+            % (", y ya tienes uno: %s" % nombre_disco(rapidos[0]) if rapidos else ""))
+    elif casa.get("tipo") in ("SSD", "eMMC") and rapidos:
+        add("importante", "disco", "Tienes un disco mucho más rápido sin usar",
+            "Blakzen está en %s%s. En este mismo equipo tienes %s, varias veces más rápido: instalar el sistema en él "
+            "acelera el arranque, las apps y las actualizaciones." % (nombre_disco(casa),
+                                                                     ", que escribe a %d MB/s" % md["escritura"] if "escritura" in md else "",
+                                                                     nombre_disco(rapidos[0])))
+    elif casa.get("tipo") == "SSD" and casa.get("bus") == "sata":
+        add("sugerencia", "disco", "Un SSD NVMe sería más rápido",
+            "El sistema está en un SSD SATA, que no pasa de unos 550 MB/s. Si la placa tiene una ranura M.2, un SSD NVMe lee y "
+            "escribe entre 5 y 10 veces más rápido.")
+    if "escritura" in md and casa.get("tipo") != "HDD" and md["escritura"] < 200 and not any(x["componente"] == "disco" and x["nivel"] == "importante" for x in out):
+        add("sugerencia", "disco", "El disco escribe despacio",
+            "Escribe a %d MB/s, poco para un SSD. Pasa en los de gama baja y en los casi llenos." % md["escritura"])
+    if eq.get("libre_pct") is not None and eq["libre_pct"] < 10:
+        add("sugerencia", "disco", "Queda poco espacio",
+            "Solo queda libre un %d %% del disco. Con poco espacio los SSD se vuelven más lentos." % eq["libre_pct"])
+
+    # ── memoria ──
+    gb = eq.get("memoria_gb", 0)
+    mods = [x for x in (ram or {}).get("modulos", []) if x["mb"] > 0]
+    libres = (ram or {}).get("ranuras", 0) - len(mods) if ram else None
+    soldada = bool(mods) and all(x["forma"] == "soldada" for x in mods)
+    if mods:
+        canales = {canal(x) for x in mods}
+        un_canal = (len(mods) == 1 and ram["ranuras"] >= 2) or (len(mods) >= 2 and len(canales) == 1 and None not in canales)
+        if un_canal and not soldada:
+            add("importante", "memoria", "La memoria trabaja en un solo canal",
+                "Tienes %s en %s. Con un módulo igual (mismo tamaño y velocidad) en la ranura del otro canal, la memoria "
+                "tendría casi el doble de ancho de banda: se nota en juegos, gráficas integradas y apps pesadas."
+                % ("un módulo" if len(mods) == 1 else "%d módulos" % len(mods), "una ranura" if len(mods) == 1 else "el mismo canal"))
+        lentos = [x for x in mods if x["configurada"] and x["velocidad"] and x["configurada"] < x["velocidad"]]
+        if lentos:
+            x = lentos[0]
+            add("sugerencia", "memoria", "La memoria va más lenta de lo que admite",
+                "Funciona a %d MT/s y admite %d. Activa el perfil XMP o EXPO en la BIOS (o UEFI) del equipo." % (x["configurada"], x["velocidad"]))
+    if gb and gb < 8:
+        add("importante", "memoria", "Poca memoria",
+            "Con %d GB el equipo va justo con el navegador y varias apps abiertas. 16 GB es lo razonable hoy%s." % (gb, puede_ampliar(ram, libres, soldada)))
+    elif gb and gb < 16:
+        add("sugerencia", "memoria", "Más memoria ayudaría",
+            "Con %d GB va bien para lo normal; con 16 GB o más, las apps pesadas y muchas pestañas no lo notan%s." % (gb, puede_ampliar(ram, libres, soldada)))
+    if ram is None:
+        add("info", "memoria", "Ranuras de memoria sin comprobar",
+            "Con permiso de administrador se ven las ranuras libres y si la memoria trabaja en dos canales.")
+
+    # ── equilibrio: lo que se queda atrás respecto al resto ──
+    cats = {"procesador": media_geo([p.get("cpu1", {}).get("total"), p.get("cpun", {}).get("total")]),
+            "memoria": p.get("memoria", {}).get("total", 0), "disco": p.get("disco", {}).get("total", 0)}
+    cats = {k: v for k, v in cats.items() if v}
+    if len(cats) >= 3:
+        peor = min(cats, key=cats.get)
+        resto = media_geo([v for k, v in cats.items() if k != peor])
+        ya = any(x["componente"] == peor and x["nivel"] == "importante" for x in out)
+        if cats[peor] < 0.5 * resto and not ya:
+            textos = {
+                "procesador": "El procesador es lo más lento del equipo comparado con la memoria y el disco. "
+                              "Si la placa lo admite, un procesador más moderno del mismo zócalo es la mejora con más efecto.",
+                "memoria": "La memoria es lo más lento del equipo comparada con el procesador y el disco.",
+                "disco": "El disco es lo más lento del equipo comparado con el procesador y la memoria.",
+            }
+            add("importante", peor, "Cuello de botella: " + {"procesador": "el procesador", "memoria": "la memoria", "disco": "el disco"}[peor], textos[peor])
+    orden_niv = {"aviso": 0, "importante": 1, "sugerencia": 2, "info": 3}
+    return sorted(out, key=lambda x: orden_niv[x["nivel"]])
+
+
+def nombre_disco(d):
+    tam = "%d TB" % round(d["gb"] / 1000) if d["gb"] >= 1000 else "%d GB" % d["gb"]
+    tipo = "SSD " + d["bus"].upper() if d["tipo"] == "SSD" and d["bus"] else d["tipo"]
+    return "el %s (%s, %s)" % (d["modelo"] or d["nombre"], tipo, tam)
+
+
+def puede_ampliar(ram, libres, soldada):
+    if not ram:
+        return ""
+    if soldada:
+        return ", pero en este equipo va soldada y no se puede ampliar"
+    tope = ram.get("maximo_mb", 0) // 1024
+    if libres and libres > 0:
+        return ": tienes %d ranura%s libre%s%s" % (libres, "" if libres == 1 else "s", "" if libres == 1 else "s", " (admite hasta %d GB)" % tope if tope else "")
+    return ": todas las ranuras están ocupadas, así que habría que cambiar módulos por otros más grandes%s" % (" (admite hasta %d GB)" % tope if tope else "")
+
+
+# ═══ órdenes ══════════════════════════════════════════════════════════════════════════════
+def huella_nucleo():
+    try:
+        with open(NUCLEO, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+    except OSError:
+        return ""
+
+
+def emitir(d):
+    print(json.dumps(d, ensure_ascii=False), flush=True)
+
+
+def pasar():
+    os.makedirs(DATOS, exist_ok=True)
+    cache = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "blakzen")
+    os.makedirs(cache, exist_ok=True)
+    eq = equipo()
+    emitir({"progreso": 0, "texto": "Preparando…"})
+    proc = subprocess.Popen([NUCLEO, "--dir", cache], stdout=subprocess.PIPE, text=True)
+
+    # cancelar (Ajustes cierra el proceso): para la prueba, que borra su archivo temporal
+    def parar(sig, _frame):
+        proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        finally:
+            sys.exit(128 + sig)
+    signal.signal(signal.SIGTERM, parar)
+    signal.signal(signal.SIGINT, parar)
+    medidas = None
+    for linea in proc.stdout:
+        try:
+            d = json.loads(linea)
+        except ValueError:
+            continue
+        if "medidas" in d:
+            medidas = d["medidas"]
+        elif d.get("fase") in FASES:
+            ini, parte, nombre = FASES[d["fase"]]
+            emitir({"progreso": round(ini + parte * d["progreso"], 3), "texto": nombre})
+    if proc.wait() != 0 or not medidas:
+        emitir({"error": "La prueba no ha terminado."})
+        return 1
+    r = {"bench": BENCH, "fecha": time.strftime("%Y-%m-%dT%H:%M:%S"), "nucleo": huella_nucleo(),
+         "medidas": medidas, "puntos": puntuar(medidas),
+         "cargador": eq["cargador"], "perfil": eq["perfil"],
+         "equipo": {k: eq[k] for k in ("procesador", "nucleos", "hilos", "memoria_gb", "grafica", "disco")}}
+    archivo = os.path.join(DATOS, time.strftime("%Y%m%d-%H%M%S") + ".json")
+    with open(archivo, "w", encoding="utf-8") as f:
+        json.dump(r, f, ensure_ascii=False, indent=1)
+    for viejo in historial_archivos()[GUARDAR:]:
+        os.unlink(viejo)
+    emitir({"progreso": 1, "listo": archivo})
+    return 0
+
+
+def historial_archivos():
+    return sorted(glob.glob(os.path.join(DATOS, "2*.json")), reverse=True)
+
+
+def ultimo():
+    eq = equipo()
+    try:
+        ram = json.loads(leer(RANURAS)) if os.path.exists(RANURAS) else None
+    except ValueError:
+        ram = None
+    hist = []
+    for f in historial_archivos():
+        try:
+            d = json.loads(leer(f))
+        except ValueError:
+            continue
+        hist.append({"archivo": f, "fecha": d.get("fecha", ""), "total": d["puntos"]["total"], "completa": d["puntos"].get("completa", False)})
+    res = None
+    if hist:
+        res = json.loads(leer(hist[0]["archivo"]))
+        res["recomendaciones"] = recomendaciones(res, eq, ram)
+    emitir({"bench": BENCH, "resultado": res, "equipo": eq, "ranuras": ram, "historial": hist})
+    return 0
+
+
+def ranuras():
+    out = orden(["pkexec", os.path.realpath(__file__), "memoria-root"])
+    try:
+        d = json.loads(out)
+    except ValueError:
+        emitir({"error": "No se han podido leer las ranuras."})
+        return 1
+    os.makedirs(DATOS, exist_ok=True)
+    with open(RANURAS, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, indent=1)
+    emitir(d)
+    return 0
+
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    if cmd == "pasar":
+        return pasar()
+    if cmd == "ultimo":
+        return ultimo()
+    if cmd == "ranuras":
+        return ranuras()
+    if cmd == "memoria-root":
+        if os.geteuid() != 0:
+            print("hace falta root", file=sys.stderr)
+            return 1
+        emitir(memoria_root())
+        return 0
+    print(__doc__, file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

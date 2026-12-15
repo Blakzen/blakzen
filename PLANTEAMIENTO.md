@@ -370,3 +370,18 @@ Ajustes › Accesibilidad (también desde el lanzador). `A11y.qml` lo lleva al r
   - El servidor que reciba los informes.
   - El bloqueo al reabrirse con la sesión bloqueada, sin probar.
   - El greeter: si su shell se cierra, ya sale de Hyprland y greetd lo relanza, pero un cuelgue no se detecta.
+
+### Prueba de rendimiento: Blakzen Bench 1 (15 dic 2026)
+
+Ajustes › Rendimiento (grupo Equipo) da una nota al hardware, recomendaciones y el historial. Es la fase 1; la fase 2 será el ranking mundial (servidor en el VPS, envío opcional y anónimo como la encuesta).
+
+- **Fija.** `blakzen-bench` (`packages/blakzen-bench/bench.c`, en C, sin qsort ni memcpy de libc en lo que se mide) hace siempre el mismo trabajo con datos de semilla fija y opciones de compilación fijas (`-O2 -march=x86-64 -mtune=generic -ffp-contract=off`, no las de makepkg). Cada carga tiene una suma de control: si no coincide, el resultado sale «no válido». Cambiar una carga, su tamaño, las opciones o las referencias es «Bench 2»: no se mezclan.
+- **Qué mide (unos 25 s):**
+  - procesador con un núcleo (el más rápido, por los Intel con núcleos de dos tipos) y con todos: SHA-256, ordenar, matrices y comprimir (LZ);
+  - memoria: lectura, escritura, copia y latencia;
+  - disco: 1 GiB secuencial con O_DIRECT y lectura aleatoria de 4 KiB, en `~/.cache/blakzen`, sin CoW en Btrfs y con datos que no se comprimen. En el sistema en vivo o con menos de 3 GB libres no se mide y la nota sale «incompleta»;
+  - temperatura y frecuencia con todos los núcleos trabajando, para ver si se frena por calor.
+- **Puntos.** 1000 = el equipo de referencia en cada prueba: i5-12600K, 32 GB en dos canales, NVMe WD_BLACK SN770 (el PC de desarrollo). Cada categoría es la media geométrica de sus pruebas; el total, la de las cuatro categorías. Las referencias están en `REFERENCIA` de `bzn-bench`.
+- **Recomendaciones** (`bzn-bench`): se frena por calor, sistema en disco mecánico, un NVMe sin usar en el mismo equipo, SSD SATA, disco casi lleno, poca memoria, memoria en un solo canal, memoria por debajo de su velocidad (XMP/EXPO), ranuras libres o memoria soldada, y la categoría que se queda muy atrás. También avisa si se pasó con batería o en modo ahorro. Las ranuras salen de las tablas SMBIOS 16 y 17, que solo lee root: «Comprobar» pide permiso con pkexec y lo guarda; no se leen números de serie.
+- Los resultados se quedan en `~/.local/share/blakzen/rendimiento` (los 20 últimos), con la huella SHA-256 del programa para el ranking. La prueba vive en `Bench.qml` y sigue aunque se cierre Ajustes; al acabar con Ajustes cerrado, avisa con la nota.
+- Sin probar: la lectura de ranuras con tablas reales (solo con tablas de prueba) y en equipos AMD, portátiles y con disco mecánico. La gráfica no se mide todavía.
