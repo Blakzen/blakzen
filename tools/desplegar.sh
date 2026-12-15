@@ -3,12 +3,13 @@
 # firma (tools/publicar.sh, pide la frase de paso de la clave de Blakzen), lo copia a la copia local de
 # Blakzen/repo (lo que sirve dl.blakzen.com), hace commit y lo sube.
 #   tools/desplegar.sh "qué trae esta versión"
-#   BLAKZEN_REPO_DIR=/otra/ruta tools/desplegar.sh "…"     (por defecto, ../62_Repo)
+#   BLAKZEN_REPO_DIR=/otra/ruta tools/desplegar.sh "…"     (por defecto, ../repo o ../62_Repo)
 # Antes: tools/build-repo.sh blakzen-desktop (o ./build.sh) para dejar el paquete nuevo en repo/.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 msg="${1:?Di en una frase qué trae esta versión}"
-dest="${BLAKZEN_REPO_DIR:-$root/../62_Repo}"
+dest="${BLAKZEN_REPO_DIR:-$root/../repo}"
+[ -n "${BLAKZEN_REPO_DIR:-}" ] || [ -d "$dest/.git" ] || dest="$root/../62_Repo"
 [[ -d "$dest/.git" && -d "$dest/repo/x86_64" ]] || { echo "No encuentro la copia de Blakzen/repo en $dest" >&2; exit 1; }
 [[ -z "$(git -C "$dest" status --porcelain)" ]] || { echo "$dest tiene cambios sin guardar: revísalo antes" >&2; exit 1; }
 pkg=$(ls "$root"/repo/blakzen-desktop-[0-9]*.pkg.tar.zst 2>/dev/null | head -1)

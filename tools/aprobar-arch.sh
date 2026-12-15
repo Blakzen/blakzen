@@ -17,7 +17,8 @@
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 . "$root/tools/distribucion.sh"
-repo_web=${BLAKZEN_REPO_PAQUETES:-$(cd "$root/.." && pwd)/62_Repo}
+repo_web=${BLAKZEN_REPO_PAQUETES:-$(cd "$root/.." && pwd)/repo}
+[ -n "${BLAKZEN_REPO_PAQUETES:-}" ] || [ -d "$repo_web/.git" ] || repo_web=$(cd "$root/.." && pwd)/62_Repo
 actual=$BLAKZEN_ARCH_FECHA
 nueva=${1:-}
 die() { echo "$*" >&2; exit 1; }
