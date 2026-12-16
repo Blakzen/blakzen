@@ -1,0 +1,32 @@
+# Blakzen: consumo en vatios de cada componente, para el Monitor (bzn-energia). Corre como root solo
+# para leer el contador de energía del procesador (RAPL); lo demás del sistema lee la media de cada
+# segundo en /run/blakzen-energia, sin permisos.
+[Unit]
+Description=Consumo de energía por componente (Blakzen)
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/bzn-energia
+Restart=on-failure
+RestartSec=10
+RuntimeDirectory=blakzen-energia
+RuntimeDirectoryMode=0755
+StateDirectory=blakzen/energia
+Nice=10
+# solo lee /sys y /proc y escribe en sus dos carpetas; nvidia-smi necesita /dev/nvidia*
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

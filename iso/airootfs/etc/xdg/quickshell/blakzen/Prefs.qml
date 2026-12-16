@@ -57,6 +57,7 @@ Singleton {
             property string lidAction: "suspend"
             property bool notifSound: true
             property bool btBatteryWarn: true       // avisar con poca batería en un dispositivo Bluetooth
+            property real kwhPrice: 0               // €/kWh para el coste en Monitor › Consumo (0 = sin poner)
             property var pinned: ["foot", "org.gnome.Nautilus", "firefox", "blakzen-store"]
             property string powerAction: "ask"
             // fondo: clave del catálogo (Fondos.qml), «lienzo» (el dibujo que sigue al color de acento)

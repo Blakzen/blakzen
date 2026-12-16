@@ -5,8 +5,9 @@ import Quickshell.Widgets
 import QtQuick
 import QtQuick.Effects
 
-// Monitor del sistema: rendimiento (CPU, gráfica, memoria, disco, red, batería) y procesos por app.
-// Los datos vienen de bzn-stats, que solo corre mientras la ventana está abierta.
+// Monitor del sistema: rendimiento (CPU, gráfica, memoria, disco, red, batería, consumo) y procesos por app.
+// Los datos vienen de bzn-stats, que solo corre mientras la ventana está abierta; el consumo, del
+// servicio bzn-energia (a través de bzn-stats).
 FloatingWindow {
     id: win
     title: "Monitor del sistema"
@@ -22,7 +23,7 @@ FloatingWindow {
     readonly property int capacity: 60
     property var s: null
     property int rev: 0
-    property var hist: ({ cpu: [], gpu: [], mem: [], rx: [], tx: [], rd: [], wr: [], io: [], bat: [] })
+    property var hist: ({ cpu: [], gpu: [], mem: [], rx: [], tx: [], rd: [], wr: [], io: [], bat: [], pw: [], pwm: [] })
     property alias section: sectionProxy.value
     property alias tab: tabProxy.value
     QtObject { id: sectionProxy; property string value: Ui.monitorSection; onValueChanged: Ui.monitorSection = value }
@@ -30,8 +31,9 @@ FloatingWindow {
     // lo que se ve: si piden la gráfica o la batería y este equipo no da el dato, la CPU
     readonly property bool hasGpu: !!(s && s.gpu)
     readonly property bool hasBat: !!(s && s.battery)
-    readonly property string sec: (section === "gpu" && !hasGpu) || (section === "bat" && !hasBat)
-        || ["cpu", "gpu", "mem", "disk", "net", "bat"].indexOf(section) < 0 ? "cpu" : section
+    readonly property bool hasPower: !!(s && s.power)
+    readonly property string sec: (section === "gpu" && !hasGpu) || (section === "bat" && !hasBat) || (section === "power" && !hasPower)
+        || ["cpu", "gpu", "mem", "disk", "net", "bat", "power"].indexOf(section) < 0 ? "cpu" : section
 
     function push(arr, v) { arr.push(v); if (arr.length > capacity) arr.shift(); }
 
@@ -43,12 +45,13 @@ FloatingWindow {
         push(h.rx, d.net.rx); push(h.tx, d.net.tx);
         push(h.rd, d.disk.read); push(h.wr, d.disk.write); push(h.io, d.disk.read + d.disk.write);
         if (d.battery) push(h.bat, d.battery.capacity);
+        if (d.power) { push(h.pw, d.power.wall); push(h.pwm, measuredW(d.power)); }
         s = d;
         rev++;
         if (tab === "procs") procView.rebuild();
     }
 
-    function reset() { hist = { cpu: [], gpu: [], mem: [], rx: [], tx: [], rd: [], wr: [], io: [], bat: [] }; s = null; rev = 0; }
+    function reset() { hist = { cpu: [], gpu: [], mem: [], rx: [], tx: [], rd: [], wr: [], io: [], bat: [], pw: [], pwm: [] }; s = null; rev = 0; }
 
     Process {
         running: win.visible
@@ -135,6 +138,24 @@ FloatingWindow {
     readonly property real memTotal: s ? s.mem.total * 1024 : 0
     readonly property real memPct: memTotal ? memUsed * 100 / memTotal : 0
     readonly property color danger: Theme.light ? "#b3261e" : "#ff9c9c"
+
+    // consumo (bzn-energia): «medido» sale de un sensor; «estimado», de valores típicos; «reparto»,
+    // en un portátil con batería, lo que queda del total medido repartido entre lo que no tiene sensor
+    function measuredW(p) { return p ? p.parts.reduce((a, x) => a + (x.src === "medido" ? x.w : 0), 0) : 0; }
+    readonly property real pwMeasured: measuredW(s ? s.power : null)
+    readonly property real pwEstimated: hasPower ? s.power.wall - pwMeasured : 0
+    function wStr(w) { return fmt(w, w >= 100 ? 0 : 1) + " W"; }
+    function whStr(wh) { return wh < 1000 ? fmt(wh, wh < 10 ? 1 : 0) + " Wh" : fmt(wh / 1000, wh < 10000 ? 2 : 1) + " kWh"; }
+    function costStr(wh) { return fmt(Prefs.data.kwhPrice * wh / 1000, 2) + " €"; }
+    function avg(a) { return a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0; }
+    readonly property real monthWh: {
+        const r = rev;
+        if (!hasPower) return 0;
+        let t = 0; for (const k in s.power.days) t += s.power.days[k];
+        return t;
+    }
+    readonly property int monthDays: hasPower ? Object.keys(s.power.days).length : 0
+    function srcLabel(src) { return ({ medido: "Medido", estimado: "Estimado", reparto: "Por diferencia" })[src] || src; }
 
     // ── piezas ───────────────────────────────────────────────
     // etiquetas en Inter; la monoespaciada queda para las cifras
@@ -454,6 +475,13 @@ FloatingWindow {
                             sub: win.hasBat ? win.batStatus(win.s.battery.status) : ""
                             values: win.hist.bat; max: 100
                         }
+                        Resource {
+                            visible: win.hasPower
+                            key: "power"; label: "Consumo"
+                            value: win.hasPower ? (win.s.power.totalMeasured ? "" : "≈ ") + win.wStr(win.s.power.wall) : ""
+                            sub: win.hasPower ? "hoy " + win.whStr(win.s.power.today.wh) : ""
+                            values: win.hist.pw
+                        }
                     }
                 }
             }
@@ -477,7 +505,7 @@ FloatingWindow {
                             id: dhead
                             anchors { left: parent.left; bottom: parent.bottom }
                             Text {
-                                text: ({ cpu: "CPU", gpu: "Gráfica", mem: "Memoria", disk: "Disco", net: "Red", bat: "Batería" })[win.sec]
+                                text: ({ cpu: "CPU", gpu: "Gráfica", mem: "Memoria", disk: "Disco", net: "Red", bat: "Batería", power: "Consumo" })[win.sec]
                                 color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.DemiBold }
                             }
                             Row {
@@ -490,6 +518,7 @@ FloatingWindow {
                                         win.sec === "mem" ? win.bytes(win.memUsed, 1024).n :
                                         win.sec === "disk" ? win.bytes(win.s.disk.read + win.s.disk.write).n :
                                         win.sec === "net" ? win.bytes(win.s.net.rx).n :
+                                        win.sec === "power" ? (win.s.power.totalMeasured ? "" : "≈ ") + win.fmt(win.s.power.wall, 0) :
                                         String(win.s.battery.capacity)
                                     color: Theme.text
                                     font { family: Theme.ui; pixelSize: 40; weight: Font.DemiBold; features: { "tnum": 1 } }
@@ -499,7 +528,8 @@ FloatingWindow {
                                     text: !win.s ? "" :
                                         win.sec === "mem" ? win.bytes(win.memUsed, 1024).u + " de " + win.memStr(win.memTotal) :
                                         win.sec === "disk" ? win.bytes(win.s.disk.read + win.s.disk.write).u + "/s" :
-                                        win.sec === "net" ? win.bytes(win.s.net.rx).u + "/s de bajada" : "%"
+                                        win.sec === "net" ? win.bytes(win.s.net.rx).u + "/s de bajada" :
+                                        win.sec === "power" ? (win.s.power.totalMeasured ? "W, medido por la batería" : win.s.power.laptop ? "W en el enchufe" : "W en el enchufe") : "%"
                                     color: Theme.dim; font { family: Theme.ui; pixelSize: 18; weight: Font.Medium }
                                 }
                             }
@@ -514,7 +544,8 @@ FloatingWindow {
                                     win.sec === "gpu" ? win.s.gpu.name :
                                     win.sec === "mem" ? "Memoria del sistema" :
                                     win.sec === "disk" ? (win.s.disk.devices ? "Discos: " + win.s.disk.devices : "Sin disco: sistema en vivo") :
-                                    win.sec === "net" ? (win.s.net.ifaces || "Sin conexión") : "Batería"
+                                    win.sec === "net" ? (win.s.net.ifaces || "Sin conexión") :
+                                    win.sec === "power" ? "Medido " + win.wStr(win.pwMeasured) + " · estimado " + win.wStr(Math.max(0, win.pwEstimated)) : "Batería"
                                 color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.DemiBold }
                             }
                             Text {
@@ -525,6 +556,7 @@ FloatingWindow {
                                     win.sec === "mem" ? win.fmt(win.memPct, 0) + " % en uso" :
                                     win.sec === "disk" ? "lectura y escritura" :
                                     win.sec === "net" ? (win.s.net.ip ? "IP " + win.s.net.ip : "") :
+                                    win.sec === "power" ? "Hoy " + win.whStr(win.s.power.today.wh) + (Prefs.data.kwhPrice > 0 ? " · " + win.costStr(win.s.power.today.wh) : "") :
                                     win.batStatus(win.s.battery.status)
                                 color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12.5) }
                             }
@@ -546,22 +578,23 @@ FloatingWindow {
                             id: bigGraph
                             anchors { fill: parent; margins: 1 }
                             max: graphBox.pct ? 100 : 0
-                            floor: 1024 * 16
+                            floor: win.sec === "power" ? 20 : 1024 * 16
                             series: win.sec === "cpu" ? [{ values: win.hist.cpu, color: Theme.accent }] :
                                     win.sec === "gpu" ? [{ values: win.hist.gpu, color: Theme.accent }] :
                                     win.sec === "mem" ? [{ values: win.hist.mem, color: Theme.accent }] :
                                     win.sec === "disk" ? [{ values: win.hist.rd, color: Theme.accent }, { values: win.hist.wr, color: Theme.second }] :
                                     win.sec === "net" ? [{ values: win.hist.rx, color: Theme.accent }, { values: win.hist.tx, color: Theme.second }] :
+                                    win.sec === "power" ? [{ values: win.hist.pw, color: Theme.accent }, { values: win.hist.pwm, color: Theme.second }] :
                                     [{ values: win.hist.bat, color: Theme.accent }]
                         }
                         Text {
                             anchors { right: parent.right; rightMargin: 10; top: parent.top; topMargin: 6 }
-                            text: graphBox.pct ? "100 %" : win.rateStr(bigGraph.peak)
+                            text: graphBox.pct ? "100 %" : win.sec === "power" ? win.fmt(bigGraph.peak, 0) + " W" : win.rateStr(bigGraph.peak)
                             color: Theme.dim; font { family: Theme.mono; pixelSize: Theme.px(11) }
                         }
                         Text {
                             anchors { right: parent.right; rightMargin: 10; bottom: parent.verticalCenter; bottomMargin: 3 }
-                            text: graphBox.pct ? "50 %" : win.rateStr(bigGraph.peak / 2)
+                            text: graphBox.pct ? "50 %" : win.sec === "power" ? win.fmt(bigGraph.peak / 2, 0) + " W" : win.rateStr(bigGraph.peak / 2)
                             color: Theme.dim; font { family: Theme.mono; pixelSize: Theme.px(11) }
                         }
                     }
@@ -705,6 +738,127 @@ FloatingWindow {
                         topPadding: 18; spacing: 8
                         Label { text: "Últimas 24 horas" }
                         BatteryChart { width: parent.width; height: 150; hours: 24 }
+                    }
+
+                    // Consumo: cifras, reparto por componente y precio del kWh
+                    Stats {
+                        visible: win.sec === "power"
+                        Stat { width: parent.cw; label: win.hasPower && win.s.power.totalMeasured ? "Total (batería)" : "En el enchufe"; dot: Theme.accent; value: win.hasPower ? (win.s.power.totalMeasured ? "" : "≈ ") + win.wStr(win.s.power.wall) : "—" }
+                        Stat { width: parent.cw; label: "Medido con sensores"; dot: Theme.second; value: win.hasPower ? win.wStr(win.pwMeasured) : "—" }
+                        Stat { width: parent.cw; label: "Media 60 s"; value: { const r = win.rev; return win.hist.pw.length ? win.wStr(win.avg(win.hist.pw)) : "—"; } }
+                        Stat { width: parent.cw; label: "Máximo 60 s"; value: { const r = win.rev; return win.hist.pw.length ? win.wStr(Math.max.apply(null, win.hist.pw)) : "—"; } }
+                        Stat { width: parent.cw; label: "Hoy"; value: win.hasPower ? win.whStr(win.s.power.today.wh) : "—" }
+                        Stat { width: parent.cw; label: "Coste hoy"; value: !win.hasPower ? "—" : Prefs.data.kwhPrice > 0 ? win.costStr(win.s.power.today.wh) : "Pon el precio abajo" }
+                        Stat { width: parent.cw; label: win.monthDays > 1 ? "Últimos " + win.monthDays + " días" : "Desde que se mide"; value: win.hasPower ? win.whStr(win.monthWh) : "—" }
+                        Stat { width: parent.cw; label: "Coste " + (win.monthDays > 1 ? win.monthDays + " días" : "total"); value: !win.hasPower ? "—" : Prefs.data.kwhPrice > 0 ? win.costStr(win.monthWh) : "—" }
+                    }
+                    Column {
+                        visible: win.sec === "power" && win.hasPower
+                        width: parent.width
+                        topPadding: 22; spacing: 2
+                        Label { text: "Por componente"; bottomPadding: 6 }
+                        Repeater {
+                            model: win.hasPower ? win.s.power.parts : []
+                            Item {
+                                id: prow
+                                required property var modelData
+                                readonly property real share: win.s && win.s.power.wall > 0 ? modelData.w / win.s.power.wall : 0
+                                width: parent.width; height: 50
+                                Accessible.role: Accessible.StaticText
+                                Accessible.name: modelData.name + ": " + win.wStr(modelData.w) + ", " + win.srcLabel(modelData.src)
+                                Column {
+                                    anchors { left: parent.left; right: pval.left; rightMargin: 16; top: parent.top; topMargin: 4 }
+                                    spacing: 2
+                                    Row {
+                                        spacing: 8
+                                        Text { text: prow.modelData.name; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13.5); weight: Font.DemiBold } }
+                                        Rectangle {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            readonly property color c: prow.modelData.src === "medido" ? Theme.accent : prow.modelData.src === "reparto" ? Theme.second : Theme.dim
+                                            width: tag.implicitWidth + 12; height: 18; radius: 6
+                                            color: Theme.alpha(c, 0.14)
+                                            Text { id: tag; anchors.centerIn: parent; text: win.srcLabel(prow.modelData.src); color: parent.c; font { family: Theme.ui; pixelSize: Theme.px(11); weight: Font.DemiBold } }
+                                        }
+                                    }
+                                    Text {
+                                        width: parent.width; elide: Text.ElideRight
+                                        text: {
+                                            const m = prow.modelData, bits = [];
+                                            if (m.kind) bits.push(m.kind + (m.util > 0.005 ? " · " + win.fmt(m.util * 100, 0) + " % ocupado" : " · en reposo"));
+                                            if (m.info) bits.push(m.info);
+                                            if (m.detail) for (const k in m.detail) bits.push(k + " " + win.wStr(m.detail[k]));
+                                            if (m.limit) bits.push("límite " + win.fmt(m.limit, 0) + " W");
+                                            if (m.asleep) bits.push("apagada para ahorrar");
+                                            const wh = win.s.power.today.parts[m.id];
+                                            if (wh !== undefined) bits.push("hoy " + win.whStr(wh));
+                                            return bits.join(" · ");
+                                        }
+                                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12); features: { "tnum": 1 } }
+                                    }
+                                }
+                                Text {
+                                    id: pval
+                                    anchors { right: parent.right; top: parent.top; topMargin: 4 }
+                                    width: 80; horizontalAlignment: Text.AlignRight
+                                    text: (prow.modelData.src === "estimado" ? "≈ " : "") + win.wStr(prow.modelData.w)
+                                    color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.DemiBold; features: { "tnum": 1 } }
+                                }
+                                ClippingRectangle {
+                                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 6 }
+                                    height: 4; radius: 2
+                                    color: Theme.alpha(Theme.text, Theme.contrast ? 0.2 : 0.06)
+                                    Rectangle {
+                                        width: parent.width * Math.max(0, Math.min(1, prow.share)); height: parent.height
+                                        color: prow.modelData.src === "medido" ? Theme.accent : Theme.alpha(Theme.accent, 0.35)
+                                        Behavior on width { NumberAnimation { duration: Theme.dur(300) } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    // precio del kWh (para el coste), y de dónde salen las cifras
+                    Column {
+                        visible: win.sec === "power" && win.hasPower
+                        width: parent.width
+                        topPadding: 18; spacing: 10
+                        Row {
+                            spacing: 10
+                            Label { anchors.verticalCenter: parent.verticalCenter; text: "Precio del kWh" }
+                            Rectangle {
+                                width: 90; height: 32; radius: 8
+                                color: Theme.alpha(Theme.text, 0.06)
+                                border { width: priceInput.activeFocus || Theme.contrast ? 1 : 0; color: priceInput.activeFocus ? Theme.accent : Theme.border }
+                                TextInput {
+                                    id: priceInput
+                                    anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
+                                    verticalAlignment: TextInput.AlignVCenter
+                                    horizontalAlignment: TextInput.AlignRight
+                                    clip: true
+                                    color: Theme.text; selectionColor: Theme.alpha(Theme.accent, 0.4); selectedTextColor: Theme.text
+                                    font { family: Theme.ui; pixelSize: Theme.px(13.5); features: { "tnum": 1 } }
+                                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                                    validator: RegularExpressionValidator { regularExpression: /^\d{0,2}([.,]\d{0,4})?$/ }
+                                    Accessible.role: Accessible.EditableText
+                                    Accessible.name: "Precio del kilovatio hora, en euros"
+                                    text: Prefs.data.kwhPrice > 0 ? win.fmt(Prefs.data.kwhPrice, 3).replace(/0+$/, "").replace(/,$/, ",0") : ""
+                                    function save() {
+                                        const v = parseFloat(text.replace(",", "."));
+                                        Prefs.data.kwhPrice = isFinite(v) && v > 0 ? v : 0;
+                                    }
+                                    onEditingFinished: save()
+                                    Text { visible: !parent.text && !parent.activeFocus; anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: "0,15"; color: Theme.dim; font: parent.font }
+                                }
+                            }
+                            Label { anchors.verticalCenter: parent.verticalCenter; text: "€ · está en tu factura de la luz" }
+                        }
+                        Text {
+                            width: parent.width
+                            wrapMode: Text.Wrap
+                            text: win.hasPower && win.s.power.totalMeasured
+                                ? "Con batería, el total lo mide la propia batería. El procesador y la gráfica tienen sensor; lo que queda se reparte entre los demás componentes según lo que suele gastar cada uno."
+                                : "El procesador y la gráfica tienen sensor. La memoria, los discos, la placa y " + (win.hasPower && win.s.power.laptop ? "el cargador" : "la fuente") + " no lo tienen: se estiman con valores típicos según la actividad, así que el total es aproximado. Para saberlo exacto hace falta un medidor en el enchufe."
+                            color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) }
+                        }
                     }
                 }
             }

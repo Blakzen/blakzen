@@ -1,0 +1,506 @@
+#!/usr/bin/python3 -I
+"""bzn-energia — consumo en vatios de cada componente del equipo (servicio bzn-energia.service).
+
+Corre como root porque el contador de energía del procesador (RAPL, /sys/class/powercap) solo lo
+lee root desde el ataque Platypus (CVE-2020-8694), que adivina datos a partir de lecturas muy
+finas del consumo. Aquí se lee cada segundo y solo sale la media de ese segundo: con esa
+resolución no sirve para el ataque, y el resto del sistema no necesita permisos.
+
+Cada segundo deja en /run/blakzen-energia/energia.json (lo lee bzn-stats para el Monitor):
+  parts   cada componente con sus vatios y de dónde salen: «medido» (sensor) o «estimado»
+  dc      la suma de los componentes; wall, lo que se calcula en el enchufe (con la fuente)
+  today   energía de hoy (Wh, total y por componente); days, los totales de los últimos días
+Los días se guardan en /var/lib/blakzen/energia/dias.json.
+
+Lo que se mide: procesador (RAPL), gráficas NVIDIA (nvidia-smi) y AMD (hwmon) y, en un portátil
+con batería, el total del equipo. Lo demás no tiene sensor y se estima con valores típicos:
+memoria por módulo, discos según su actividad, placa y ventiladores, pantalla del portátil y
+las pérdidas de la fuente según su carga.
+"""
+import glob, json, os, signal, subprocess, sys, threading, time
+
+RUN = "/run/blakzen-energia/energia.json"
+STATE = "/var/lib/blakzen/energia/dias.json"
+INTERVAL = 1.0
+KEEP_DAYS = 60
+
+
+def read(path, default=""):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return default
+
+
+def readint(path, default=None):
+    try:
+        return int(read(path))
+    except ValueError:
+        return default
+
+
+def write_atomic(path, data, mode=0o644):
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(data)
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
+
+
+# ── procesador: RAPL ─────────────────────────────────────────
+class Rapl:
+    """Paquetes (package-N) y, dentro, núcleos (core), gráfica integrada (uncore) y memoria (dram)."""
+
+    def __init__(self):
+        self.domains = []          # (ruta, nombre, paquete al que pertenece)
+        for d in sorted(glob.glob("/sys/class/powercap/intel-rapl:*")):
+            name = read(d + "/name")
+            if not os.access(d + "/energy_uj", os.R_OK) or not name:
+                continue
+            parent = os.path.basename(d).count(":") == 1
+            self.domains.append({"path": d, "name": name, "top": parent,
+                                 "max": readint(d + "/max_energy_range_uj", 2 ** 32), "last": None})
+        self.ok = any(d["top"] and d["name"].startswith("package") for d in self.domains)
+        # potencia sostenida de serie (PL1) del primer paquete: sirve para dimensionar la fuente
+        self.pl1 = 0
+        for d in self.domains:
+            if d["top"]:
+                self.pl1 = (readint(d["path"] + "/constraint_0_power_limit_uw", 0) or 0) / 1e6
+                break
+
+    def sample(self, dt):
+        out = {}
+        for d in self.domains:
+            e = readint(d["path"] + "/energy_uj")
+            if e is None:
+                continue
+            last, d["last"] = d["last"], e
+            if last is None:
+                continue
+            diff = e - last if e >= last else e + d["max"] - last   # el contador da la vuelta
+            w = diff / 1e6 / dt
+            key = "package" if d["top"] and d["name"].startswith("package") else d["name"]
+            out[key] = out.get(key, 0) + w
+        return out
+
+
+# ── uso de CPU (para estimar la CPU sin RAPL y la memoria) ───
+class CpuUse:
+    def __init__(self):
+        self.last = None
+
+    def sample(self):
+        f = read("/proc/stat").split("\n", 1)[0].split()[1:]
+        v = [int(x) for x in f]
+        total, idle = sum(v), v[3] + v[4]
+        last, self.last = self.last, (total, idle)
+        if not last or total == last[0]:
+            return 0.0
+        return max(0.0, min(1.0, 1 - (idle - last[1]) / (total - last[0])))
+
+
+# ── gráficas ─────────────────────────────────────────────────
+def pci_name(addr):
+    try:
+        out = subprocess.run(["lspci", "-s", addr], capture_output=True, text=True, timeout=3).stdout
+        name = out.split(": ", 1)[1].strip() if ": " in out else ""
+        name = name.split(" (rev")[0]
+        # «NVIDIA Corporation AD104 [GeForce RTX 4070 SUPER]» → lo de los corchetes
+        if "[" in name and "]" in name:
+            name = name[name.rfind("[") + 1:name.rfind("]")]
+        return name
+    except Exception:
+        return ""
+
+
+class Nvidia:
+    """nvidia-smi. En un sobremesa (la gráfica no se duerme sola) queda uno en bucle; en un portátil
+    con gráfica que se apaga sola, se pregunta cada 5 s y solo si ya está despierta: preguntar la
+    despertaría y gastaría batería."""
+
+    def __init__(self):
+        self.devices = []          # rutas PCI de las gráficas NVIDIA
+        for d in glob.glob("/sys/bus/pci/devices/*"):
+            if read(d + "/vendor") == "0x10de" and read(d + "/class")[:6] in ("0x0300", "0x0302"):
+                self.devices.append(d)
+        self.ok = bool(self.devices) and bool(_which("nvidia-smi"))
+        self.values = {}           # índice → (nombre, vatios, tope)
+        self.lock = threading.Lock()
+        self.always_on = self.ok and all(read(d + "/power/control") == "on" for d in self.devices)
+        self.next_poll = 0
+        if self.ok and self.always_on:
+            threading.Thread(target=self._loop, daemon=True).start()
+
+    QUERY = ["--query-gpu=index,name,power.draw,power.limit", "--format=csv,noheader,nounits"]
+
+    def _parse(self, line):
+        f = [x.strip() for x in line.split(",")]
+        if len(f) < 4 or not f[0].isdigit():
+            return
+        try:
+            w = float(f[2])
+        except ValueError:
+            return
+        try:
+            lim = float(f[3])
+        except ValueError:
+            lim = 0
+        with self.lock:
+            self.values[int(f[0])] = (f[1], w, lim, time.monotonic())
+
+    def _loop(self):
+        while True:
+            try:
+                p = subprocess.Popen(["nvidia-smi", *self.QUERY, "-lms", "1000"], stdout=subprocess.PIPE,
+                                     stderr=subprocess.DEVNULL, text=True)
+                for line in p.stdout:
+                    self._parse(line)
+                p.wait()
+            except Exception:
+                pass
+            time.sleep(10)         # el controlador se recarga (actualización): se vuelve a intentar
+
+    def sample(self):
+        if not self.ok:
+            return []
+        if not self.always_on:
+            awake = any(read(d + "/power/runtime_status") == "active" for d in self.devices)
+            if not awake:
+                return [{"name": "Gráfica NVIDIA", "w": 0.0, "limit": 0, "asleep": True}]
+            if time.monotonic() >= self.next_poll:
+                self.next_poll = time.monotonic() + 5
+                try:
+                    out = subprocess.run(["nvidia-smi", *self.QUERY], capture_output=True, text=True, timeout=4).stdout
+                    for line in out.splitlines():
+                        self._parse(line)
+                except Exception:
+                    pass
+        now = time.monotonic()
+        with self.lock:
+            return [{"name": n, "w": w, "limit": lim} for _, (n, w, lim, t) in sorted(self.values.items())
+                    if now - t < 15]
+
+
+class AmdGpu:
+    def __init__(self):
+        self.devices = []
+        for d in sorted(glob.glob("/sys/class/drm/card[0-9]*/device")):
+            if read(d + "/vendor") != "0x1002":
+                continue
+            hw = glob.glob(d + "/hwmon/hwmon*/power1_average") + glob.glob(d + "/hwmon/hwmon*/power1_input")
+            if not hw:
+                continue
+            addr = os.path.basename(os.path.realpath(d))
+            cap = glob.glob(d + "/hwmon/hwmon*/power1_cap")
+            self.devices.append({"path": hw[0], "name": pci_name(addr) or "Gráfica AMD",
+                                 "limit": (readint(cap[0], 0) / 1e6) if cap else 0})
+        # la misma gráfica puede aparecer dos veces (card0 y card1 de la misma tarjeta)
+        seen, uniq = set(), []
+        for d in self.devices:
+            if d["path"] not in seen:
+                seen.add(d["path"]); uniq.append(d)
+        self.devices = uniq
+
+    def sample(self):
+        out = []
+        for d in self.devices:
+            v = readint(d["path"])
+            if v is not None:
+                out.append({"name": d["name"], "w": v / 1e6, "limit": d["limit"]})
+        return out
+
+
+def _which(cmd):
+    for p in os.environ.get("PATH", "/usr/bin:/bin").split(":"):
+        if os.access(os.path.join(p, cmd), os.X_OK):
+            return os.path.join(p, cmd)
+    return ""
+
+
+# ── memoria: módulos por la tabla DMI (tipo 17) ──────────────
+def memory_modules():
+    """[(tipo, tamaño en MB)] de los módulos instalados. Tipos DMI: 0x18 DDR3, 0x1A DDR4, 0x22 DDR5,
+    0x1B/0x1D/0x23 LPDDR3/4/5 (soldada, típica de portátil)."""
+    mods = []
+    for e in glob.glob("/sys/firmware/dmi/entries/17-*/raw"):
+        try:
+            with open(e, "rb") as f:
+                raw = f.read()
+        except OSError:
+            continue
+        if len(raw) < 0x13:
+            continue
+        size = int.from_bytes(raw[0x0C:0x0E], "little")
+        if size in (0, 0xFFFF):
+            continue
+        if size == 0x7FFF and len(raw) >= 0x20:
+            size = int.from_bytes(raw[0x1C:0x20], "little")
+        elif size & 0x8000:
+            size = (size & 0x7FFF) // 1024
+        mods.append((raw[0x12], size))
+    if not mods:
+        # sin tabla DMI (máquina virtual, o sin root): por los sensores de los módulos, o dos de DDR4
+        names = [read(h) for h in glob.glob("/sys/class/hwmon/hwmon*/name")]
+        ddr5 = names.count("spd5118")
+        mods = [(0x22, 0)] * ddr5 if ddr5 else [(0x1A, 0)] * (names.count("ee1004") + names.count("jc42") or 2)
+    return mods
+
+
+MEM_W = {0x18: (1.5, 3.0), 0x1A: (1.5, 3.5), 0x22: (2.0, 4.5),     # (reposo, en uso) por módulo
+         0x1B: (0.4, 1.2), 0x1D: (0.4, 1.2), 0x23: (0.3, 1.0), 0x1E: (0.4, 1.2)}
+MEM_NAME = {0x18: "DDR3", 0x1A: "DDR4", 0x22: "DDR5", 0x1B: "LPDDR3", 0x1D: "LPDDR4", 0x1E: "LPDDR4", 0x23: "LPDDR5"}
+
+
+# ── discos: actividad por /proc/diskstats ────────────────────
+class Disks:
+    # (reposo, a pleno uso) en vatios
+    KIND_W = {"nvme": (0.6, 5.0), "ssd": (0.4, 2.8), "hdd": (4.0, 6.5)}
+    KIND_NAME = {"nvme": "SSD NVMe", "ssd": "SSD", "hdd": "Disco duro"}
+
+    def __init__(self):
+        self.disks = {}
+        for b in sorted(glob.glob("/sys/block/*")):
+            dev = os.path.basename(b)
+            if not (dev.startswith(("sd", "nvme", "hd", "mmcblk")) and os.path.exists(b + "/device")):
+                continue
+            if read(b + "/removable") == "1" or "/usb" in os.path.realpath(b):
+                continue           # memorias y discos USB: se alimentan del puerto, no se cuentan
+            if read(b + "/size", "0") == "0":
+                continue
+            kind = "nvme" if dev.startswith("nvme") else "hdd" if read(b + "/queue/rotational") == "1" else "ssd"
+            model = read(b + "/device/model") or read(b + "/device/name")
+            self.disks[dev] = {"kind": kind, "model": " ".join(model.split()), "busy": None}
+
+    def sample(self, dt):
+        stats = {}
+        for line in read("/proc/diskstats").splitlines():
+            f = line.split()
+            if len(f) > 12 and f[2] in self.disks:
+                stats[f[2]] = int(f[12])           # milisegundos ocupado
+        out = []
+        for dev, d in self.disks.items():
+            ms = stats.get(dev)
+            util = 0.0
+            if ms is not None and d["busy"] is not None:
+                util = max(0.0, min(1.0, (ms - d["busy"]) / 1000 / dt))
+            d["busy"] = ms
+            idle, full = self.KIND_W[d["kind"]]
+            out.append({"id": "disk:" + dev, "name": d["model"] or self.KIND_NAME[d["kind"]],
+                        "kind": self.KIND_NAME[d["kind"]], "w": idle + (full - idle) * util, "util": util})
+        return out
+
+
+# ── batería y pantalla (portátiles) ──────────────────────────
+def battery():
+    for b in glob.glob("/sys/class/power_supply/BAT*"):
+        if read(b + "/present", "1") != "1":
+            continue
+        st = read(b + "/status")
+        p = readint(b + "/power_now")
+        if p is None:
+            i, v = readint(b + "/current_now"), readint(b + "/voltage_now")
+            p = i * v / 1e6 if i is not None and v is not None else None
+        return {"status": st, "w": abs(p) / 1e6 if p is not None else None}
+    return None
+
+
+def backlight():
+    for b in glob.glob("/sys/class/backlight/*"):
+        m, v = readint(b + "/max_brightness", 0), readint(b + "/actual_brightness")
+        if m and v is not None:
+            return v / m
+    return None
+
+
+def fans_spinning():
+    n, sensors = 0, False
+    for f in glob.glob("/sys/class/hwmon/hwmon*/fan*_input"):
+        sensors = True
+        if (readint(f, 0) or 0) > 0:
+            n += 1
+    return n if sensors else None
+
+
+# ── fuente de alimentación ───────────────────────────────────
+PSU_SIZES = [450, 550, 650, 750, 850, 1000, 1200, 1600]
+# rendimiento de una fuente 80 Plus Gold a 230 V según la carga
+PSU_CURVE = [(0.0, 0.55), (0.02, 0.65), (0.05, 0.78), (0.10, 0.85), (0.20, 0.89), (0.50, 0.91), (1.0, 0.88)]
+
+
+def psu_efficiency(load):
+    load = max(0.0, min(1.0, load))
+    for (x0, y0), (x1, y1) in zip(PSU_CURVE, PSU_CURVE[1:]):
+        if load <= x1:
+            return y0 + (y1 - y0) * (load - x0) / (x1 - x0)
+    return PSU_CURVE[-1][1]
+
+
+def psu_size(gpu_limit, cpu_pl1):
+    """La fuente no se puede leer: se supone la que montaría quien arma el equipo, con margen."""
+    need = (gpu_limit + max(cpu_pl1, 65) + 100) * 1.3
+    return next((s for s in PSU_SIZES if s >= need), PSU_SIZES[-1])
+
+
+# ── días guardados ───────────────────────────────────────────
+class Days:
+    def __init__(self):
+        self.days = {}
+        try:
+            with open(STATE) as f:
+                self.days = json.load(f)
+        except (OSError, ValueError):
+            pass
+        self.dirty = 0
+
+    def add(self, parts, wall, dt):
+        today = time.strftime("%Y-%m-%d")
+        d = self.days.setdefault(today, {"wh": 0.0, "parts": {}})
+        d["wh"] += wall * dt / 3600
+        for p in parts:
+            d["parts"][p["id"]] = d["parts"].get(p["id"], 0.0) + p["w"] * dt / 3600
+        self.dirty += 1
+        return today, d
+
+    def save(self, force=False):
+        if not force and self.dirty < 60:
+            return
+        for k in sorted(self.days)[:-KEEP_DAYS]:
+            del self.days[k]
+        try:
+            os.makedirs(os.path.dirname(STATE), exist_ok=True)
+            write_atomic(STATE, json.dumps(self.days, separators=(",", ":")))
+            self.dirty = 0
+        except OSError as e:
+            print("bzn-energia: no se pueden guardar los días:", e, file=sys.stderr)
+
+
+def main():
+    rapl, cpu_use, nv, amd, disks = Rapl(), CpuUse(), Nvidia(), AmdGpu(), Disks()
+    mods = memory_modules()
+    mem_type = max(set(t for t, _ in mods), key=[t for t, _ in mods].count)
+    days = Days()
+    laptop = battery() is not None
+    gpu_limit = 0
+    psu = None
+    os.makedirs(os.path.dirname(RUN), exist_ok=True)
+
+    def stop(*_):
+        days.save(force=True)
+        sys.exit(0)
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+
+    rapl.sample(INTERVAL)
+    cpu_use.sample()
+    disks.sample(INTERVAL)
+    last = time.monotonic()
+    while True:
+        time.sleep(INTERVAL - (time.monotonic() - last) % INTERVAL)
+        now = time.monotonic()
+        dt, last = now - last, now
+        if dt <= 0 or dt > 30:     # vuelta de una suspensión: esa muestra no vale
+            rapl.sample(dt or 1); cpu_use.sample(); disks.sample(dt or 1)
+            continue
+
+        parts = []
+        util = cpu_use.sample()
+        r = rapl.sample(dt)
+        # procesador
+        if "package" in r:
+            p = {"id": "cpu", "name": "Procesador", "w": r["package"], "src": "medido"}
+            if "core" in r:
+                p["detail"] = {"núcleos": r["core"]}
+            if "uncore" in r:
+                p.setdefault("detail", {})["gráfica integrada"] = r["uncore"]
+            parts.append(p)
+        else:
+            base, top = (2.0, 25.0) if laptop else (8.0, 65.0)
+            parts.append({"id": "cpu", "name": "Procesador", "w": base + (top - base) * util, "src": "estimado"})
+        # gráficas
+        gpus = nv.sample() + amd.sample()
+        for i, g in enumerate(gpus):
+            parts.append({"id": "gpu%d" % i, "name": g["name"], "w": g["w"], "src": "medido",
+                          **({"limit": g["limit"]} if g.get("limit") else {}),
+                          **({"asleep": True} if g.get("asleep") else {})})
+            gpu_limit = max(gpu_limit, g.get("limit") or 0)
+        # memoria: medida si el procesador la da (dram), si no por módulo
+        if "dram" in r:
+            parts.append({"id": "mem", "name": "Memoria", "w": r["dram"], "src": "medido"})
+        else:
+            idle, busy = MEM_W.get(mem_type, (1.5, 3.5))
+            n = len(mods)
+            total_gb = sum(s for _, s in mods) / 1024
+            parts.append({"id": "mem", "name": "Memoria", "w": n * (idle + (busy - idle) * util), "src": "estimado",
+                          "info": "%d × %s%s" % (n, MEM_NAME.get(mem_type, "DDR"),
+                                                ", %s GB" % round(total_gb) if total_gb else "")})
+        # discos
+        for d in disks.sample(dt):
+            parts.append({**d, "src": "estimado"})
+        # placa, ventiladores y lo demás
+        cpu_w = parts[0]["w"]
+        fans = fans_spinning()
+        if laptop:
+            bl = backlight()
+            if bl is not None:
+                parts.append({"id": "screen", "name": "Pantalla", "w": 1.0 + 5.0 * bl, "src": "estimado",
+                              "info": "brillo al %d %%" % round(bl * 100)})
+            parts.append({"id": "board", "name": "Placa, red y resto", "w": 3.0 + 0.08 * cpu_w, "src": "estimado"})
+        else:
+            nfans = fans if fans is not None else 3
+            parts.append({"id": "board", "name": "Placa, ventiladores y resto",
+                          "w": 6.0 + 3.0 + 1.5 * nfans + 0.10 * cpu_w, "src": "estimado",
+                          "info": "chipset, %d ventilador%s, USB, red y pérdidas de la placa" % (nfans, "" if nfans == 1 else "es")})
+
+        dc = sum(p["w"] for p in parts)
+        bat = battery()
+        total_measured = False
+        if bat and bat["status"] == "Discharging" and bat["w"]:
+            # con batería, el total está medido: lo que no se mide se reparte por diferencia
+            measured = sum(p["w"] for p in parts if p["src"] == "medido")
+            rest = [p for p in parts if p["src"] != "medido"]
+            est = sum(p["w"] for p in rest)
+            left = max(0.0, bat["w"] - measured)
+            for p in rest:
+                p["w"] = left * p["w"] / est if est else 0
+                p["src"] = "reparto"
+            dc = bat["w"]
+            wall = dc
+            total_measured = True
+        elif laptop:
+            if bat and bat["status"] == "Charging" and bat["w"]:
+                parts.append({"id": "charge", "name": "Carga de la batería", "w": bat["w"], "src": "medido"})
+                dc += bat["w"]
+            wall = dc / 0.88   # el cargador
+            parts.append({"id": "psu", "name": "Cargador", "w": wall - dc, "src": "estimado"})
+        else:
+            if psu is None or gpu_limit and psu < psu_size(gpu_limit, rapl.pl1):
+                psu = psu_size(gpu_limit, rapl.pl1)
+            eff = psu_efficiency(dc / psu)
+            wall = dc / eff
+            parts.append({"id": "psu", "name": "Pérdidas de la fuente", "w": wall - dc, "src": "estimado",
+                          "info": "fuente supuesta de %d W 80 Plus Gold, %d %% de rendimiento" % (psu, round(eff * 100))})
+
+        today, d = days.add(parts, wall, dt)
+        days.save()
+        recent = {k: round(v["wh"], 1) for k, v in sorted(days.days.items())[-30:]}
+        out = {
+            "t": round(time.time(), 1),
+            "laptop": laptop,
+            "totalMeasured": total_measured,
+            "dc": round(dc, 2),
+            "wall": round(wall, 2),
+            "parts": [{**p, "w": round(p["w"], 2),
+                       **({"detail": {k: round(v, 2) for k, v in p["detail"].items()}} if "detail" in p else {})}
+                      for p in parts],
+            "today": {"date": today, "wh": round(d["wh"], 2), "parts": {k: round(v, 2) for k, v in d["parts"].items()}},
+            "days": recent,
+        }
+        try:
+            write_atomic(RUN, json.dumps(out, ensure_ascii=False, separators=(",", ":")) + "\n")
+        except OSError as e:
+            print("bzn-energia:", e, file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

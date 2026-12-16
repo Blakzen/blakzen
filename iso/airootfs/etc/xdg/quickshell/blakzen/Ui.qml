@@ -36,7 +36,7 @@ Singleton {
     property bool launcherOpen: false
     property bool monitorOpen: false
     property string monitorTab: "perf"        // perf | procs
-    property string monitorSection: "cpu"     // cpu | gpu | mem | disk | net | bat
+    property string monitorSection: "cpu"     // cpu | gpu | mem | disk | net | bat | power
     property bool installerOpen: false
     property bool settingsOpen: false
     property bool storeOpen: false

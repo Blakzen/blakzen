@@ -166,6 +166,15 @@ function gpu(    line, f, cmd, t) {
         line, first(amdPath "/mem_info_vram_used"), first(amdPath "/mem_info_vram_total"), t ~ /^[0-9]/ ? num(t / 1000) : "null", esc(amdName))
 }
 
+# ── consumo en vatios por componente: lo calcula el servicio bzn-energia (como root, por el contador
+# del procesador) y deja cada segundo una línea JSON; si no corre o lleva rato sin escribir, sin dato
+function power(    line, t) {
+    line = first("/run/blakzen-energia/energia.json")
+    if (line !~ /^\{"t":[0-9.]+,/) return "null"
+    t = line; sub(/^\{"t":/, "", t); sub(/,.*/, "", t)
+    return (systime() - t < 10) ? line : "null"
+}
+
 # Dueño del proceso (uid real). Se guarda: cambia poco (se relee cada diez muestras).
 function owner(pid,    line, f, path) {
     if ((pid in uids) && tick % 10) return uids[pid]
@@ -236,9 +245,9 @@ BEGIN {
         split(first("/proc/loadavg"), la, " ")
         split(first("/proc/uptime"), up, " ")
         plist = procs()
-        printf "{\"cpu\":%s,\"cores\":[%s],\"mhz\":%.0f,\"model\":\"%s\",\"load\":[%s,%s,%s],\"uptime\":%.0f,\"running\":%d,\"procCount\":%d,\"threads\":%d,\"mem\":%s,\"net\":%s,\"disk\":%s,\"temp\":%s,\"gpu\":%s,\"battery\":%s,\"uid\":%d,\"kernel\":\"%s\",\"host\":\"%s\",\"first\":%s,\"procs\":[%s]}\n",
+        printf "{\"cpu\":%s,\"cores\":[%s],\"mhz\":%.0f,\"model\":\"%s\",\"load\":[%s,%s,%s],\"uptime\":%.0f,\"running\":%d,\"procCount\":%d,\"threads\":%d,\"mem\":%s,\"net\":%s,\"disk\":%s,\"temp\":%s,\"gpu\":%s,\"battery\":%s,\"power\":%s,\"uid\":%d,\"kernel\":\"%s\",\"host\":\"%s\",\"first\":%s,\"procs\":[%s]}\n",
             num(cpuTotal), cores, mhz, esc(model), la[1], la[2], la[3], up[1], running, procCount, threadCount,
-            mem(), net(interval), disk(interval), temp(), gpu(), battery(), PROCINFO["uid"], esc(kernel), esc(hostname),
+            mem(), net(interval), disk(interval), temp(), gpu(), battery(), power(), PROCINFO["uid"], esc(kernel), esc(hostname),
             tick == 0 ? "true" : "false", plist
         fflush()
         tick++

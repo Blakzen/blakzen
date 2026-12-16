@@ -38,5 +38,13 @@ _boot() {
 # (bzn-aspecto). También la crea tmpfiles.d/blakzen-aspecto.conf en cada arranque; aquí, para que
 # exista nada más actualizar, sin reiniciar.
 _aspecto() { install -d -m 755 /var/lib/blakzen && install -d -m 1777 /var/lib/blakzen/aspecto; }
-post_install() { _plymouth; _llavero; _boot; _aspecto; }
-post_upgrade() { _plymouth; _llavero; _boot; _aspecto; }
+# Servicio del consumo por componente (bzn-energia): va activado en el paquete (enlace en
+# multi-user.target.wants); aquí se arranca, o se reinicia con la versión nueva, sin esperar a reiniciar.
+_energia() {
+    [ -d /run/systemd/system ] || return 0
+    systemctl daemon-reload >/dev/null 2>&1
+    systemctl restart bzn-energia.service >/dev/null 2>&1
+    return 0
+}
+post_install() { _plymouth; _llavero; _boot; _aspecto; _energia; }
+post_upgrade() { _plymouth; _llavero; _boot; _aspecto; _energia; }
