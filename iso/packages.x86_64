@@ -82,3 +82,5 @@ usbutils
 vulkan-nouveau
 vulkan-intel
 vulkan-radeon
+# catálogo de apps de Arch: la Tienda ofrece instalarlas «Del sistema» (bzn-paquete)
+archlinux-appstream-data

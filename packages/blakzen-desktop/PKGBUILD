@@ -10,7 +10,8 @@ url="https://blakzen.com"
 license=(GPL-3.0-or-later)
 depends=(quickshell hyprland ddcutil blakzen-hyprbars btrfs-progs flatpak cliphist wl-clipboard slurp grim libnotify
          gst-libav gst-plugins-bad gst-plugins-ugly fwupd pacman-contrib
-         python-gobject xdg-desktop-portal-gtk greetd gnome-keyring blakzen-bench)
+         python-gobject xdg-desktop-portal-gtk greetd gnome-keyring blakzen-bench archlinux-appstream-data)
+# archlinux-appstream-data: qué apps de Flathub están también en los repositorios de Arch (Tienda, bzn-paquete)
 # gnome-keyring: el llavero (Secret Service) que piden Claude, Chrome, VS Code… para guardar sesiones y
 # contraseñas; se desbloquea al entrar con la contraseña de la cuenta (pam_gnome_keyring en greetd,
 # lo añade blakzen-desktop.install)

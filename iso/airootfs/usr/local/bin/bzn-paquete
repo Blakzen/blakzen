@@ -1,0 +1,232 @@
+#!/usr/bin/python3 -I
+# bzn-paquete · las apps de los repositorios de Arch en la Tienda («Del sistema», con pacman).
+#
+# Sin permisos:
+#   lista            las apps que hay en los repositorios (datos de archlinux-appstream-data), una por línea:
+#                      A<TAB>id<TAB>paquete<TAB>desktop<TAB>nombre<TAB>resumen<TAB>licencia
+#                    y las que están instaladas (a mano, o porque vienen con Blakzen):
+#                      I<TAB>paquete<TAB>versión<TAB>1 si viene con Blakzen (no se puede quitar)
+#                    El id es el mismo que en Flathub (org.mozilla.firefox…): así la Tienda sabe que una app
+#                    existe de las dos formas. Guarda un índice en ~/.cache/blakzen para no leer cada vez los
+#                    8 MB del catálogo.
+#
+# Como administrador (pkexec), con «LINEA texto» y «PROGRESO n» para la barra de la Tienda:
+#   instalar PAQUETE  pacman -S, sin actualizar el resto. Si la base de paquetes va por delante de lo
+#                     instalado (actualización preparada, o alguien hizo pacman -Sy), no instala: sería una
+#                     actualización a medias, lo que en Arch rompe cosas. Pide actualizar antes.
+#   quitar PAQUETE    pacman -Rns (con las dependencias que ya nadie usa). No quita las que trae Blakzen.
+#
+# Solo acepta paquetes que sean apps de escritorio del catálogo: no sirve para instalar cualquier cosa.
+import gzip, json, os, re, subprocess, sys
+import xml.etree.ElementTree as ET
+
+CATALOG = "/usr/share/swcatalog/xml"
+REPOS = ("core", "extra", "multilib")
+LANG_ATTR = "{http://www.w3.org/XML/1998/namespace}lang"
+# Las apps que vienen con Blakzen (iso/packages.x86_64; si se añade una allí, también aquí): salen como
+# «Incluida en Blakzen» y no se quitan
+INCLUDED = {"firefox", "foot", "nautilus", "loupe", "papers", "gnome-text-editor", "showtime", "decibels"}
+PKG_RE = re.compile(r"^[a-z0-9@_+][a-z0-9@._+-]*$")
+
+
+def lang():
+    for v in ("LC_ALL", "LC_MESSAGES", "LANG"):
+        if os.environ.get(v):
+            return os.environ[v].split(".")[0].split("_")[0]
+    return "es"
+
+
+def localized(comp, tag, want):
+    """El texto de <tag> en el idioma pedido si lo hay; si no, el que no lleva idioma."""
+    plain = None
+    for el in comp.findall(tag):
+        l = el.get(LANG_ATTR)
+        if l == want:
+            return (el.text or "").strip()
+        if l is None and plain is None:
+            plain = (el.text or "").strip()
+    return plain or ""
+
+
+def clean(s):
+    return re.sub(r"\s+", " ", s or "").replace("\t", " ").strip()
+
+
+def catalog_files():
+    return [p for p in (f"{CATALOG}/{r}.xml.gz" for r in REPOS) if os.path.exists(p)]
+
+
+def parse(want):
+    """[(id, paquete, desktop, nombre, resumen, licencia)] de las apps de escritorio del catálogo."""
+    out, seen = [], set()
+    for path in catalog_files():
+        with gzip.open(path) as f:
+            for _, el in ET.iterparse(f):
+                if el.tag != "component":
+                    continue
+                if el.get("type") == "desktop-application":
+                    cid = (el.findtext("id") or "").strip()
+                    pkg = (el.findtext("pkgname") or "").strip()
+                    if cid.endswith(".desktop"):
+                        cid = cid[:-8]
+                    desk = ""
+                    for la in el.findall("launchable"):
+                        if la.get("type") == "desktop-id":
+                            desk = (la.text or "").strip()
+                            break
+                    if cid and pkg and PKG_RE.match(pkg) and cid not in seen:
+                        seen.add(cid)
+                        out.append((cid, pkg, desk.removesuffix(".desktop"), clean(localized(el, "name", want)),
+                                    clean(localized(el, "summary", want)), clean(el.findtext("project_license"))))
+                el.clear()
+    return out
+
+
+def index():
+    want = lang()
+    files = catalog_files()
+    if not files:
+        return []
+    stamp = max(os.path.getmtime(p) for p in files)
+    cache = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "blakzen", "apps-sistema.json")
+    try:
+        with open(cache) as f:
+            c = json.load(f)
+        if c.get("stamp") == stamp and c.get("lang") == want and c.get("v") == 1:
+            return [tuple(a) for a in c["apps"]]
+    except (OSError, ValueError, KeyError):
+        pass
+    apps = parse(want)
+    try:
+        os.makedirs(os.path.dirname(cache), exist_ok=True)
+        tmp = cache + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump({"v": 1, "stamp": stamp, "lang": want, "apps": apps}, f)
+        os.replace(tmp, cache)
+    except OSError:
+        pass
+    return apps
+
+
+def pacman_q(*args):
+    r = subprocess.run(["pacman", "-Q", *args], capture_output=True, text=True, env={**os.environ, "LC_ALL": "C"})
+    return [l.split() for l in r.stdout.splitlines() if l.strip()]
+
+
+def cmd_lista():
+    apps = index()
+    pkgs = {a[1] for a in apps}
+    explicit = {p[0] for p in pacman_q("-e")}
+    out = sys.stdout
+    for a in apps:
+        out.write("A\t" + "\t".join(a) + "\n")
+    for name, ver in pacman_q():
+        if name in pkgs and (name in explicit or name in INCLUDED):
+            out.write(f"I\t{name}\t{ver}\t{1 if name in INCLUDED else 0}\n")
+
+
+def line(s):
+    print("LINEA " + s, flush=True)
+
+
+def in_catalog(pkg):
+    """Que el paquete sea una app de escritorio del catálogo (sin leer el índice de un usuario)."""
+    needle = f"<pkgname>{pkg}</pkgname>".encode()
+    for path in catalog_files():
+        with gzip.open(path) as f:
+            if needle in f.read():
+                return True
+    return False
+
+
+def pacman_run(args):
+    """pacman con su salida traducida a LINEA/PROGRESO; devuelve (código, salida)."""
+    p = subprocess.Popen(["stdbuf", "-oL", "pacman", *args, "--noconfirm", "--noprogressbar"],
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                         env={**os.environ, "LC_ALL": "C.UTF-8"})
+    total, n, log = 0, 0, []
+    for l in p.stdout:
+        l = l.rstrip("\n")
+        log.append(l)
+        m = re.search(r"Packages \((\d+)\)", l)
+        if m:
+            total = int(m.group(1))
+            line(f"Preparando {total} paquetes…")
+        elif re.match(r"\s*downloading ", l):
+            line("Descargando " + l.split()[-1])
+        elif re.match(r"\s*\(\s*\d+/\d+\) (installing|upgrading|removing) ", l) or re.match(r"(installing|removing) ", l):
+            n += 1
+            what = l.split(") ", 1)[-1]
+            line(("Quitando " if "removing" in what else "Instalando ") + what.split(" ", 1)[-1])
+            if total:
+                print(f"PROGRESO {min(99, n * 100 // total)}", flush=True)
+    return p.wait(), "\n".join(log)
+
+
+def check_pkg(pkg):
+    if os.geteuid() != 0:
+        line("Hace falta ser administrador")
+        sys.exit(126)
+    if not PKG_RE.match(pkg) or not in_catalog(pkg):
+        line("No es una app del catálogo")
+        sys.exit(2)
+
+
+def cmd_instalar(pkg):
+    check_pkg(pkg)
+    if os.path.exists("/system-update"):
+        line("Hay una actualización preparada: reinicia el equipo antes de instalar")
+        sys.exit(3)
+    # la base de paquetes por delante de lo instalado: instalar ahora sería una actualización a medias
+    if subprocess.run(["pacman", "-Qu"], capture_output=True, text=True).stdout.strip():
+        line("Actualiza el sistema antes de instalarla (Ajustes › Actualizaciones)")
+        sys.exit(3)
+    line("Preparando…")
+    code, log = pacman_run(["-S", "--needed", pkg])
+    if code != 0:
+        if re.search(r"failed retrieving file|404|could not resolve|target not found", log, re.I):
+            line("No está en el servidor: actualiza el sistema antes de instalarla (Ajustes › Actualizaciones)")
+        elif re.search(r"not enough free disk space", log, re.I):
+            line("No queda espacio en el disco")
+        elif re.search(r"unable to lock database", log, re.I):
+            line("Se están instalando otras cosas: inténtalo en un momento")
+        else:
+            line("pacman no pudo instalarla")
+        sys.exit(1)
+    print("PROGRESO 100", flush=True)
+
+
+def cmd_quitar(pkg):
+    check_pkg(pkg)
+    if pkg in INCLUDED:
+        line("Viene con Blakzen: no se quita")
+        sys.exit(2)
+    line("Quitando…")
+    code, log = pacman_run(["-Rns", pkg])
+    if code != 0:
+        m = re.search(r"removing \S+ breaks dependency '[^']*' required by (\S+)", log)
+        if m:
+            line(f"La necesita {m.group(1)}")
+        elif re.search(r"unable to lock database", log, re.I):
+            line("Se están instalando otras cosas: inténtalo en un momento")
+        else:
+            line("pacman no pudo quitarla")
+        sys.exit(1)
+    print("PROGRESO 100", flush=True)
+
+
+def main():
+    a = sys.argv[1:]
+    if a == ["lista"]:
+        cmd_lista()
+    elif len(a) == 2 and a[0] == "instalar":
+        cmd_instalar(a[1])
+    elif len(a) == 2 and a[0] == "quitar":
+        cmd_quitar(a[1])
+    else:
+        print("uso: bzn-paquete lista | instalar PAQUETE | quitar PAQUETE", file=sys.stderr)
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()

@@ -6,6 +6,8 @@ import QtQuick.Effects
 
 // Tienda: apps de Flathub (catálogo por su API web) instaladas con Flatpak en la cuenta del usuario,
 // así no hace falta clave de administrador. Secciones: Descubrir, categorías, Instaladas y Actualizaciones.
+// Si una app también está en los repositorios de Arch (bzn-paquete, con los datos de archlinux-appstream-data),
+// la ficha deja elegir instalarla «Del sistema» con pacman; las que trae Blakzen salen como incluidas.
 FloatingWindow {
     id: store
     title: "Tienda"
@@ -159,12 +161,20 @@ FloatingWindow {
         size = null;
         descOpen = false;
         shotOpen = "";
+        method = "flatpak";
         if (app.native || nativeApp(app.id)) { info = (app.native ? app : nativeApp(app.id)).info; if (!app.native) detail = nativeApp(app.id); return; }
         const x = new XMLHttpRequest();
         const id = app.id;
         x.onreadystatechange = () => {
-            if (x.readyState === XMLHttpRequest.DONE && x.status === 200 && store.detail && store.detail.id === id)
-                try { store.info = JSON.parse(x.responseText); } catch (e) {}
+            if (x.readyState !== XMLHttpRequest.DONE || !store.detail || store.detail.id !== id) return;
+            let d = null;
+            if (x.status === 200) try { d = JSON.parse(x.responseText); } catch (e) {}
+            // no está en Flathub (o no hay conexión): lo que dice el catálogo de Arch, si la tiene
+            const sp = store.sysApps[id];
+            if (!d && sp) d = { description: "<p>" + sp.summary.replace(/[<&]/g, c => c === "<" ? "&lt;" : "&amp;") + ".</p>"
+                + "<p>Es un paquete de los repositorios de Arch: se actualiza con el sistema, desde Ajustes › Actualizaciones.</p>",
+                project_license: sp.license, screenshots: [] };
+            if (d) store.info = d;
         };
         x.open("GET", api + "/appstream/" + id + "?locale=" + lang);
         x.send();
@@ -206,10 +216,13 @@ FloatingWindow {
     readonly property var facts: {
         if (!detail) return [];
         const f = [], inst = installed[detail.id];
-        if (size) f.push({ k: "Tamaño", v: sizeStr(size.download) + " de descarga" });
+        // el tamaño y la versión de Flathub son los del Flatpak
+        const flat = inst ? inst.via === "flatpak" : method !== "sistema";
+        if (size && flat) f.push({ k: "Tamaño", v: sizeStr(size.download) + " de descarga" });
         const rel = info && info.releases && info.releases[0] ? info.releases[0].version : "";
         if (inst && inst.version) f.push({ k: "Versión instalada", v: inst.version });
-        else if (rel) f.push({ k: "Versión", v: rel });
+        else if (rel && flat) f.push({ k: "Versión", v: rel });
+        if (inst) f.push({ k: "Origen", v: originLabel(inst) });
         if (info) f.push({ k: "Licencia", v: license(info) });
         if (detail.installs) f.push({ k: "Descargas", v: detail.installs.toLocaleString(Qt.locale("es_ES"), "f", 0) + " al mes" });
         return f;
@@ -229,6 +242,20 @@ FloatingWindow {
     property string jobError: ""
 
     function isInstalled(id) { return installed[id] !== undefined; }
+    // las que trae Blakzen no se quitan
+    function removable(id) { return isInstalled(id) && !installed[id].included; }
+    function originLabel(inst) {
+        return inst.via === "nativa" ? "Del fabricante" : inst.via === "sistema" ? (inst.included ? "Incluida en Blakzen" : "Del sistema")
+            : (inst.alsoSys ? "Flatpak (y del sistema)" : "Flatpak");
+    }
+    // la app de una fila de Instaladas o Actualizaciones (no viene de Flathub: se arma con lo que se sabe)
+    function rowApp(id) {
+        const nat = nativeApp(id);
+        if (nat) return nat;
+        const inst = installed[id] || {}, sp = sysApps[id];
+        return { id: id, name: inst.name || (sp ? sp.name : id), summary: sp ? sp.summary : "", icon: "",
+                 iconName: inst.iconName || "", dev: "", verified: false };
+    }
     function busy(id) { return (current && current.id === id) || queue.some(j => j.id === id); }
     function jobFor(id) { return current && current.id === id ? current : queue.find(j => j.id === id); }
 
@@ -240,9 +267,19 @@ FloatingWindow {
                 const m = {};
                 for (const l of text.split("\n")) {
                     const f = l.split("\t");
-                    if (f.length >= 4 && f[0]) m[f[0]] = { name: f[1], version: f[2], system: f[3] !== "user" };
+                    if (f.length >= 4 && f[0]) m[f[0]] = { name: f[1], version: f[2], system: f[3] !== "user", via: "flatpak" };
                 }
                 for (const k in store.nativeInstalled) m[k] = store.nativeInstalled[k];
+                // del sistema: solo las que salen en el lanzador (un paquete puede traer piezas ocultas)
+                for (const id in store.sysApps) {
+                    const a = store.sysApps[id], p = store.sysInstalled[a.pkg];
+                    if (!p || store.nativeApp(id)) continue;
+                    const e = DesktopEntries.byId(a.desktop || id);
+                    if (!e || e.noDisplay) continue;
+                    if (m[id]) { m[id].alsoSys = true; continue; }
+                    m[id] = { name: e.name || a.name, version: p.version, system: true, via: "sistema", pkg: a.pkg,
+                              included: p.included, desktop: a.desktop || id, iconName: e.icon || "" };
+                }
                 store.installed = m;
             }
         }
@@ -258,14 +295,38 @@ FloatingWindow {
                 for (const l of text.split("\n")) {
                     const f = l.split(" ");
                     const a = store.nativeApps.find(n => n.script === f[0]);
-                    if (a && f[1]) m[a.id] = { name: a.name, version: f[1], system: true, native: true };
+                    if (a && f[1]) m[a.id] = { name: a.name, version: f[1], system: true, native: true, via: "nativa" };
                 }
                 store.nativeInstalled = m;
-                listProc.running = true;
+                sysProc.running = true;
             }
         }
     }
+    // apps de los repositorios de Arch: el catálogo (id de Flathub → paquete) y lo instalado
+    property var sysApps: ({})       // id → { pkg, desktop, name, summary, license }
+    property var sysInstalled: ({})  // paquete → { version, included }
+    property string method: "flatpak" // cómo instalar la app abierta, si existe de las dos formas
+    Process {
+        id: sysProc
+        command: ["bzn-paquete", "lista"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const apps = {}, inst = {};
+                for (const l of text.split("\n")) {
+                    const f = l.split("\t");
+                    if (f[0] === "A" && f.length >= 7) apps[f[1]] = { pkg: f[2], desktop: f[3], name: f[4], summary: f[5], license: f[6] };
+                    else if (f[0] === "I" && f.length >= 4) inst[f[1]] = { version: f[2], included: f[3] === "1" };
+                }
+                store.sysApps = apps;
+                store.sysInstalled = inst;
+                listProc.running = true;
+            }
+        }
+        // sin bzn-paquete o sin catálogo: solo Flatpak
+        onExited: code => { if (code !== 0) listProc.running = true; }
+    }
     function refreshInstalled() { nativeProc.running = true; }
+    Timer { id: sysAgain; interval: 2500; onTriggered: store.refreshInstalled() }
 
     Process {
         id: updProc
@@ -285,10 +346,12 @@ FloatingWindow {
     }
     function checkUpdates() { checkingUpdates = true; updProc.running = true; }
 
-    function enqueue(op, id, name) {
+    // via: «sistema» para instalar con pacman; si no, Flatpak (o la nativa). Al quitar, lo que esté instalado.
+    function enqueue(op, id, name, via) {
         if (busy(id)) return;
         jobError = "";
-        queue = queue.concat([{ op: op, id: id, name: name }]);
+        if (op !== "install") via = installed[id] ? installed[id].via : "flatpak";
+        queue = queue.concat([{ op: op, id: id, name: name, via: via === "sistema" && sysApps[id] ? "sistema" : "flatpak" }]);
         next();
     }
     function next() {
@@ -300,6 +363,16 @@ FloatingWindow {
         const sys = installed[id] && installed[id].system;
         // los id de Flatpak solo llevan letras, números, «.», «_» y «-»: van tal cual en la orden
         if (id !== "*" && !/^[A-Za-z0-9._-]+$/.test(id)) { current = null; next(); return; }
+        const sp = current.via === "sistema" ? sysApps[id] : null;
+        if (sp) {
+            if (current.op === "update" || !/^[a-z0-9@_+][a-z0-9@._+-]*$/.test(sp.pkg)) { current = null; next(); return; }
+            jobOut = "";
+            Ui.authHint = current.op === "remove" ? "Para quitar " + current.name + "." : "Para instalar " + current.name + ".";
+            job.command = ["sh", "-c", "LC_ALL=C.UTF-8 exec script -qfec \"$1\" /dev/null", "sh",
+                "pkexec /usr/local/bin/bzn-paquete " + (current.op === "remove" ? "quitar " : "instalar ") + sp.pkg];
+            job.running = true;
+            return;
+        }
         const nat = nativeApp(id);
         if (nat) {
             jobOut = "";
@@ -336,11 +409,12 @@ FloatingWindow {
         onExited: code => {
             const c = store.current;
             const nat = c && store.nativeApp(c.id);
-            if (code !== 0 && c && nat) {
+            const script = c && (nat || c.via === "sistema");
+            if (code !== 0 && script) {
                 // el script dice qué pasó en su última «LINEA»
-                const ls = store.jobOut.split("\n").filter(l => l.startsWith("LINEA ")).map(l => l.slice(6));
+                const ls = store.jobOut.split("\n").map(l => l.replace(/^[\r\n]+/, "")).filter(l => l.startsWith("LINEA ")).map(l => l.slice(6).trim());
                 store.jobError = code === 126 || code === 127 ? "No se autorizó."
-                    : (c.op === "remove" ? "No se pudo quitar " : "No se pudo instalar ") + nat.name + (ls.length ? ": " + ls[ls.length - 1] : ".");
+                    : (c.op === "remove" ? "No se pudo quitar " : "No se pudo instalar ") + (nat ? nat.name : c.name) + (ls.length ? ": " + ls[ls.length - 1] : ".");
             } else if (code !== 0 && c) {
                 const e = store.jobOut;
                 store.jobError = (c.op === "install" ? "No se pudo instalar " : c.op === "remove" ? "No se pudo quitar " : "No se pudo actualizar ")
@@ -349,17 +423,23 @@ FloatingWindow {
                        : /disk space|No space|min-free-space/i.test(e) ? ": no queda espacio en el disco." : ".");
             } else if (c && c.op === "install") {
                 // navegadores basados en Chromium: con la barra de Blakzen (bzn-navegador; no hace nada con el resto)
-                Quickshell.execDetached(["bzn-navegador", "preparar", c.id]);
+                if (c.via !== "sistema") Quickshell.execDetached(["bzn-navegador", "preparar", c.id]);
                 Quickshell.execDetached(["notify-send", "-a", "Tienda", "-i", "blakzen-store", c.name + " está instalada", "Ya la tienes en el lanzador de apps."]);
             }
             store.current = null;
             store.progress = -1;
             store.refreshInstalled();
+            // el lanzador tarda un momento en ver el .desktop nuevo: otra vuelta después
+            if (c && c.via === "sistema") sysAgain.restart();
             if (c && c.op === "update") store.checkUpdates();
             store.next();
         }
     }
-    function launch(id) { Quickshell.execDetached(nativeApp(id) ? [nativeApp(id).cmd || id] : ["flatpak", "run", id]); }
+    function launch(id) {
+        const inst = installed[id];
+        if (inst && inst.via === "sistema") { const e = DesktopEntries.byId(inst.desktop); if (e) { e.execute(); return; } }
+        Quickshell.execDetached(nativeApp(id) ? [nativeApp(id).cmd || id] : ["flatpak", "run", id]);
+    }
 
     // ── piezas ──────────────────────────────────────────────
     readonly property color danger: Theme.light ? "#b3261e" : "#ff8a8a"
@@ -421,6 +501,7 @@ FloatingWindow {
         required property var app
         property bool primary: false
         property int h: 32
+        property string via: "flatpak"
         readonly property var job: store.jobFor(app.id)
         readonly property bool mine: !!job && store.current === job
         readonly property bool inst: store.isInstalled(app.id)
@@ -432,7 +513,7 @@ FloatingWindow {
         Accessible.role: Accessible.Button
         Accessible.name: label + ": " + app.name
         Accessible.onPressAction: if (!job) run()
-        function run() { if (inst) store.launch(app.id); else store.enqueue("install", app.id, app.name); }
+        function run() { if (inst) store.launch(app.id); else store.enqueue("install", app.id, app.name, via); }
         ClippingRectangle {
             anchors.fill: parent
             radius: act.h >= 42 ? 12 : act.h >= 38 ? 11 : 10
@@ -774,7 +855,7 @@ FloatingWindow {
                     topPadding: 8
                     Item {
                         width: parent.width; height: Math.max(88, heroText.height)
-                        AppIcon { id: bigIcon; width: 88; height: 88; anchors.verticalCenter: parent.verticalCenter; source: store.detail ? store.detail.icon : ""; appId: store.detail ? store.detail.id : "" }
+                        AppIcon { id: bigIcon; width: 88; height: 88; anchors.verticalCenter: parent.verticalCenter; source: store.detail ? store.detail.icon : ""; appId: store.detail ? store.detail.iconName || store.detail.id : "" }
                         Column {
                             id: heroText
                             spacing: 3
@@ -794,13 +875,67 @@ FloatingWindow {
                             spacing: 8
                             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                             Loader {
-                                active: !!store.detail && store.isInstalled(store.detail.id) && !store.busy(store.detail.id)
+                                active: !!store.detail && store.removable(store.detail.id) && !store.busy(store.detail.id)
                                 visible: active
                                 sourceComponent: RemoveBtn { app: store.detail; h: 42 }
                             }
                             Loader {
                                 active: !!store.detail
-                                sourceComponent: Action { app: store.detail; primary: true; h: 42 }
+                                sourceComponent: Action { app: store.detail; primary: true; h: 42; via: store.method }
+                            }
+                        }
+                    }
+
+                    // está en Flathub y en los repositorios de Arch: cómo instalarla
+                    Column {
+                        id: methods
+                        visible: !!store.detail && !store.detail.native && !!store.sysApps[store.detail.id]
+                                 && !store.isInstalled(store.detail.id) && !store.busy(store.detail.id)
+                        width: parent.width; spacing: 10
+                        Text { text: "Cómo instalarla"; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.DemiBold } }
+                        Row {
+                            width: parent.width; spacing: 12
+                            Repeater {
+                                model: [
+                                    { key: "flatpak", name: "Flatpak", tag: "Recomendado",
+                                      text: "Aislada del resto del sistema, con sus propias librerías. No pide contraseña y se actualiza aquí, en la Tienda." },
+                                    { key: "sistema", name: "Del sistema", tag: "Paquete de Arch",
+                                      text: "Más integrada con el equipo y más ligera. Pide la contraseña de administrador y se actualiza con el sistema, en Ajustes › Actualizaciones." }
+                                ]
+                                Rectangle {
+                                    id: opt
+                                    required property var modelData
+                                    readonly property bool on: store.method === modelData.key
+                                    width: (methods.width - 12) / 2; height: optCol.implicitHeight + 28; radius: 14
+                                    color: on ? Theme.alpha(Theme.accent, 0.12) : Theme.alpha(Theme.text, optArea.containsMouse ? 0.075 : 0.045)
+                                    border { width: on || Theme.contrast ? 1.5 : 0; color: on ? Theme.accent : Theme.border }
+                                    Accessible.role: Accessible.RadioButton
+                                    Accessible.name: modelData.name + ". " + modelData.text
+                                    Accessible.checked: on
+                                    Accessible.onPressAction: store.method = modelData.key
+                                    MouseArea { id: optArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: store.method = opt.modelData.key }
+                                    // botón de radio
+                                    Rectangle {
+                                        id: radio
+                                        x: 16; y: 16
+                                        width: 18; height: 18; radius: 9
+                                        color: "transparent"
+                                        border { width: 1.5; color: opt.on ? Theme.accent : Theme.dim }
+                                        Rectangle { anchors.centerIn: parent; visible: opt.on; width: 9; height: 9; radius: 4.5; color: Theme.accent }
+                                    }
+                                    Column {
+                                        id: optCol
+                                        anchors { left: radio.right; leftMargin: 12; right: parent.right; rightMargin: 16; top: parent.top; topMargin: 14 }
+                                        spacing: 4
+                                        Row {
+                                            spacing: 8
+                                            Text { id: optName; text: opt.modelData.name; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14.5); weight: Font.DemiBold } }
+                                            Text { anchors.baseline: optName.baseline; text: opt.modelData.tag; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) } }
+                                        }
+                                        Text { width: parent.width; text: opt.modelData.text; wrapMode: Text.WordWrap; color: Theme.alpha(Theme.text, 0.8); lineHeight: 1.25
+                                            font { family: Theme.ui; pixelSize: Theme.px(13) } }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1030,6 +1165,12 @@ FloatingWindow {
                         Btn { text: store.checkingUpdates ? "Buscando…" : "Buscar de nuevo"; onClicked: store.checkUpdates() }
                     }
                     Text {
+                        visible: store.query === "" && store.section === "actualizaciones" && Object.keys(store.installed).some(k => store.installed[k].via === "sistema")
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "Las apps del sistema (las que vienen con Blakzen y las que instalas como paquete de Arch) se actualizan con el sistema, en Ajustes › Actualizaciones."
+                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
+                    }
+                    Text {
                         visible: store.query === "" && (store.section === "instaladas" && Object.keys(store.installed).length === 0
                                  || store.section === "actualizaciones" && !store.checkingUpdates && store.updates.length === 0)
                         text: store.section === "instaladas" ? "Aún no has instalado apps de la tienda." : "Todas tus apps están al día."
@@ -1041,25 +1182,28 @@ FloatingWindow {
                         Rectangle {
                             id: row
                             required property string modelData
-                            readonly property var app: store.nativeApp(modelData) || ({ id: modelData, name: (store.installed[modelData] || {}).name || modelData, summary: "", icon: "", dev: "", verified: false })
+                            readonly property var app: store.rowApp(modelData)
                             width: content.width; height: 64; radius: 14
                             color: Theme.alpha(Theme.text, rowArea.containsMouse ? 0.075 : 0.045)
                             border { width: Theme.contrast ? 1 : 0; color: Theme.border }
                             MouseArea { id: rowArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: store.open(row.app) }
-                            AppIcon { id: rowIcon; x: 14; anchors.verticalCenter: parent.verticalCenter; width: 40; height: 40; source: row.app.native ? row.app.icon : ""; appId: row.modelData }
+                            AppIcon { id: rowIcon; x: 14; anchors.verticalCenter: parent.verticalCenter; width: 40; height: 40; source: row.app.native ? row.app.icon : ""; appId: row.app.iconName || row.modelData }
                             Column {
                                 anchors { left: rowIcon.right; leftMargin: 12; right: rowBtns.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
                                 spacing: 1
                                 Text { width: parent.width; elide: Text.ElideRight; text: row.app.name; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14.5); weight: Font.DemiBold } }
                                 Text { width: parent.width; elide: Text.ElideRight
-                                    text: ((store.installed[row.modelData] || {}).version || "") + (row.app.native ? "  ·  de " + row.app.dev : (store.installed[row.modelData] || {}).system ? "  ·  para todo el equipo" : "")
+                                    readonly property var inst: store.installed[row.modelData] || {}
+                                    text: (inst.version || "") + (row.app.native ? "  ·  de " + row.app.dev
+                                        : inst.via === "sistema" ? (inst.included ? "  ·  incluida en Blakzen" : "  ·  del sistema")
+                                        : inst.system ? "  ·  para todo el equipo" : "")
                                     visible: text !== ""; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12.5) } }
                             }
                             Row {
                                 id: rowBtns
                                 anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
                                 spacing: 8
-                                Loader { active: !store.busy(row.modelData) && store.section === "instaladas"; visible: active
+                                Loader { active: !store.busy(row.modelData) && store.section === "instaladas" && store.removable(row.modelData); visible: active
                                     sourceComponent: RemoveBtn { app: row.app } }
                                 Btn { visible: !store.busy(row.modelData) && store.section === "actualizaciones"; text: "Actualizar"
                                     onClicked: store.enqueue("update", row.modelData, row.app.name) }
