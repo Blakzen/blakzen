@@ -1,4 +1,4 @@
-# Blakzen: instala las actualizaciones preparadas en Ajustes («Reiniciar y actualizar») en un arranque
+# Blakzen: instala las actualizaciones preparadas en Ajustes («Actualizar» con partes del sistema en uso) en un arranque
 # aparte, antes de la sesión. Lo activa el enlace /system-update (systemd-system-update-generator).
 [Unit]
 Description=Instalar las actualizaciones de Blakzen

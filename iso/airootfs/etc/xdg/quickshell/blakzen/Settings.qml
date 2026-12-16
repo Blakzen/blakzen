@@ -2621,7 +2621,7 @@ FloatingWindow {
                                         : Updates.paused ? "En pausa hasta el " + win.longDate(Prefs.data.updatesPausedUntil) + "."
                                         // un solo botón, y aquí se dice qué hará
                                         : Updates.system.length > 0 && !Ui.live
-                                            ? (win.updNeedsReboot ? "Cambian partes del sistema que están en uso: se instalan al reiniciar, antes de entrar y sin nada abierto."
+                                            ? (win.updNeedsReboot ? "Cambian partes del sistema que están en uso: se descargan ahora y se instalan al reiniciar, antes de entrar y sin nada abierto."
                                                                   : "Se instalan ahora, sin reiniciar ni cerrar nada.")
                                               + " Antes se guarda una copia del sistema."
                                         : "Última comprobación: " + win.ago(Updates.lastCheck) + "."
@@ -2657,7 +2657,8 @@ FloatingWindow {
                                 // núcleo, systemd, gráficos…: al reiniciar (sin nada en uso); el resto, en el momento
                                 Button {
                                     visible: !Ui.live && !Updates.pending && Updates.system.length > 0
-                                    text: win.updNeedsReboot ? "Reiniciar y actualizar" : "Actualizar"
+                                    // con partes en uso solo descarga y prepara: el reinicio lo propone después («Reiniciar ahora»)
+                                    text: "Actualizar"
                                     primary: !Updates.rebootNeeded
                                     onClicked: win.updNeedsReboot ? Updates.prepareReboot() : Updates.installNow()
                                 }

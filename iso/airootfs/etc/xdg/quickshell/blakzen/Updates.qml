@@ -173,7 +173,7 @@ Singleton {
 
     // ── historial y estado guardado ──
     function readHistory() { hist.running = true; pend.running = true; verProc.running = true; failed.running = true; }
-    // el último «Reiniciar y actualizar» no pudo instalar: se dice, con el motivo
+    // la última actualización preparada para el reinicio no pudo instalar: se dice, con el motivo
     Process {
         id: failed
         command: ["bzn-actualizaciones", "fallo"]
