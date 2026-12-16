@@ -78,9 +78,32 @@ Singleton {
         const key = system.map(u => u.name + u.to).concat(apps.map(u => u.id + u.to), firmware.map(u => u.id + u.to)).join(",");
         if (key === Prefs.data.updatesNotified) return;
         Prefs.data.updatesNotified = key;
-        Quickshell.execDetached(["notify-send", "-a", "Actualizaciones", "-i", "software-update-available",
+        // qué es cada cosa: del sistema (con o sin versión nueva de Blakzen), apps o firmware
+        const list = names => names.length <= 3 ? names.slice(0, -1).join(", ") + (names.length > 1 ? " y " : "") + names[names.length - 1]
+            : names.slice(0, 2).join(", ") + " y " + (names.length - 2) + " más";
+        const lines = [];
+        if (system.length) {
+            const bz = system.some(u => /^blakzen-/.test(u.name));
+            const others = system.filter(u => !/^blakzen-/.test(u.name)).length;
+            lines.push(bz && !others ? "Sistema: versión nueva de Blakzen OS"
+                : "Sistema: " + (system.length === 1 ? "1 paquete" : system.length + " paquetes") + (bz ? ", con versión nueva de Blakzen OS" : ""));
+        }
+        if (apps.length) lines.push((apps.length === 1 ? "App: " : "Apps: ") + list(apps.map(a => a.name)));
+        if (firmware.length) lines.push("Firmware: " + list(firmware.map(f => f.what || f.name)));
+        // la anterior, si sigue ahí, ya no vale; con la acción «default» la tarjeta entera se puede pulsar
+        Notifs.clearApp("Actualizaciones");
+        notice.running = false;
+        notice.command = ["notify-send", "-a", "Actualizaciones", "-i", "software-update-available", "--action=default=Ver actualizaciones",
             count === 1 ? "Hay 1 actualización" : "Hay " + count + " actualizaciones",
-            "Instálalas en Ajustes → Actualizaciones cuando te venga bien."]);
+            lines.concat(lines.length < 3 ? ["Pulsa para verlas en Ajustes."] : []).join("\n")];
+        notice.running = true;
+    }
+    // notify-send espera a que se pulse o se cierre el aviso y escribe la acción elegida
+    Process {
+        id: notice
+        stdout: StdioCollector {
+            onStreamFinished: if (text.trim() === "default") { Ui.settingsSection = "actualizaciones"; Ui.settingsOpen = true; }
+        }
     }
 
     // ── comprobación automática ──
