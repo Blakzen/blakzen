@@ -10,7 +10,7 @@ set -u
 if [ "${1:-}" != --run ]; then
     for f in "$@"; do
         f=$(realpath -- "$f") || continue
-        qs -c blakzen ipc call archive open "$f" >/dev/null 2>&1 || { notify-send -a Blakzen "No se pudo descomprimir" "$(basename -- "$f")"; exit 1; }
+        bzn-app open extraer "$f" >/dev/null 2>&1 || { notify-send -a Blakzen "No se pudo descomprimir" "$(basename -- "$f")"; exit 1; }
     done
     exit 0
 fi

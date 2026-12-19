@@ -5,6 +5,6 @@ GenericName=Tienda de aplicaciones
 Comment=Busca, instala y actualiza apps de Flathub
 Keywords=apps;aplicaciones;instalar;programas;software;flathub;flatpak;tienda;descargar;
 Icon=blakzen-store
-Exec=qs -c blakzen ipc call store open
+Exec=bzn-app open tienda
 Terminal=false
 Categories=System;PackageManager;

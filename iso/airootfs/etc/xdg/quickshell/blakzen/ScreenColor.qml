@@ -52,7 +52,9 @@ Singleton {
     FileView { id: fileA; path: Prefs.dir + "/color-a.frag"; printErrors: false }
     FileView { id: fileB; path: Prefs.dir + "/color-b.frag"; printErrors: false }
 
+    // el shader lo escribe y lo aplica el escritorio (los cambios le llegan por Prefs)
     function apply() {
+        if (!Proc.core) return;
         if (!neutral) {
             turn = turn ? 0 : 1;
             (turn ? fileB : fileA).setText(source());

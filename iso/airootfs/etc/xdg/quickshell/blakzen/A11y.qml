@@ -20,9 +20,11 @@ Singleton {
 
     signal notice(string icon, real value, string label)
 
+    // la lupa la lleva el escritorio (sus avisos salen en su OSD); en otro proceso se le pide a él
     function setZoom(z) {
         z = Math.max(1, Math.min(6, Math.round(z * 4) / 4));
         zoom = z;
+        if (!Proc.core) { Proc.call("a11y", "setZoom", [z]); return; }
         if (z > 1) Prefs.data.zoomLevel = z;
         Quickshell.execDetached(["hyprctl", "eval", "hl.config({ cursor = { zoom_factor = " + z.toFixed(2) + " } })"]);
         notice("zoom", (z - 1) / 5, z > 1 ? "Lupa " + Math.round(z * 100) + " %" : "Lupa apagada");
@@ -36,6 +38,7 @@ Singleton {
 
     // lo de GTK (y Firefox, que lo lee de GTK)
     function apply() {
+        if (!Proc.core) return;
         const d = Prefs.data;
         const g = "gsettings set org.gnome.desktop.";
         Quickshell.execDetached(["sh", "-c",
@@ -46,8 +49,9 @@ Singleton {
             g + "a11y.applications screen-reader-enabled " + (d.screenReader ? "true" : "false") + " 2>/dev/null; true"]);
     }
     Timer { id: applyLater; interval: 150; onTriggered: a11y.apply() }
+    // lo que se aplica al sistema y Orca solo desde el escritorio
     Connections {
-        target: Prefs.data
+        target: Proc.core ? Prefs.data : null
         function onTextScaleChanged() { applyLater.restart(); }
         function onHighContrastChanged() { applyLater.restart(); }
         function onReduceMotionChanged() { applyLater.restart(); Prefs.commit(); }
@@ -70,5 +74,14 @@ Singleton {
     }
     Timer { id: relaunch; interval: 2000; onTriggered: if (Prefs.data.screenReader) orca.running = true }
 
-    Component.onCompleted: { apply(); orca.running = reader; }
+    Component.onCompleted: {
+        if (Proc.core) { apply(); orca.running = reader; }
+        else zoomRead.running = true;
+    }
+    // en otro proceso: el aumento que tiene puesto Hyprland
+    Process {
+        id: zoomRead
+        command: ["hyprctl", "getoption", "cursor:zoom_factor", "-j"]
+        stdout: StdioCollector { onStreamFinished: { try { const z = JSON.parse(text).float; if (z >= 1) a11y.zoom = z; } catch (e) {} } }
+    }
 }

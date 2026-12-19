@@ -264,7 +264,9 @@ O.ownAppsRule = O.ownAppsRule or hl.window_rule({ name = "blakzen-own-apps",
 
 -- La tecla Super sola (al soltarla, si no se ha pulsado nada con ella) abre «Buscar o abrir»,
 -- como el menú de inicio. Super + Espacio sigue valiendo.
-hl.bind("SUPER + SUPER_L", hl.dsp.exec_cmd("qs -c blakzen ipc call launcher toggle"), { release = true })
+-- El menú va en su propio proceso (menu.qml): se le habla directamente y, si no está, se abre.
+local menu = "qs -p /etc/xdg/quickshell/blakzen/menu.qml ipc call launcher "
+hl.bind("SUPER + SUPER_L", hl.dsp.exec_cmd(menu .. "toggle || bzn-app open menu"), { release = true })
 -- Super + Mayús + S: la barra de captura y grabación (elegir captura o vídeo, y área, ventana o
 -- pantalla). Un hyprland.lua de antes lo tenía como captura de área directa: se sustituye
 pcall(hl.unbind, "SUPER + SHIFT + S")

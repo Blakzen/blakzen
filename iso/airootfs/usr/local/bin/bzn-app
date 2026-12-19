@@ -1,0 +1,4 @@
+#!/bin/sh
+# bzn-app open|close|running NOMBRE [ARG]: abre una app de Blakzen (Ajustes, Tienda, Monitor…) en su
+# propio proceso. Lo hace scripts/app.sh, junto al shell, para que vaya siempre con su versión.
+exec /etc/xdg/quickshell/blakzen/scripts/app.sh "$@"

@@ -7,12 +7,14 @@ import QtQuick
 
 // Servidor de notificaciones del escritorio (org.freedesktop.Notifications).
 // Guarda el historial (también entre sesiones), decide qué sale como aviso emergente, suena y lleva «No molestar».
+// El servidor vive solo en el escritorio (Proc.core). En otro proceso (Ajustes) esto solo sirve para «No
+// molestar» y las apps silenciadas (en Prefs) y para ver qué apps han mandado algo (blakzen-avisos-apps.json).
 Singleton {
     id: notifs
 
     // historial: lo más reciente primero. «live» son las de esta sesión (con acciones);
     // «old», las que quedaron en el panel de avisos la última vez (solo texto, de notificaciones.json)
-    readonly property var live: server.trackedNotifications.values.slice().reverse()
+    readonly property var live: serverLoader.item ? serverLoader.item.trackedNotifications.values.slice().reverse() : []
     property var old: []
     readonly property var list: live.concat(old)
     // agrupadas por app, en el orden de su notificación más reciente
@@ -30,15 +32,29 @@ Singleton {
     readonly property var shown: popups.filter(p => p && list.indexOf(p) >= 0)
     // sin ver desde la última vez que se abrió el panel de avisos y calendario (Agenda)
     property int unread: 0
+    // para la pantalla de bloqueo, que va en otro proceso (LockScreen)
+    onUnreadChanged: if (Proc.core) unreadFile.setText(String(unread))
+    FileView { id: unreadFile; path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/blakzen-avisos-sin-ver"; printErrors: false }
     // hora de llegada por id, para «hace 5 min»
     property var times: ({})
     // apps que han enviado algo en esta sesión, más las silenciadas (para Ajustes)
     property var seen: []
+    // las apps que han mandado algo, para Ajustes en su proceso
+    onSeenChanged: if (Proc.core) seenFile.setText(JSON.stringify(seen))
+    FileView {
+        id: seenFile
+        path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/blakzen-avisos-apps.json"
+        printErrors: false
+        watchChanges: !Proc.core
+        onFileChanged: reload()
+        onLoaded: if (!Proc.core) { try { notifs.seen = JSON.parse(text()) || []; } catch (e) {} }
+    }
     readonly property var apps: seen.concat((Prefs.data.mutedApps || []).filter(a => seen.indexOf(a) < 0)).sort((a, b) => a.localeCompare(b))
 
     readonly property bool dnd: Prefs.data.dnd
     readonly property bool sound: Prefs.data.notifSound
-    function setDnd(on) { Prefs.data.dnd = on; if (on) popups = []; }
+    function setDnd(on) { Prefs.data.dnd = on; }
+    onDndChanged: if (dnd) popups = []
     function muted(app) { return (Prefs.data.mutedApps || []).indexOf(app) >= 0; }
     function setMuted(app, on) {
         const m = (Prefs.data.mutedApps || []).filter(a => a !== app);
@@ -46,6 +62,9 @@ Singleton {
         Prefs.data.mutedApps = m;
     }
 
+    LazyLoader {
+    id: serverLoader
+    active: Proc.core
     NotificationServer {
         id: server
         keepOnReload: true
@@ -74,6 +93,7 @@ Singleton {
             } else if (n.transient) n.expire();
         }
     }
+    }
 
     // el aviso emergente se va; la notificación se queda en el historial (salvo las pasajeras)
     function hide(n) {
@@ -84,6 +104,7 @@ Singleton {
     function clearGroup(g) { for (const n of g.items.slice()) n.dismiss(); }
     // retira los avisos de una app que ya no valen (p. ej. «Hay 3 actualizaciones» una vez instaladas)
     function clearApp(app) {
+        if (!Proc.core) { Proc.call("notifs", "clearApp", [app]); return; }
         for (const n of live.slice()) if ((n.appName || "") === app) n.dismiss();
         old = old.filter(o => o.appName !== app);
         popups = popups.filter(p => p && (p.appName || "") !== app);
@@ -129,7 +150,7 @@ Singleton {
             t: times[n.id] || Date.now(), live: !n.old
         }));
     }
-    onListChanged: if (loaded) saveTimer.restart()
+    onListChanged: if (loaded && Proc.core) saveTimer.restart()
     Timer {
         id: saveTimer
         interval: 800

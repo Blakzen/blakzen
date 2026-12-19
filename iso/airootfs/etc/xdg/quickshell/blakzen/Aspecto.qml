@@ -14,7 +14,7 @@ Singleton {
     readonly property bool ready: Theme.loaded
 
     function publish() {
-        if (Theme.greeter || !Theme.loaded) return;
+        if (Theme.greeter || !Theme.loaded || !Proc.core) return;
         const d = Prefs.data, b = v => v ? "1" : "0";
         Quickshell.execDetached(["bzn-aspecto", Theme.mode, String(Theme.accentIndex), Fondos.resolve(d.wallpaper),
             String(d.textScale || 1), b(d.highContrast), b(d.reduceMotion), b(d.themeAuto && d.themeWhen !== "horario"), d.kbLayout || "es", d.kbVariant || ""]);

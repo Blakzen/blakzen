@@ -59,7 +59,9 @@ Scope {
         return purposes[flow.actionId] || "";
     }
     // quién lo pide: polkit no lo dice; si es cosa de una ventana de Blakzen abierta, es esa
-    readonly property string who: Ui.settingsOpen ? "Ajustes" : Ui.storeOpen ? "La Tienda" : Ui.installerOpen ? "El instalador"
+    // (las apps de Blakzen en otro proceso lo dicen en Ui.authWho junto con el motivo)
+    readonly property string who: exec && Ui.authWho ? Ui.authWho
+                                : Ui.appShown("ajustes") ? "Ajustes" : Ui.appShown("tienda") ? "La Tienda" : Ui.appShown("instalador") ? "El instalador"
                                 : exec && Ui.authHint ? "Blakzen" : "Una app"
     readonly property string title: purpose ? who + " quiere " + purpose : who + " pide permiso de administrador"
     // de quién es la contraseña: polkit elige a un administrador, que puede no ser quien está sentado

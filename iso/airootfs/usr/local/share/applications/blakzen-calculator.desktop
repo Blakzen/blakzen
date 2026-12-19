@@ -5,6 +5,6 @@ GenericName=Cuentas rápidas
 Comment=Suma, resta, multiplica y divide
 Keywords=calculadora;cuentas;sumar;restar;multiplicar;dividir;porcentaje;calculator;
 Icon=blakzen-calculator
-Exec=qs -c blakzen ipc call calculator open
+Exec=bzn-app open calculadora
 Terminal=false
 Categories=Utility;Calculator;

@@ -13,7 +13,12 @@
 #    kernel, pasa a veces en el traspaso desde la pantalla de inicio), apaga y enciende el monitor:
 #    la sesión sigue viva y así vuelve a verse;
 #  · deja un informe de cada cierre (bzn-informe escritorio) y, cuando el shell vuelve, un aviso para
-#    verlo en Ajustes › Sistema y enviarlo si se quiere. No se envía nada solo.
+#    verlo en Ajustes › Sistema y enviarlo si se quiere. No se envía nada solo;
+#  · vigila también las piezas que van en su propio proceso y están siempre abiertas: la pantalla de
+#    bloqueo (bloqueo.qml) y el menú de inicio (menu.qml). Si una se cierra o deja de responder, la vuelve
+#    a abrir sin tocar lo demás. Con la sesión bloqueada Hyprland la mantiene bloqueada mientras tanto
+#    (allow_session_lock_restore) y el bloqueo nuevo se pone solo. Las apps (Ajustes, Tienda…) no se
+#    vigilan: se vuelven a abrir al usarlas.
 #
 #   bzn-escritorio              lo lanza Hyprland al empezar la sesión (hyprland.lua, o windows.lua
 #                               para un hyprland.lua de antes). Si ya hay un shell abierto, vigila ese.
@@ -23,7 +28,8 @@
 # Para probarlo sin tocar el escritorio: BZN_QS_SEL="-p /ruta/shell.qml" BZN_NOMBRE=prueba, y los
 # tiempos con BZN_PING, BZN_CUELGUE, BZN_GRACIA, BZN_RAPIDO, BZN_SEGUIDAS; BZN_DIALOGO cambia la ventana.
 # La pantalla negra, con BZN_FLIP_LOG="-t prueba" (y logger -t prueba "Flip event timeout"), BZN_DPMS
-# (la orden que apaga y enciende) y BZN_VENTANA (segundos que se vigila).
+# (la orden que apaga y enciende) y BZN_VENTANA (segundos que se vigila). Las piezas siempre abiertas,
+# con BZN_RESIDENTES («bloqueo menu»; vacío, ninguna) y BZN_QS_DIR (la carpeta del shell).
 set -u
 
 sel=(-c blakzen)
@@ -40,6 +46,9 @@ GRACIA=${BZN_GRACIA:-20}     # segundos sin preguntar al abrirlo y al volver de 
 RAPIDO=${BZN_RAPIDO:-30}     # un cierre antes de estos segundos cuenta como «nada más abrirse»
 SEGUIDAS=${BZN_SEGUIDAS:-3}  # cierres seguidos nada más abrirse antes de dejar de insistir
 DIALOGO=${BZN_DIALOGO:-hyprland-dialog}
+# piezas siempre abiertas en su propio proceso (scripts/app.sh), y la carpeta del shell
+RESIDENTES=${BZN_RESIDENTES-bloqueo menu}
+QSDIR=${BZN_QS_DIR:-/etc/xdg/quickshell/blakzen}
 
 registro() { printf '%s %s\n' "$(date '+%F %T')" "$*" >> "$log"; }
 # pausa que se corta si llega una señal (reiniciar)
@@ -60,7 +69,7 @@ if [ "${1:-}" = reiniciar ]; then
     sleep 0.5
     exec hyprctl eval 'hl.exec_cmd("bzn-escritorio")' >/dev/null
 elif [ -n "${1:-}" ]; then
-    sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 2
+    sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 2
 fi
 
 # un solo vigilante por sesión de Hyprland (el candado no pasa a los hijos: 9>&-)
@@ -220,18 +229,66 @@ pantalla() {
 }
 pantalla 9>&- &
 
+# ── las piezas siempre abiertas (bloqueo, menú) ──
+# Cada segundo se mira si siguen ahí (kill -0, no cuesta nada) y cada $PING s si responden. El escritorio
+# las abre al arrancar: hasta pasada la gracia no se abren desde aquí.
+declare -A rpid=() rfallos=() rdesde=() rping=()
+residentes() {
+    local n p r ahora
+    ahora=$(date +%s)
+    [ $((ahora - inicio)) -lt "$GRACIA" ] && return
+    for n in $RESIDENTES; do
+        p=${rpid[$n]:-}
+        if [ -z "$p" ] || ! kill -0 "$p" 2>/dev/null || grep -q '^[^)]*) Z' "/proc/$p/stat" 2>/dev/null; then
+            [ -n "$p" ] && registro "$n ($p) se ha cerrado: lo vuelvo a abrir"
+            p=$(qs list -j -p "$QSDIR/$n.qml" 2>/dev/null | awk -F': *' '/"pid":/ { gsub(/[",]/, "", $2); print $2; exit }')
+            if [ -z "$p" ]; then
+                [ -z "${rpid[$n]:-}" ] && registro "$n no está: lo abro"
+                "$QSDIR/scripts/app.sh" start "$n" >/dev/null 2>&1 9>&-
+                p=$(qs list -j -p "$QSDIR/$n.qml" 2>/dev/null | awk -F': *' '/"pid":/ { gsub(/[",]/, "", $2); print $2; exit }')
+            fi
+            rpid[$n]=$p rfallos[$n]=0 rping[$n]=$ahora
+            continue
+        fi
+        [ $((ahora - ${rping[$n]:-0})) -ge "$PING" ] || continue
+        rping[$n]=$ahora
+        timeout 3 qs ipc --pid "$p" show >/dev/null 2>&1 9>&-
+        r=$?
+        if [ "$r" -ne 124 ] || [ $((ahora - ${despierto:-0})) -lt "$GRACIA" ]; then
+            [ "${rfallos[$n]:-0}" -gt 0 ] && registro "$n vuelve a responder"
+            rfallos[$n]=0
+            continue
+        fi
+        rfallos[$n]=$(( ${rfallos[$n]:-0} + 1 ))
+        [ "${rfallos[$n]}" -eq 1 ] && { rdesde[$n]=$ahora; registro "$n no responde"; }
+        if [ "${rfallos[$n]}" -ge 3 ] && [ $((ahora - ${rdesde[$n]})) -ge "$CUELGUE" ]; then
+            registro "$n lleva $((ahora - ${rdesde[$n]})) s sin responder: lo cierro"
+            kill -KILL "$p" 2>/dev/null
+        fi
+    done
+}
+
 registro "empieza el vigilante (Hyprland ${sig:0:12})"
 abrir
 ultimo=$(date +%s)
+# una actualización cambia este archivo, pero Bash sigue con el que leyó al empezar: entonces se vuelve
+# a lanzar (el mismo proceso; suelta el candado al reabrirlo y se queda con el shell que ya está abierto)
+yo=$(stat -c '%i %Y' "$0" 2>/dev/null)
 while :; do
     esperar 1
     ahora=$(date +%s)
+    if [ -n "$yo" ] && [ -x "$0" ] && [ "$(stat -c '%i %Y' "$0" 2>/dev/null)" != "$yo" ] && bash -n "$0" 2>/dev/null; then
+        registro "el vigilante se ha actualizado: vuelvo a empezar"
+        trap - EXIT
+        exec "$0"
+    fi
     # un salto en el reloj: el equipo ha estado dormido. No cuenta como no responder
     if [ $((ahora - ultimo)) -gt 15 ]; then
         despierto=$ahora fallos=0 desde=0 ultimo_ping=$ahora
         registro "el equipo vuelve de la suspensión"
     fi
     ultimo=$ahora
+    residentes
 
     if kill -0 "$pid" 2>/dev/null && ! grep -q '^[^)]*) Z' "/proc/$pid/stat" 2>/dev/null; then
         [ -z "$id" ] && id=$(basename "$(readlink "$run/quickshell/by-pid/$pid" 2>/dev/null)" 2>/dev/null)

@@ -3,6 +3,8 @@ local terminal = "foot"
 local browser  = "bzn-navegador abrir"   -- el navegador por defecto (Ajustes → Apps por defecto)
 local files    = "nautilus"
 local shell    = "qs -c blakzen"
+-- el menú de inicio va en su propio proceso
+local menu     = "qs -p /etc/xdg/quickshell/blakzen/menu.qml"
 -- el escritorio lo abre bzn-escritorio, que lo vuelve a abrir si se cierra o se cuelga
 local desktop  = "command -v bzn-escritorio >/dev/null && exec bzn-escritorio || exec qs -c blakzen"
 
@@ -71,14 +73,14 @@ local mod = "SUPER"
 hl.bind(mod .. " + Return", hl.dsp.exec_cmd(terminal))
 hl.bind(mod .. " + B",      hl.dsp.exec_cmd(browser))
 hl.bind(mod .. " + E",      hl.dsp.exec_cmd(files))
-hl.bind(mod .. " + space",  hl.dsp.exec_cmd(shell .. " ipc call launcher toggle"))
+hl.bind(mod .. " + space",  hl.dsp.exec_cmd(menu .. " ipc call launcher toggle || bzn-app open menu"))
 hl.bind(mod .. " + Q",      hl.dsp.window.close())
 hl.bind(mod .. " + V",      function() blakzen.toggle_float() end)
 hl.bind(mod .. " + F",      hl.dsp.window.fullscreen())
 hl.bind(mod .. " + SHIFT + E", hl.dsp.exit())
-hl.bind("CTRL + SHIFT + Escape", hl.dsp.exec_cmd(shell .. " ipc call monitor toggle"))
-hl.bind(mod .. " + I",      hl.dsp.exec_cmd(shell .. " ipc call settings open"))
-hl.bind(mod .. " + L",      hl.dsp.exec_cmd(shell .. " ipc call lock lock"))
+hl.bind("CTRL + SHIFT + Escape", hl.dsp.exec_cmd("bzn-app toggle monitor"))
+hl.bind(mod .. " + I",      hl.dsp.exec_cmd("bzn-app open ajustes"))
+hl.bind(mod .. " + L",      hl.dsp.exec_cmd("bzn-app open bloqueo"))
 -- capturas: Impr Pant elige un área; con Mayús, la pantalla; con Alt, la ventana activa.
 -- Super + Mayús + S abre la barra de captura y grabación (windows.lua)
 hl.bind("Print",               hl.dsp.exec_cmd("bzn-captura area"))
@@ -95,8 +97,8 @@ hl.bind(mod .. " + ALT + minus",       hl.dsp.exec_cmd("qs -c blakzen ipc call a
 hl.bind(mod .. " + ALT + KP_Subtract", hl.dsp.exec_cmd("qs -c blakzen ipc call a11y zoomOut"))
 hl.bind(mod .. " + ALT + S",           hl.dsp.exec_cmd("qs -c blakzen ipc call a11y reader"))
 -- portapapeles (historial) y emojis: modos del lanzador
-hl.bind(mod .. " + SHIFT + V", hl.dsp.exec_cmd(shell .. " ipc call launcher clipboard"))
-hl.bind(mod .. " + period",    hl.dsp.exec_cmd(shell .. " ipc call launcher emoji"))
+hl.bind(mod .. " + SHIFT + V", hl.dsp.exec_cmd("bzn-app open menu clip"))
+hl.bind(mod .. " + period",    hl.dsp.exec_cmd("bzn-app open menu emoji"))
 
 -- teclas especiales: las atiende el shell (volumen, brillo y música, con su indicador en pantalla)
 -- «locked»: funcionan también con la pantalla bloqueada

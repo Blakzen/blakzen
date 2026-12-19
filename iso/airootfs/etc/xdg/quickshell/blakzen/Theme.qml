@@ -21,21 +21,22 @@ Singleton {
         const f = Prefs.data.themeDarkFrom, t = Prefs.data.themeDarkTo;
         return f <= t ? now >= f && now < t : now >= f || now < t;
     }
+    // el modo automático lo lleva el escritorio; los demás procesos lo ven por el archivo
     function syncSun() {
-        if (!auto) return;
+        if (!auto || !Proc.core) return;
         if (bySchedule) mode = darkHours(Sun.now) ? "dark" : "light";
         else if (Sun.ready) mode = Sun.day ? "light" : "dark";
     }
     onAutoChanged: syncSun()
     onByScheduleChanged: syncSun()
     Connections {
-        target: theme.auto ? Sun : null
+        target: theme.auto && Proc.core ? Sun : null
         function onDayChanged() { theme.syncSun() }
         function onReadyChanged() { theme.syncSun() }
         function onNowChanged() { if (theme.bySchedule) theme.syncSun() }
     }
     Connections {
-        target: theme.auto ? Prefs.data : null
+        target: theme.auto && Proc.core ? Prefs.data : null
         function onThemeDarkFromChanged() { theme.syncSun() }
         function onThemeDarkToChanged() { theme.syncSun() }
     }
@@ -89,8 +90,9 @@ Singleton {
 
     // ── aplicar y recordar ───────────────────────────────────
     property bool loaded: false
-    onModeChanged: applyLater.restart()
-    onAccentIndexChanged: applyLater.restart()
+    // lo que llega del archivo ya está aplicado (lo ha cambiado otro proceso)
+    onModeChanged: if (!fromFile) applyLater.restart()
+    onAccentIndexChanged: if (!fromFile) applyLater.restart()
 
     Timer {
         id: applyLater
@@ -107,20 +109,39 @@ Singleton {
         Quickshell.execDetached(["bzn-style", mode, String(i), accentsDark[i].toString(), accentsLight[i].toString()]);
     }
 
-    // Al arrancar se recupera lo guardado y se reaplica (el compositor puede ser nuevo).
-    Process {
-        running: true
-        command: ["sh", "-c", "d=\"${XDG_CONFIG_HOME:-$HOME/.config}/blakzen\"; echo \"$(cat \"$d/mode\" 2>/dev/null) $(cat \"$d/accent-index\" 2>/dev/null)\""]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const [m, i] = text.trim().split(" ");
-                if (m === "light" || m === "dark") theme.mode = m;
-                theme.syncSun();
-                const n = parseInt(i);
-                if (n >= 0 && n < theme.accentsDark.length) theme.accentIndex = n;
-                theme.loaded = true;
-                theme.apply();
-            }
-        }
+    // Lo guardado (bzn-style lo escribe en ~/.config/blakzen) se lee al arrancar y se sigue: así todos
+    // los procesos (Proc) ven el mismo modo y acento aunque lo cambie otro. Al arrancar, el escritorio lo
+    // reaplica (el compositor puede ser nuevo).
+    readonly property string dir: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/blakzen"
+    property bool fromFile: false
+    property int filesRead: 0
+    function readFiles() {
+        const m = modeFile.text().trim(), n = parseInt(accentFile.text());
+        fromFile = true;
+        if (m === "light" || m === "dark") mode = m;
+        if (n >= 0 && n < accentsDark.length) accentIndex = n;
+        fromFile = false;
+        if (loaded || filesRead < 2) return;
+        loaded = true;
+        syncSun();
+        if (Proc.core) apply();
+    }
+    FileView {
+        id: modeFile
+        path: theme.dir + "/mode"
+        printErrors: false
+        watchChanges: !theme.greeter
+        onFileChanged: reload()
+        onLoaded: { if (!theme.loaded) theme.filesRead++; theme.readFiles(); }
+        onLoadFailed: { if (!theme.loaded) theme.filesRead++; theme.readFiles(); }
+    }
+    FileView {
+        id: accentFile
+        path: theme.dir + "/accent-index"
+        printErrors: false
+        watchChanges: !theme.greeter
+        onFileChanged: reload()
+        onLoaded: { if (!theme.loaded) theme.filesRead++; theme.readFiles(); }
+        onLoadFailed: { if (!theme.loaded) theme.filesRead++; theme.readFiles(); }
     }
 }

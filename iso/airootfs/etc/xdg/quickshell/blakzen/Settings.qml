@@ -192,6 +192,8 @@ FloatingWindow {
         function onHiddenConnected() { win.hiddenOpen = false; }
     }
 
+    // una orden a medias (puede estar esperando la contraseña): el proceso espera a que acabe (ajustes.qml)
+    readonly property bool busy: action.running
     function run(cmd, what, after, input) {
         if (action.running) return;          // una cada vez: la anterior puede estar esperando la contraseña
         Ui.authHint = "Para " + what + ".";
@@ -1148,24 +1150,7 @@ FloatingWindow {
         surveySend.command = ["bzn-encuesta", "enviar"].concat(surveyBlocks.filter(b => surveyPick[b.key]).map(b => b.key));
         surveySend.running = true;
     }
-    // recordatorio discreto cada 6 meses desde el último envío (o desde la última vez que se recordó)
-    readonly property real surveyEvery: 182 * 86400000
-    Timer {
-        interval: 3600000; repeat: true; running: Prefs.data.surveyRemind && Prefs.data.surveyLast > 0
-        triggeredOnStart: true
-        onTriggered: {
-            const since = Math.max(Prefs.data.surveyLast, Prefs.data.surveyAsked);
-            if (Date.now() - since < win.surveyEvery || surveyAsk.running) return;
-            Prefs.data.surveyAsked = Date.now();
-            surveyAsk.running = true;
-        }
-    }
-    Process {
-        id: surveyAsk
-        command: ["notify-send", "-a", "Ajustes", "-i", "blakzen-settings", "--action=abrir=Ver la encuesta",
-                  "¿Enviar otra vez la encuesta de hardware?", "Han pasado 6 meses. Antes de enviarla puedes ver qué datos lleva."]
-        stdout: StdioCollector { onStreamFinished: if (text.trim() === "abrir") { Ui.settingsSection = "acerca"; Ui.settingsOpen = true; win.surveyOpen = true; } }
-    }
+    // (el recordatorio de cada 6 meses lo da el escritorio, shell.qml: esta ventana no siempre está abierta)
 
     // ── datos: informes de cierres del escritorio (bzn-escritorio los guarda, bzn-informe los lista) ──
     // Se guardan solos y no se envían nunca solos: «Ver» abre el texto tal cual se mandaría.

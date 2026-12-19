@@ -102,18 +102,8 @@ FloatingWindow {
             if (first.step === "navegador") first.page++;
         }
     }
+    // la marca la mira el escritorio al iniciar sesión (shell.qml), que lo abre en su proceso (primeros.qml)
     readonly property string mark: Prefs.dir + "/bienvenida-hecha"
-
-    // en el sistema en vivo hay otra bienvenida (Welcome.qml); en la pantalla de inicio, ninguna
-    Timer {
-        running: true; interval: 1500
-        onTriggered: if (!Ui.live && Quickshell.env("BLAKZEN_GREETER") !== "1") seen.running = true
-    }
-    Process {
-        id: seen
-        command: ["test", "-e", first.mark]
-        onExited: code => { if (code !== 0) first.open = true; }
-    }
     // terminado o «No volver a mostrar»: no sale más al iniciar sesión (sigue en el lanzador,
     // «Primeros pasos»)
     function done() {

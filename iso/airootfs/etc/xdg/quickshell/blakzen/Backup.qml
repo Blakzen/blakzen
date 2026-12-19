@@ -51,8 +51,10 @@ Singleton {
         : last ? "Última copia: " + ago(last)
         : "Todavía no hay ninguna copia"
 
+    // la copia automática y el recordatorio, solo desde el escritorio
     function check() {
         now = Date.now() / 1000;
+        if (!Proc.core) return;
         if (auto && configured && present && !job.running && now - Math.max(last, lastTry) > 3600) {
             lastTry = now;
             copyNow(false);

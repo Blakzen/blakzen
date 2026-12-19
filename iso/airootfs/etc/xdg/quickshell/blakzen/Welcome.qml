@@ -21,17 +21,7 @@ PanelWindow {
     anchors { top: true; bottom: true; left: true; right: true }
     color: "transparent"
 
-    // una vez por arranque: marca en /run/user/…
-    readonly property string mark: Quickshell.env("XDG_RUNTIME_DIR") + "/blakzen-bienvenida"
-    Connections {
-        target: Ui
-        function onLiveChanged() { if (Ui.live) seen.running = true; }
-    }
-    Process {
-        id: seen
-        command: ["test", "-e", welcome.mark]
-        onExited: code => { if (code !== 0) { Ui.welcomeOpen = true; Quickshell.execDetached(["touch", welcome.mark]); } }
-    }
+    // la abre el escritorio una vez por arranque (shell.qml) en su propio proceso (bienvenida.qml)
 
     function pick(install) { menu = ""; Ui.welcomeOpen = false; if (install) Ui.installerOpen = true; }
 

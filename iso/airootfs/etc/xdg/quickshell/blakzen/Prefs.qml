@@ -28,13 +28,19 @@ Singleton {
         { name: "Portugués (Brasil)", layout: "br", variant: "" }
     ]
 
+    // Solo el escritorio escribe el archivo. Las apps en otro proceso (Proc) lo leen y lo siguen al
+    // momento (watchChanges), y lo que cambian se lo mandan al escritorio (send), que lo guarda: así dos
+    // procesos no se pisan el archivo entero.
+    readonly property bool owner: Proc.core
     FileView {
         id: file
         path: prefs.dir + "/ajustes.json"
         printErrors: false
-        onAdapterUpdated: writeAdapter()
-        onLoadFailed: error => { if (error === FileViewError.FileNotFound) writeAdapter(); }
-        onLoaded: prefs.migrate()
+        watchChanges: !prefs.owner
+        onFileChanged: reload()
+        onAdapterUpdated: if (prefs.owner) writeAdapter(); else prefs.changed()
+        onLoadFailed: error => { if (error === FileViewError.FileNotFound && prefs.owner) writeAdapter(); }
+        onLoaded: { if (prefs.owner) prefs.migrate(); else prefs.loadedCopy(); }
 
         JsonAdapter {
             id: adapter
@@ -127,6 +133,108 @@ Singleton {
 
     FileView { id: luaFile; path: prefs.dir + "/hypr.lua"; printErrors: false }
 
+    // ── en otro proceso: los cambios van al escritorio ─────────
+    // Lo que se cambia aquí se compara con lo que dice el archivo en ese momento: lo que llega al
+    // recargarlo es igual a él y no se manda. Esta lectura es aparte y síncrona (la de data va a su
+    // ritmo y no siempre avisa al terminar).
+    FileView {
+        id: raw
+        path: file.path
+        printErrors: false
+        blockLoading: true
+        watchChanges: !prefs.owner
+        onFileChanged: reload()
+    }
+    property var base: ({})          // lo último leído del archivo (en JSON por clave)
+    property var pending: ({})       // cambiado aquí y todavía sin mandar
+    property var inflight: ({})      // mandado, todavía no está en el archivo
+    property bool commitPending: false
+    function loadedCopy() {
+        const b = readBase();
+        base = b;
+        // lo mandado que el archivo todavía no trae se vuelve a poner (si no, una barra que se arrastra
+        // saltaría atrás un momento)
+        const f = Object.assign({}, inflight);
+        for (const k in f) {
+            if (b[k] === f[k]) delete f[k];
+            else adapter[k] = JSON.parse(f[k]);
+        }
+        inflight = f;
+    }
+    function readBase() {
+        let j = {};
+        try { j = JSON.parse(raw.text()); } catch (e) {}
+        const b = {};
+        for (const k in j) b[k] = JSON.stringify(j[k]);
+        return b;
+    }
+    function changed() {
+        base = readBase();
+        const p = Object.assign({}, pending);
+        let any = false;
+        for (const k in base) {
+            const v = JSON.stringify(adapter[k]);
+            const known = k in p ? p[k] : k in inflight ? inflight[k] : base[k];
+            if (v !== known) { p[k] = v; any = true; }
+        }
+        if (!any) return;
+        pending = p;
+        sendLater.restart();
+    }
+    Timer { id: sendLater; interval: 120; onTriggered: prefs.send() }
+    function send() {
+        if (sender.running) { sendLater.restart(); return; }
+        const p = pending, o = {};
+        let any = commitPending;
+        for (const k in p) { o[k] = JSON.parse(p[k]); any = true; }
+        if (!any) return;
+        inflight = Object.assign({}, inflight, p);
+        pending = {};
+        sender.sent = p;
+        sender.withCommit = commitPending;
+        commitPending = false;
+        // (con tiempo máximo: un escritorio colgado no contesta nunca)
+        sender.command = ["timeout", "3", "qs", "-c", "blakzen", "ipc", "call", "prefs", "merge", JSON.stringify(o), sender.withCommit ? "true" : "false"];
+        sender.running = true;
+    }
+    Process {
+        id: sender
+        property var sent: ({})
+        property bool withCommit: false
+        // sin escritorio (se está volviendo a abrir): se guarda para dentro de un momento. Si sigue sin
+        // recogerlo (un escritorio de antes de una actualización, sin «prefs merge», hasta reiniciar),
+        // lo guarda la app misma
+        property int failures: 0
+        onExited: code => {
+            if (code === 0) { failures = 0; return; }
+            if (++failures >= 2) { failures = 0; prefs.writeHere(sent, withCommit); return; }
+            const i = Object.assign({}, prefs.inflight);
+            for (const k in sent) if (i[k] === sent[k]) delete i[k];
+            prefs.inflight = i;
+            prefs.pending = Object.assign({}, sent, prefs.pending);
+            if (withCommit) prefs.commitPending = true;
+            retry.restart();
+        }
+    }
+    Timer { id: retry; interval: 2000; onTriggered: prefs.send() }
+    function writeHere(sent, andCommit) {
+        let j = {};
+        try { j = JSON.parse(raw.text()) || {}; } catch (e) {}
+        for (const k in sent) j[k] = JSON.parse(sent[k]);
+        file.setText(JSON.stringify(j, null, 2));
+        if (andCommit) applyLua();
+        const i = Object.assign({}, inflight);
+        for (const k in sent) delete i[k];
+        inflight = i;
+    }
+    // lo que llega de otro proceso (shell.qml, ipc «prefs merge»)
+    function merge(json, andCommit) {
+        let o = {};
+        try { o = JSON.parse(json); } catch (e) { return; }
+        for (const k in o) if (k in adapter) adapter[k] = o[k];
+        if (andCommit) commit();
+    }
+
     // tipo de equipo (DMI), para el Bloq Num de serie: encendido en sobremesa, apagado en portátiles
     // (muchos llevan el teclado numérico dentro de las letras). La misma lista que windows.lua.
     FileView { id: chassisFile; path: "/sys/class/dmi/id/chassis_type"; printErrors: false }
@@ -157,6 +265,11 @@ Singleton {
 
     // guarda y aplica: se llama después de cambiar cualquier valor de data
     function commit() {
+        // en otro proceso lo hace el escritorio, con lo que se le acaba de mandar
+        if (!owner) { commitPending = true; sendLater.stop(); send(); return; }
+        applyLua();
+    }
+    function applyLua() {
         const text = lua();
         luaFile.setText(text);
         // sin la línea de comentario: hyprctl tomaría el «--» inicial por una opción

@@ -11,16 +11,27 @@ import QtQuick.Effects
 //  · Portapapeles (Super + Mayús + V): lo último copiado (cliphist); Intro lo vuelve a copiar y
 //    Ctrl + P lo fija (se guarda aparte, también después de reiniciar).
 //  · Emojis (Super + .): búsqueda en español; Intro lo copia.
+// Va en su propio proceso (menu.qml), siempre abierto: si falla, no se lleva la barra.
 Scope {
     id: root
 
     property string mode: "apps"
     property bool allApps: false          // «Todas las apps» en vez de sugeridas y recientes
-    function show(m) { mode = m; Ui.launcherOpen = true; }
+    function show(m) { mode = m; Ui.launcherOpen = true; recCheck.running = true; }
+
+    // si se está grabando la pantalla (la grabación la lleva el escritorio)
+    property bool recording: false
+    Process {
+        id: recCheck
+        command: ["pgrep", "-u", Quickshell.env("USER") || "", "-x", "wf-recorder"]
+        onExited: code => root.recording = code === 0
+    }
 
     IpcHandler {
         target: "launcher"
         function toggle(): void { if (Ui.launcherOpen) Ui.launcherOpen = false; else root.show("apps") }
+        function hide(): void { Ui.launcherOpen = false }
+        function shown(): bool { return Ui.launcherOpen }
         function clipboard(): void { root.show("clip") }
         function emoji(): void { root.show("emoji") }
         // abre ya buscando algo (para atajos y guiones)
@@ -102,11 +113,11 @@ Scope {
     readonly property var actionsIndex: [
         // las dos abren la barra de captura, cada una con lo suyo elegido
         { name: "Grabar la pantalla", words: "grabar grabación vídeo video pantalla", svg: "record",
-          detail: () => Recorder.recording ? "Parar la grabación" : "Área, ventana o pantalla, con cuenta atrás",
-          run: () => Recorder.recording ? Recorder.stop() : Capture.show("grabar") },
+          detail: () => root.recording ? "Parar la grabación" : "Área, ventana o pantalla, con cuenta atrás",
+          run: () => root.recording ? Proc.call("record", "stop") : Proc.call("capture", "show", ["grabar"]) },
         { name: "Captura de pantalla", words: "captura capturar pantallazo screenshot imagen recortar pantalla", svg: "camera",
           detail: () => "Área, ventana o pantalla",
-          run: () => Capture.show("captura") },
+          run: () => Proc.call("capture", "show", ["captura"]) },
         { name: "Luz nocturna", words: "luz nocturna noche cálida calidez ojos", svg: "moon",
           detail: () => NightLight.enabled ? "Apagar" : "Encender",
           run: () => NightLight.setEnabled(!NightLight.enabled) }

@@ -41,7 +41,7 @@ Singleton {
     onPercentChanged: check()
     onUnpluggedChanged: { if (!unplugged) warned = 100; check(); }
     function check() {
-        if (!battery || !unplugged) return;
+        if (!Proc.core || !battery || !unplugged) return;
         if (percent <= 5 && warned > 5) {
             warned = 5;
             notify("critical", "Batería casi agotada", "Queda un " + percent + " %. Conecta el cargador o el equipo se suspenderá.");
@@ -83,12 +83,13 @@ Singleton {
     // la de logind: para eso toma un bloqueo «block» que dura lo que el shell.
     readonly property string lidAction: Prefs.data.lidAction          // suspend | lock | nothing
     readonly property string powerAction: Prefs.data.powerAction      // ask | suspend | poweroff
+    // (los bloqueos «block», solo el escritorio, que es quien atiende la tapa y el botón)
     Process {
-        running: power.lidAction !== "suspend"
+        running: Proc.core && power.lidAction !== "suspend"
         command: ["sh", "-c", "exec systemd-inhibit --what=handle-lid-switch --mode=block --who=Blakzen --why='Ajustes → Energía' tail --pid=$PPID -f /dev/null"]
     }
     Process {
-        running: true
+        running: Proc.core
         command: ["sh", "-c", "exec systemd-inhibit --what=handle-power-key --mode=block --who=Blakzen --why='Menú de apagado' tail --pid=$PPID -f /dev/null"]
     }
     function lidClosed() {
@@ -125,35 +126,15 @@ Singleton {
     function reboot() { Quickshell.execDetached(["systemctl", "reboot"]); }
     function logout() { Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.exit()"]); }
 
-    // ── bloquear antes de dormir ──
-    // Al cerrar la tapa o suspender desde otro sitio, logind avisa con PrepareForSleep. Un bloqueo de
-    // tipo «delay» retrasa la suspensión hasta que la pantalla de bloqueo está puesta.
+    // ── al volver de dormir ──
+    // Bloquear antes de dormir (y con «loginctl lock-session») lo hace la propia pantalla de bloqueo
+    // (LockScreen, en su proceso): así funciona aunque el escritorio esté caído. Aquí, solo encender la
+    // pantalla al despertar.
     Process {
-        id: inhibitor
-        running: true
-        // dura lo que dure el shell (tail --pid): si se cae, no deja el bloqueo colgado
-        command: ["sh", "-c", "exec systemd-inhibit --what=sleep --mode=delay --who=Blakzen --why='Bloquear la pantalla' tail --pid=$PPID -f /dev/null"]
-    }
-    // también escucha «loginctl lock-session» (señal Lock de nuestra sesión)
-    property string session: ""
-    Process {
-        running: true
-        command: ["sh", "-c", "busctl --system call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager GetSessionByPID u $$ | cut -d'\"' -f2; exec gdbus monitor --system --dest org.freedesktop.login1"]
+        running: Proc.core
+        command: ["gdbus", "monitor", "--system", "--dest", "org.freedesktop.login1", "--object-path", "/org/freedesktop/login1"]
         stdout: SplitParser {
-            onRead: line => {
-                if (!power.session) { power.session = line.trim(); return; }
-                if (line.indexOf("Manager.PrepareForSleep (true") >= 0) {
-                    Lock.lock();
-                    // la pantalla de bloqueo tarda un instante en salir: entonces se suelta el retraso
-                    release.start();
-                } else if (line.indexOf("Manager.PrepareForSleep (false") >= 0) {
-                    inhibitor.running = true;
-                    power.dpms(true);
-                } else if (line.startsWith(power.session + ": org.freedesktop.login1.Session.Lock ")) {
-                    Lock.lock();
-                }
-            }
+            onRead: line => { if (line.indexOf("Manager.PrepareForSleep (false") >= 0) power.dpms(true); }
         }
     }
-    Timer { id: release; interval: 600; onTriggered: inhibitor.running = false }
 }

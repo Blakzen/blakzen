@@ -7,7 +7,7 @@ import Quickshell.Hyprland
 import QtQuick
 
 // Apps de la barra: las ancladas (Prefs.data.pinned, en su orden) y, detrás, las abiertas que no lo están.
-// Cada app agrupa sus ventanas. Las de Blakzen (Ajustes, Monitor, instalador) son ventanas del propio shell
+// Cada app agrupa sus ventanas. Las de Blakzen (Ajustes, Monitor, instalador) son ventanas de Quickshell, cada una en su proceso
 // («org.quickshell»): se reconocen por el título.
 Singleton {
     id: dock
@@ -18,11 +18,11 @@ Singleton {
         "foot": { name: "Terminal", icon: "terminal", command: ["foot"] },
         "org.gnome.Nautilus": { name: "Archivos", icon: "folder", command: ["nautilus", "--new-window"] },
         "firefox": { name: "Firefox", icon: "browser", command: ["firefox"] },
-        "blakzen-settings": { name: "Ajustes", icon: "gear", open: () => Ui.settingsOpen = true, close: () => Ui.settingsOpen = false },
-        "blakzen-monitor": { name: "Monitor del sistema", icon: "activity", open: () => Ui.monitorOpen = true, close: () => Ui.monitorOpen = false },
-        "blakzen-installer": { name: "Instalar Blakzen", icon: "install", open: () => Ui.installerOpen = true, close: () => Ui.installerOpen = false },
-        "blakzen-store": { name: "Tienda", icon: "store", open: () => Ui.storeOpen = true, close: () => Ui.storeOpen = false },
-        "blakzen-calculator": { name: "Calculadora", icon: "calculator", open: () => Ui.calcOpen = true, close: () => Ui.calcOpen = false },
+        "blakzen-settings": { name: "Ajustes", icon: "gear", open: () => Ui.settingsOpen = true, close: () => Ui.closeApp("ajustes") },
+        "blakzen-monitor": { name: "Monitor del sistema", icon: "activity", open: () => Ui.monitorOpen = true, close: () => Ui.closeApp("monitor") },
+        "blakzen-installer": { name: "Instalar Blakzen", icon: "install", open: () => Ui.installerOpen = true, close: () => Ui.closeApp("instalador") },
+        "blakzen-store": { name: "Tienda", icon: "store", open: () => Ui.storeOpen = true, close: () => Ui.closeApp("tienda") },
+        "blakzen-calculator": { name: "Calculadora", icon: "calculator", open: () => Ui.calcOpen = true, close: () => Ui.closeApp("calculadora") },
         "bzn-extraer": { name: "Descomprimir", icon: "archive" }
     })
     readonly property var blakzenTitles: ({ "Ajustes": "blakzen-settings", "Monitor del sistema": "blakzen-monitor", "Instalar Blakzen": "blakzen-installer",
@@ -126,10 +126,13 @@ Singleton {
 
     // cuántas veces se ha abierto cada app, para las «Sugeridas» del lanzador (uso.json, junto a los ajustes)
     property var uses: ({})
+    // (lo escriben el escritorio y el menú, cada uno en su proceso: se sigue lo que escriba el otro)
     FileView {
         id: usesFile
         path: Prefs.dir + "/uso.json"
         printErrors: false
+        watchChanges: true
+        onFileChanged: reload()
         onLoaded: { try { dock.uses = JSON.parse(text()) || {}; } catch (e) {} }
     }
     function used(id) {

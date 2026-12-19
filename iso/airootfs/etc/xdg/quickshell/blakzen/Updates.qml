@@ -67,6 +67,7 @@ Singleton {
                 else upd.state = upd.count ? "ready" : "none";
                 // también tras reiniciar el escritorio: el aviso guardado en el historial ya no vale
                 if (!upd.count) Notifs.clearApp("Actualizaciones");
+                upd.share();
                 upd.notifyNew();
             }
         }
@@ -74,7 +75,7 @@ Singleton {
 
     // aviso, solo si hay algo que no se había avisado ya
     function notifyNew() {
-        if (!count || Ui.settingsOpen) return;
+        if (!Proc.core || !count || Ui.appShown("ajustes")) return;
         const key = system.map(u => u.name + u.to).concat(apps.map(u => u.id + u.to), firmware.map(u => u.id + u.to)).join(",");
         if (key === Prefs.data.updatesNotified) return;
         Prefs.data.updatesNotified = key;
@@ -110,7 +111,7 @@ Singleton {
     Timer {
         id: auto
         interval: 3 * 60 * 1000
-        running: !Ui.live && Quickshell.env("BLAKZEN_GREETER") !== "1"
+        running: Proc.core && !Ui.live && Quickshell.env("BLAKZEN_GREETER") !== "1"
         repeat: true
         onTriggered: {
             interval = 6 * 60 * 60 * 1000;
@@ -168,7 +169,35 @@ Singleton {
             else if (kind === "reboot") upd.pending = true;
             upd.state = upd.count ? "ready" : "none";
             upd.readHistory();
+            upd.share();
         }
+    }
+
+    // ── lo mismo en todos los procesos ──
+    // Ajustes (en su proceso) y el escritorio (la barra, el aviso) ven la misma lista: quien busca o
+    // instala la deja en este archivo y los demás la leen
+    property real sharedAt: 0
+    function share() {
+        sharedAt = Date.now();
+        sharedFile.setText(JSON.stringify({ at: sharedAt, system: system, apps: apps, firmware: firmware, lastCheck: lastCheck,
+                                            state: state, error: error, rebootNeeded: rebootNeeded }));
+    }
+    function fromShared(t) {
+        let j;
+        try { j = JSON.parse(t); } catch (e) { return; }
+        if (!j || !(j.at > sharedAt) || job || state === "checking") return;
+        sharedAt = j.at;
+        system = j.system || []; apps = j.apps || []; firmware = j.firmware || [];
+        lastCheck = j.lastCheck || 0; error = j.error || ""; rebootNeeded = rebootNeeded || !!j.rebootNeeded;
+        if (j.state && j.state !== "checking" && j.state !== "working") state = j.state;
+    }
+    FileView {
+        id: sharedFile
+        path: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/blakzen-actualizaciones.json"
+        printErrors: false
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: upd.fromShared(text())
     }
 
     // ── historial y estado guardado ──

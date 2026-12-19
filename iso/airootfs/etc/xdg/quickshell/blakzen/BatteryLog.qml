@@ -66,7 +66,8 @@ Singleton {
         function onUnpluggedChanged() { log.record() }
         function onHasBatteryChanged() { log.record() }
     }
-    Timer { interval: log.heartbeat * 1000; running: Power.hasBattery; repeat: true; onTriggered: log.record() }
+    // apunta solo el escritorio (Ajustes, en su proceso, solo lo lee)
+    Timer { interval: log.heartbeat * 1000; running: Proc.core && Power.hasBattery; repeat: true; onTriggered: log.record() }
 
     // ── cifras para enseñar ──
     // la última vez que se desenchufó (o null si sigue enchufado o no se sabe)

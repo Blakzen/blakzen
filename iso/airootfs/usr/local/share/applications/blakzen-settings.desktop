@@ -5,6 +5,6 @@ GenericName=Configuración del sistema
 Comment=Red, pantalla, sonido, apariencia, teclado, fecha y hora
 Keywords=configuración;preferencias;wifi;red;pantalla;resolución;sonido;volumen;tema;oscuro;claro;teclado;ratón;hora;zona;
 Icon=blakzen-settings
-Exec=qs -c blakzen ipc call settings open
+Exec=bzn-app open ajustes
 Terminal=false
 Categories=Settings;System;

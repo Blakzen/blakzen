@@ -55,13 +55,14 @@ Singleton {
         command: ["hyprsunset", "-t", String(nl.temperature)]
         onExited: if (nl.active) relaunch.restart()
     }
-    Timer { id: relaunch; interval: 2000; onTriggered: if (nl.active && !sunset.running) sunset.running = true }
-    Component.onCompleted: sunset.running = active
+    Timer { id: relaunch; interval: 2000; onTriggered: if (Proc.core && nl.active && !sunset.running) sunset.running = true }
+    // hyprsunset solo lo lleva el escritorio; los demás procesos solo miran
+    Component.onCompleted: { if (Proc.core) sunset.running = active; else if (active) ctmCheck.running = true; }
     // algunas gráficas (las virtuales, sobre todo) no permiten cambiar el color de la pantalla: Hyprland lo
     // anota en su registro al intentarlo. Se mira poco después de encenderla.
     property bool unsupported: false
     Timer { id: checkLater; interval: 1500; onTriggered: ctmCheck.running = true }
-    onActiveChanged: { sunset.running = active; if (active) checkLater.restart(); }
+    onActiveChanged: { if (Proc.core) sunset.running = active; if (active) checkLater.restart(); }
     Process {
         id: ctmCheck
         command: ["sh", "-c", 'grep -qs "no ctm prop support" "$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/hyprland.log"']
@@ -69,5 +70,5 @@ Singleton {
     }
 
     // con la luz ya puesta, la calidez cambia en vivo (al mover la barra de Ajustes y durante la rampa)
-    onTemperatureChanged: if (sunset.running) Quickshell.execDetached(["hyprctl", "hyprsunset", "temperature", String(temperature)])
+    onTemperatureChanged: if (Proc.core && sunset.running) Quickshell.execDetached(["hyprctl", "hyprsunset", "temperature", String(temperature)])
 }

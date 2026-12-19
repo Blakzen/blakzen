@@ -103,7 +103,7 @@ PanelWindow {
         case "awake": return { title: "No suspender", icon: "eye", subtitle: Ui.keepAwake ? "Pantalla encendida" : "Apagado", on: Ui.keepAwake };
         case "record": return { title: "Grabar pantalla", icon: "record", subtitle: Recorder.recording ? "Grabando · " + Recorder.elapsed : "Área, ventana o pantalla",
                                 on: Recorder.recording };
-        case "monitor": return { title: "Monitor", icon: "activity", subtitle: "Rendimiento", on: Ui.monitorOpen };
+        case "monitor": return { title: "Monitor", icon: "activity", subtitle: "Rendimiento", on: Ui.appShown("monitor") };
         case "zoom": return { title: "Lupa", icon: "zoom", subtitle: A11y.zoomOn ? Math.round(A11y.zoom * 100) + " %" : "Apagada", on: A11y.zoomOn };
         }
         return null;        // «Ocultar la barra» ya solo está en Ajustes › Apariencia
@@ -120,7 +120,7 @@ PanelWindow {
         case "tiling": Ui.setTiling(!Ui.tiling); break;
         case "awake": Ui.keepAwake = !Ui.keepAwake; break;
         case "record": Ui.panelOpen = false; if (Recorder.recording || Recorder.counting) Recorder.stop(); else Capture.show("grabar"); break;
-        case "monitor": Ui.monitorOpen = !Ui.monitorOpen; Ui.panelOpen = false; break;
+        case "monitor": Ui.toggleApp("monitor"); Ui.panelOpen = false; break;
         case "zoom": A11y.toggleZoom(); break;
         }
     }
