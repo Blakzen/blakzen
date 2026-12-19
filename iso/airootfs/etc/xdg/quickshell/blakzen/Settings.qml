@@ -29,7 +29,7 @@ FloatingWindow {
     // Las secciones, en los grupos de la barra lateral. «words» son las palabras por las que también las
     // encuentra el buscador (lo que hay dentro de cada una). La cuenta no va en la lista: tiene su fila arriba.
     readonly property var sections: [
-        { key: "cuenta", name: "Cuenta", icon: "user", group: "", words: "usuario nombre contraseña clave perfil administrador sesión" },
+        { key: "cuenta", name: "Cuenta", icon: "user", group: "", words: "usuario nombre contraseña clave perfil administrador sesión huella huellas dedo lector desbloquear" },
         { key: "red", name: "Red", icon: "wifi-3", group: "Conexiones", words: "wifi wi-fi internet cable ethernet vpn wireguard openvpn red oculta redes conexión contraseña del wifi" },
         { key: "bluetooth", name: "Bluetooth", icon: "bluetooth", group: "Conexiones", words: "auriculares altavoz mando ratón teclado inalámbrico emparejar dispositivos cerca" },
         { key: "impresoras", name: "Impresoras", icon: "printer", group: "Conexiones", words: "imprimir impresora cola usb dirección ip escáner página de prueba" },
@@ -1337,7 +1337,7 @@ FloatingWindow {
                 const d = [], x = [], f = [];
                 for (const l of text.split("\n")) {
                     const p = l.split("|");
-                    if (p[0] === "DISP") d.push({ type: p[1], name: p[2], driver: p[3], ok: p[4] === "ok" });
+                    if (p[0] === "DISP") d.push({ type: p[1], name: p[2], driver: p[3], ok: p[4] === "ok", nocompat: p[4] === "nocompat" });
                     else if (p[0] === "EXTRA") x.push({ key: p[1], name: p[2], pkgs: p[3], why: p[4], installed: p[5] === "1" });
                     else if (p[0] === "FIRMWARE") f.push({ name: p[1], version: p[2] });
                 }
@@ -1352,6 +1352,7 @@ FloatingWindow {
         run(["pkexec", "/usr/local/bin/bzn-dispositivos", "instalar", key], "instalar el controlador", () => {
             devInstalling = "";
             if (actionOk) { devReboot = devReboot || key === "nvidia" || key === "broadcom"; devRead.running = true; }
+            if (key === "huella") Huellas.refresh();
         });
     }
 
@@ -1806,6 +1807,130 @@ FloatingWindow {
                                     win.run(["pkexec", "chpasswd"], "cambiar la contraseña", () => { if (win.actionOk) { pass1.text = ""; pass2.text = ""; win.passDone = true; } }, win.login + ":" + p + "\n");
                                 }
                             }
+                        }
+                    }
+
+                    // huellas: solo si hay un lector (aunque no funcione, para decirlo)
+                    Connections {
+                        target: win
+                        function onSectionChanged() { if (win.shows("cuenta")) Huellas.refresh(); }
+                        function onVisibleChanged() { if (win.shows("cuenta")) Huellas.refresh(); }
+                    }
+                    Label { text: "Huellas"; visible: Huellas.present }
+                    Card {
+                        visible: Huellas.present && !Huellas.fprintd
+                        Setting {
+                            first: true
+                            title: "Lector de huellas"
+                            subtitle: "Hay un lector conectado. Para usarlo falta instalar el servicio de huellas (fprintd)."
+                            Button {
+                                text: win.devInstalling === "huella" ? "Instalando…" : "Instalar"
+                                primary: true
+                                onClicked: if (!win.devInstalling) win.installDriver("huella")
+                            }
+                        }
+                    }
+                    Card {
+                        visible: Huellas.fprintd && Huellas.usb && !Huellas.available
+                        Setting {
+                            first: true
+                            title: "Este lector no funciona en Linux"
+                            subtitle: "Está conectado, pero el servicio de huellas no lo reconoce: su fabricante no ha publicado cómo manejarlo. Los lectores que sí funcionan están en fprint.freedesktop.org."
+                        }
+                    }
+                    Card {
+                        visible: Huellas.available
+                        // registrando un dedo: cuántas veces van y qué hacer ahora
+                        Setting {
+                            first: true
+                            visible: Huellas.enrolling !== ""
+                            title: (Huellas.ok ? "Huella registrada: " : "Registrando: ") + Huellas.fingerName(Huellas.enrolling)
+                            subtitle: Huellas.error || (Huellas.ok ? "Ya puedes usarla." : Huellas.waiting ? "Preparando el lector…" : Huellas.hint)
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: !Huellas.error
+                                width: 140; height: 6; radius: 3
+                                color: Theme.alpha(Theme.text, 0.1)
+                                Rectangle {
+                                    width: parent.width * Math.min(1, Huellas.done / Math.max(1, Huellas.stages)); height: parent.height; radius: 3
+                                    color: Theme.accent
+                                    Behavior on width { NumberAnimation { duration: Theme.dur(200) } }
+                                }
+                            }
+                            Button {
+                                text: Huellas.ok || Huellas.error ? "Listo" : "Cancelar"
+                                primary: Huellas.ok
+                                onClicked: Huellas.cancel()
+                            }
+                        }
+                        Repeater {
+                            model: Huellas.fingers
+                            Setting {
+                                required property string modelData
+                                required property int index
+                                first: index === 0 && Huellas.enrolling === ""
+                                title: Huellas.fingerName(modelData)
+                                subtitle: "Registrada"
+                                Button {
+                                    text: "Borrar"
+                                    enabled: !Huellas.removing && Huellas.enrolling === ""
+                                    onClicked: { Ui.authHint = "Para borrar una huella."; Huellas.remove(modelData); }
+                                }
+                            }
+                        }
+                        Setting {
+                            id: addFinger
+                            first: Huellas.fingers.length === 0 && Huellas.enrolling === ""
+                            visible: Huellas.nextFinger !== "" && Huellas.enrolling === ""
+                            // el dedo elegido: el primero libre, o el que se escoja con «Otro dedo»
+                            property string pick: ""
+                            readonly property var free: Huellas.fingerKeys.filter(k => Huellas.fingers.indexOf(k) < 0)
+                            readonly property string finger: free.indexOf(pick) >= 0 ? pick : Huellas.nextFinger
+                            title: Huellas.fingers.length ? "Añadir otra huella" : "Añadir una huella"
+                            subtitle: "Dedo: " + Huellas.fingerName(finger) + (Huellas.swipe ? ". Lo deslizarás " : ". Lo apoyarás ") + Huellas.stages + " veces, moviéndolo un poco cada vez."
+                            Button {
+                                text: "Otro dedo"
+                                visible: addFinger.free.length > 1
+                                enabled: Huellas.enrolling === ""
+                                onClicked: addFinger.pick = addFinger.free[(addFinger.free.indexOf(addFinger.finger) + 1) % addFinger.free.length]
+                            }
+                            Button {
+                                text: "Añadir"
+                                primary: true
+                                enabled: Huellas.enrolling === ""
+                                onClicked: { Ui.authHint = "Para registrar tu huella."; Huellas.enroll(addFinger.finger); }
+                            }
+                        }
+                    }
+                    Label { text: "Usar la huella para"; visible: Huellas.available }
+                    Card {
+                        visible: Huellas.available
+                        Setting {
+                            first: true
+                            title: "Desbloquear la pantalla"
+                            subtitle: Huellas.fingers.length ? (Huellas.swipe ? "Con la pantalla bloqueada, desliza el dedo o escribe la contraseña." : "Con la pantalla bloqueada, apoya el dedo o escribe la contraseña.") : "Registra una huella primero."
+                            Switch {
+                                enabled: Huellas.fingers.length > 0
+                                checked: Prefs.data.fingerUnlock && Huellas.fingers.length > 0
+                                onToggled: Prefs.data.fingerUnlock = !Prefs.data.fingerUnlock
+                            }
+                        }
+                        Setting {
+                            title: "Permisos de administrador"
+                            subtitle: Huellas.fingers.length || Huellas.perms
+                                ? "Cuando algo pide tu contraseña para cambiar el sistema, y en sudo. Primero espera el dedo unos segundos; si no, escribe la contraseña."
+                                : "Registra una huella primero."
+                            Switch {
+                                enabled: Huellas.fingers.length > 0 || Huellas.perms
+                                checked: Huellas.perms
+                                onToggled: win.run(["pkexec", "/usr/local/bin/bzn-huellas", "permisos", Huellas.perms ? "off" : "on"],
+                                                   Huellas.perms ? "dejar de usar la huella para los permisos" : "usar la huella para los permisos",
+                                                   () => Huellas.refresh())
+                            }
+                        }
+                        Setting {
+                            title: "Entrar al encender"
+                            subtitle: "Siempre con la contraseña: así se abre también el llavero donde las apps guardan tus sesiones y contraseñas."
                         }
                     }
                 }
@@ -2779,7 +2904,7 @@ FloatingWindow {
                     Label { text: "Controladores adicionales" }
                     Text {
                         width: parent.width; wrapMode: Text.WordWrap
-                        text: "Solo salen si este equipo tiene una pieza que los aprovecha (gráfica NVIDIA, wifi Broadcom, impresora HP, lector de huellas). «Instalar» los descarga e instala al momento; después se actualizan con el resto del sistema."
+                        text: "Solo salen si este equipo tiene una pieza que los aprovecha (gráfica NVIDIA, wifi Broadcom, impresora HP, lector de huellas). «Instalar» los descarga e instala al momento; después se actualizan con el resto del sistema. Las huellas se registran en Ajustes › Cuenta."
                         color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
                     }
                     Card {
@@ -2866,7 +2991,8 @@ FloatingWindow {
                                 Text {
                                     id: devState
                                     anchors { right: parent.right; rightMargin: 18; verticalCenter: parent.verticalCenter }
-                                    text: modelData.ok ? "Funciona" : "Sin controlador"
+                                    // un lector de huellas que fprintd no conoce: no hay nada que instalar
+                                    text: modelData.ok ? "Funciona" : modelData.nocompat ? "No compatible" : "Sin controlador"
                                     color: modelData.ok ? Theme.accent : "#e5484d"
                                     font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.DemiBold }
                                 }

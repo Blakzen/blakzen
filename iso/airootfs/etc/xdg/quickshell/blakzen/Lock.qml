@@ -51,6 +51,11 @@ Singleton {
         Ui.panelOpen = false; Ui.launcherOpen = false;
         locked = true;
     }
+    function unlocked() {
+        locked = false; busy = false;
+        password = ""; message = ""; isError = false;
+        fl.clear(login);
+    }
     function submit() {
         if (busy || pam.active || blocked || !password.length) return;
         busy = true; isError = false;
@@ -77,9 +82,7 @@ Singleton {
         onCompleted: result => {
             root.busy = false;
             if (result === PamResult.Success) {
-                root.locked = false;
-                root.password = ""; root.message = "";
-                fl.clear(root.login);
+                root.unlocked();
             } else {
                 root.password = "";
                 root.isError = true;
@@ -94,6 +97,31 @@ Singleton {
             root.message = "No se pudo comprobar la contraseña";
             root.failed();
         }
+    }
+
+    // La huella, a la vez que la contraseña: otra conversación de PAM (blakzen-huella, solo pam_fprintd)
+    // que espera el dedo mientras la pantalla está bloqueada y se vuelve a abrir al acabar o fallar.
+    readonly property bool fingerOn: locked && Huellas.unlockReady && !blocked
+    onFingerOnChanged: if (fingerOn) fingerTimer.restart(); else if (finger.active) finger.abort()
+    PamContext {
+        id: finger
+        config: "blakzen-huella"
+        onPamMessage: {
+            if (responseRequired) respond("");
+            else if (messageIsError && /match|coincide/i.test(message)) {
+                root.isError = true; root.message = "La huella no coincide. Prueba otra vez."; root.failed();
+            }
+        }
+        onCompleted: result => {
+            if (result === PamResult.Success && root.locked) root.unlocked();
+            else if (root.fingerOn) fingerTimer.restart();
+        }
+        onError: if (root.fingerOn) { fingerTimer.interval = 5000; fingerTimer.restart(); }
+    }
+    Timer {
+        id: fingerTimer
+        interval: 800
+        onTriggered: { interval = 800; if (root.fingerOn && !finger.active) finger.start(); }
     }
 
     WlSessionLock {
@@ -222,7 +250,8 @@ Singleton {
                         id: noticeBox
                         anchors.horizontalCenter: parent.horizontalCenter
                         width: pill.width; height: 30
-                        readonly property string msg: root.blocked ? fl.text(root.login) : root.busy ? "" : root.message
+                        readonly property string msg: root.blocked ? fl.text(root.login) : root.busy ? ""
+                            : root.message || (root.fingerOn && !root.password.length ? (Huellas.swipe ? "También puedes deslizar el dedo por el lector" : "También puedes apoyar el dedo en el lector") : "")
                         Rectangle {
                             id: pill
                             width: notice.implicitWidth + 28; height: 30; radius: 15

@@ -85,7 +85,12 @@ lista() {
                 almacenamiento) prod="Disco USB" ;; *) prod="Dispositivo USB" ;;
             esac
         fi
-        echo "DISP|$t|$prod|${drv:-}|$([ -n "$drv" ] && echo ok || echo falta)"
+        st=$([ -n "$drv" ] && echo ok || echo falta)
+        # los lectores de huellas no tienen controlador en el kernel: los maneja fprintd, si los conoce
+        if [ "$t" = huella ] && command -v fprintd-list >/dev/null; then
+            if LC_ALL=C timeout 10 fprintd-list "${USER:-root}" 2>/dev/null | grep -q "^Using device"; then drv=fprintd; st=ok; else st=nocompat; fi
+        fi
+        echo "DISP|$t|$prod|${drv:-}|$st"
     done
     lpstat -v 2>/dev/null | grep -qi "hp\b\|hewlett" && hp=1
 
@@ -98,7 +103,7 @@ lista() {
     fi
     [ $broadcom = 1 ] && extra broadcom "Wifi Broadcom" "Tu wifi es Broadcom y necesita este controlador para funcionar."
     [ $hp = 1 ] && extra hplip "Impresoras y escáneres HP" "Para las funciones extra de las HP (escáner, niveles de tinta). Para imprimir no hace falta."
-    [ $finger = 1 ] && extra huella "Lector de huellas" "Para entrar con la huella (si el lector es compatible)."
+    [ $finger = 1 ] && extra huella "Lector de huellas" "Para desbloquear y dar permisos con la huella, si el lector es compatible. Las huellas se registran en Ajustes › Cuenta."
 
     if command -v fwupdmgr >/dev/null; then
         fwupdmgr get-devices --json 2>/dev/null | python3 -c '

@@ -52,7 +52,9 @@ Scope {
         stdout: SplitParser {
             onRead: line => {
                 const p = line.split("|");
-                if (p.length < 3 || !con.on) return;
+                if (p.length < 3) return;
+                if (p[1] === "huella") Huellas.refresh();      // Ajustes › Cuenta › Huellas al día
+                if (!con.on) return;
                 if (p[0] === "ADD") con.added = con.added.concat([{ type: p[1], name: p.slice(2).join("|") }]);
                 else if (p[0] === "REMOVE") con.removed++;
                 else return;

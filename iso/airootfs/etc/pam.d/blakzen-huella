@@ -1,0 +1,3 @@
+#%PAM-1.0
+# desbloquear la pantalla con la huella (Lock.qml lo prueba a la vez que la contraseña, con blakzen-lock)
+auth       required     pam_fprintd.so max-tries=3 timeout=60

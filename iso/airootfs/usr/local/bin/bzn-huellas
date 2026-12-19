@@ -1,0 +1,87 @@
+#!/bin/bash
+# bzn-huellas: el lector de huellas para Ajustes › Cuenta (Huellas.qml).
+#   bzn-huellas estado               (como el usuario) una línea por dato:
+#       USB|1                        hay conectado un lector de una marca conocida
+#       FPRINTD|1                    está instalado fprintd (el servicio que maneja los lectores)
+#       LECTOR|nombre                fprintd lo reconoce (sin esta línea: no hay lector compatible)
+#       ETAPAS|n                     veces que hay que apoyar el dedo para registrarlo
+#       DESLIZAR|1                   el lector es de deslizar el dedo (si no, de apoyarlo)
+#       DEDO|right-index-finger      cada huella registrada de este usuario
+#       PERMISOS|1                   la huella vale para los permisos de administrador y sudo
+#   pkexec bzn-huellas permisos on|off
+#       la huella vale (o deja de valer) para los permisos de administrador (polkit) y sudo.
+#       Primero pide el dedo unos segundos; si no, la contraseña, como siempre.
+# Desbloquear la pantalla no necesita esto: Lock.qml usa /etc/pam.d/blakzen-huella a la vez que la contraseña.
+# En la pantalla de inicio se entra con la contraseña: así se abre también el llavero de las apps.
+set -u
+MARCA="# bzn-huellas"
+LINEA="auth       sufficient   pam_fprintd.so max-tries=2 timeout=15   $MARCA"
+CREADO="# creado por bzn-huellas a partir de /usr/lib/pam.d/polkit-1"
+
+con_huella() { grep -q "$MARCA" "$1" 2>/dev/null; }
+
+estado() {
+    for d in /sys/bus/usb/devices/*; do
+        [ -e "$d/idVendor" ] || continue
+        # Synaptics, Goodix, Validity, Elan, AuthenTec, FocalTech (como bzn-dispositivos)
+        case "$(cat "$d/idVendor")" in 06cb|27c6|138a|04f3|08ff|2808)
+            case " $(cat "$d"/*/bInterfaceClass 2>/dev/null | tr '\n' ' ')" in
+                *" 03 "*|*" 0e "*|*" 01 "*|*" 08 "*|*" e0 "*) ;;   # ratón, cámara… de esas marcas
+                *) echo "USB|1"; break ;;
+            esac ;;
+        esac
+    done
+    command -v fprintd-list >/dev/null || return 0
+    echo "FPRINTD|1"
+    # el lector, por D-Bus (sin permisos); las huellas, con fprintd-list (pide estar en la sesión activa)
+    local dev n
+    dev=$(timeout 10 busctl --system call net.reactivated.Fprint /net/reactivated/Fprint/Manager \
+          net.reactivated.Fprint.Manager GetDefaultDevice 2>/dev/null | awk '{print $2}' | tr -d '"')
+    if [ -n "$dev" ]; then
+        prop() { busctl --system get-property net.reactivated.Fprint "$dev" net.reactivated.Fprint.Device "$1" 2>/dev/null | cut -d' ' -f2- | tr -d '"'; }
+        echo "LECTOR|$(prop name)"
+        n=$(prop num-enroll-stages)
+        [ -n "$n" ] && [ "$n" -gt 0 ] 2>/dev/null && echo "ETAPAS|$n"
+        [ "$(prop scan-type)" = swipe ] && echo "DESLIZAR|1"
+        LC_ALL=C timeout 15 fprintd-list "$USER" 2>/dev/null | sed -nE 's/^ - #[0-9]+: (.*)$/DEDO|\1/p'
+    fi
+    con_huella /etc/pam.d/sudo && echo "PERMISOS|1"
+    return 0
+}
+
+# añade la línea de la huella como primera de «auth» (tras el #%PAM-1.0 y los comentarios del principio)
+poner() {
+    local f="$1"
+    con_huella "$f" && return 0
+    awk -v l="$LINEA" '!hecho && /^[[:space:]]*-?auth[[:space:]]/ { print l; hecho = 1 } { print } END { if (!hecho) print l }' \
+        "$f" > "$f.bzn" && chmod 644 "$f.bzn" && mv -f "$f.bzn" "$f"
+}
+quitar() {
+    local f="$1"
+    con_huella "$f" || return 0
+    grep -v "$MARCA" "$f" > "$f.bzn" && chmod 644 "$f.bzn" && mv -f "$f.bzn" "$f"
+}
+
+permisos() {
+    [ "$(id -u)" = 0 ] || { echo "Hace falta ser administrador (pkexec)" >&2; exit 1; }
+    local polkit=/etc/pam.d/polkit-1
+    case "${1:-}" in
+        on)
+            [ -e /usr/lib/security/pam_fprintd.so ] || { echo "Falta fprintd" >&2; exit 1; }
+            # polkit lee /etc/pam.d/polkit-1 si existe y, si no, el suyo de /usr/lib/pam.d
+            if [ ! -e "$polkit" ]; then
+                { echo "#%PAM-1.0"; echo "$CREADO"; grep -v '^#%PAM' /usr/lib/pam.d/polkit-1; } > "$polkit" && chmod 644 "$polkit"
+            fi
+            poner "$polkit"; poner /etc/pam.d/sudo ;;
+        off)
+            quitar /etc/pam.d/sudo
+            if grep -q "^$CREADO" "$polkit" 2>/dev/null; then rm -f "$polkit"; else quitar "$polkit"; fi ;;
+        *) echo "uso: bzn-huellas permisos on|off" >&2; exit 2 ;;
+    esac
+}
+
+case "${1:-}" in
+    estado) estado ;;
+    permisos) shift; permisos "$@" ;;
+    *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

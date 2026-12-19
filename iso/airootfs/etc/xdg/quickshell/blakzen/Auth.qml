@@ -38,8 +38,18 @@ Scope {
         "org.freedesktop.NetworkManager.network-control": "controlar las conexiones de red",
         "org.freedesktop.udisks2.filesystem-mount-system": "abrir un disco del sistema",
         "org.freedesktop.login1.power-off-multiple-sessions": "apagar el equipo con otras sesiones abiertas",
-        "org.freedesktop.login1.reboot-multiple-sessions": "reiniciar el equipo con otras sesiones abiertas"
+        "org.freedesktop.login1.reboot-multiple-sessions": "reiniciar el equipo con otras sesiones abiertas",
+        "net.reactivated.fprint.device.enroll": "registrar o borrar tus huellas"
     })
+    // lo que añade PAM: si es del lector de huellas, dicho a nuestra manera y con la salida de la contraseña
+    readonly property string supplementary: {
+        const m = flow ? flow.supplementaryMessage : "";
+        if (!Huellas.isFinger(m)) return m;
+        const s = Huellas.say(m);
+        return s === Huellas.placeText ? s + ", o espera unos segundos para escribir la contraseña." : s;
+    }
+    // PAM está esperando el dedo (pam_fprintd): la contraseña llega después
+    readonly property bool fingerWait: flow !== null && !flow.isResponseRequired && Huellas.isFinger(flow.supplementaryMessage)
     readonly property bool exec: flow !== null && flow.actionId === "org.freedesktop.policykit.exec"
     // con pkexec polkit solo dice «ejecutar un programa»: quien lo lanza desde el shell deja el motivo
     // en Ui.authHint («Para instalar X.»)
@@ -131,7 +141,8 @@ Scope {
                         }
                         Text {
                             width: parent.width
-                            text: root.other ? "Escribe la contraseña de " + root.owner + " para permitirlo." : "Escribe tu contraseña para permitirlo."
+                            text: root.other ? "Escribe la contraseña de " + root.owner + " para permitirlo."
+                                : root.fingerWait ? "Usa tu huella o tu contraseña para permitirlo." : "Escribe tu contraseña para permitirlo."
                             wrapMode: Text.WordWrap
                             color: Theme.dim
                             font { family: Theme.ui; pixelSize: Theme.px(13.5) }
@@ -214,7 +225,7 @@ Scope {
                         width: parent.width
                         wrapMode: Text.WordWrap
                         text: root.wrong ? "Contraseña incorrecta. Vuelve a probar."
-                            : root.flow && root.flow.supplementaryMessage ? root.flow.supplementaryMessage : ""
+                            : root.flow && root.flow.supplementaryMessage ? root.supplementary : ""
                         color: root.wrong || (root.flow && root.flow.supplementaryIsError) ? (Theme.light ? "#c62f2f" : "#ff8a8a") : Theme.dim
                         font { family: Theme.ui; pixelSize: Theme.px(13) }
                     }

@@ -56,6 +56,7 @@ Singleton {
             property int suspendAC: 60
             property string lidAction: "suspend"
             property bool notifSound: true
+            property bool fingerUnlock: true        // desbloquear la pantalla con la huella (si hay huellas registradas)
             property bool usbNotify: true          // sonido y aviso al conectar o quitar un aparato USB (Conexiones.qml)
             property bool btBatteryWarn: true       // avisar con poca batería en un dispositivo Bluetooth
             property real kwhPrice: 0               // €/kWh para el coste en Monitor › Consumo (0 = sin poner)
