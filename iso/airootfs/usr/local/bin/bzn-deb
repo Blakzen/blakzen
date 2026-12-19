@@ -5,8 +5,8 @@
 # de firmas (Release firmado con su clave → suma de la lista de paquetes → suma del .deb) y las convierte
 # en un paquete de pacman, para que se puedan quitar y actualizar limpias. Cada app se describe en
 # /usr/share/blakzen/deb/<app>.conf (servidor, clave, paquete, dependencias…).
-# Con FUENTE=github la app viene ya como paquete de Arch en las releases de GitHub de su autor (REPO):
-# se comprueba la suma que da GitHub y que el paquete es el que dice ser, y se instala tal cual.
+# Con FUENTE=github viene de las releases de GitHub de su autor (REPO): ya como paquete de Arch, que se
+# instala tal cual, o como .deb (si el .conf da DEB), que se convierte; se comprueba la suma de GitHub.
 #
 #   bzn-deb <app> version    la instalada (nada si no está)
 #   bzn-deb <app> ultima     la última publicada: «versión|archivo|sha256|tamaño» (sale con 2 sin red,
@@ -28,11 +28,12 @@ conf=/usr/share/blakzen/deb/$app.conf
 [[ "$app" =~ ^[a-z0-9-]+$ ]] && [ -f "$conf" ] || { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 # NOMBRE FABRICANTE BASE DIST COMP DEB PKG KEY URL LICENCIA DESC DEPENDS=() CONFLICTS=() SANDBOX
 # ENLACES=("destino:origen"…): lo que el .deb crea en su script de instalación (que no se ejecuta)
-# FUENTE=github: REPO=autor/proyecto, y solo NOMBRE FABRICANTE PKG. PROCESO: el que se para al quitarla
+# FUENTE=github: REPO=autor/proyecto, y solo NOMBRE FABRICANTE PKG; con DEB (el .deb «<DEB>_<versión>_amd64»
+# de la release), también URL LICENCIA DESC DEPENDS… como con apt. PROCESO: el que se para al quitarla
 # RESPALDO=(etc/…): configuración que pacman conserva si la cambias. SERVICIO: el de systemd que se activa
 # al instalar (y se reinicia al actualizar) y se para al quitarla. OPERADOR=1 (Tailscale): quien la
 # instala la maneja sin contraseña (tailscale set --operator)
-DIST=stable COMP=main SANDBOX="" FUENTE=apt REPO="" PROCESO="" SERVICIO="" OPERADOR=""
+DIST=stable COMP=main SANDBOX="" DEB="" FUENTE=apt REPO="" PROCESO="" SERVICIO="" OPERADOR=""
 ENLACES=() RESPALDO=()
 # shellcheck source=/dev/null
 . "$conf"
@@ -64,21 +65,26 @@ ultima() {
         | { IFS='|' read -r v f s z && [ -n "$v" ] && echo "$(pkgver_de "$v")|$f|$s|$z"; }
 }
 
-# FUENTE=github: el paquete de Arch de la última release, «versión|url|sha256|tamaño». La suma la calcula
-# GitHub al subirlo (no es una firma del autor: hay que fiarse de su cuenta de GitHub).
+# FUENTE=github: el paquete de Arch (o, con DEB, el .deb) de la última release, «versión|url|sha256|tamaño».
+# La suma la calcula GitHub al subirlo (no es una firma del autor: hay que fiarse de su cuenta de GitHub).
 ultima_github() {
     local j; j=$(curl -fsS --max-time 30 -H 'Accept: application/vnd.github+json' \
         "https://api.github.com/repos/$REPO/releases/latest") || return 2
     # un campo por línea; en cada archivo de la release van name, size, digest y browser_download_url
-    tr ',{}' '\n\n\n' <<<"$j" | awk -v base="https://github.com/$REPO/releases/download/" -v pkg="$PKG" '
+    tr ',{}' '\n\n\n' <<<"$j" | awk -v base="https://github.com/$REPO/releases/download/" -v pkg="$PKG" -v deb="$DEB" '
         /^ *"name":/ { s = d = "" }
         /^ *"size":/ { s = $2 }
         /^ *"digest": *"sha256:[0-9a-f]{64}"/ { d = $2; gsub(/"|sha256:/, "", d) }
         /^ *"browser_download_url":/ {
             u = $0; sub(/^ *"browser_download_url": *"/, "", u); sub(/"$/, "", u)
             f = u; sub(/.*\//, "", f)
-            if (index(u, base) == 1 && d != "" && f ~ ("^" pkg "-[0-9][0-9A-Za-z._+~]*-[0-9]+-x86_64[.]pkg[.]tar[.]zst$")) {
+            if (index(u, base) != 1 || d == "") next
+            if (deb == "" && f ~ ("^" pkg "-[0-9][0-9A-Za-z._+~]*-[0-9]+-x86_64[.]pkg[.]tar[.]zst$")) {
                 v = substr(f, length(pkg) + 2); sub(/-[0-9]+-x86_64[.]pkg[.]tar[.]zst$/, "", v)
+                print v "|" u "|" d "|" s
+            }
+            if (deb != "" && f ~ ("^" deb "_[0-9][0-9A-Za-z.+~-]*_amd64[.]deb$")) {
+                v = substr(f, length(deb) + 2); sub(/_amd64[.]deb$/, "", v); gsub(/[-:]/, "_", v)
                 print v "|" u "|" d "|" s
             }
         }' | sort -t'|' -k1,1V | tail -1 | grep . || return 3
@@ -97,7 +103,10 @@ instalar)
     { [ "$rc" != 0 ] || [ -z "$info" ]; } && { line "La lista de versiones de $FABRICANTE no pasó la comprobación."; exit 1; }
     IFS='|' read -r pv file sha _ <<<"$info"
     [[ "$pv" =~ ^[0-9][0-9A-Za-z._+~]*$ ]] || { line "Versión desconocida: $pv"; exit 1; }
-    if [ "$FUENTE" = github ]; then
+    if [ "$FUENTE" = github ] && [ -n "$DEB" ]; then
+        [[ "$file" =~ ^https://github\.com/[A-Za-z0-9._/+~-]+\.deb$ ]] && [[ "$file" != *..* ]] || { line "Archivo desconocido: $file"; exit 1; }
+        url=$file dest=app.deb
+    elif [ "$FUENTE" = github ]; then
         [[ "$file" =~ ^https://github\.com/[A-Za-z0-9._/+~-]+\.pkg\.tar\.zst$ ]] && [[ "$file" != *..* ]] || { line "Archivo desconocido: $file"; exit 1; }
         url=$file dest=app.pkg.tar.zst
     else
@@ -113,7 +122,7 @@ instalar)
         | while read -r p; do echo "PROGRESO ${p%%.*}"; done
     [ -s "$work/$dest" ] || { line "No se pudo descargar."; exit 1; }
     [ "$(sha256sum "$work/$dest" | cut -d' ' -f1)" = "$sha" ] || { line "La descarga no coincide con la publicada por $FABRICANTE."; exit 1; }
-    if [ "$FUENTE" = github ]; then
+    if [ "$dest" = app.pkg.tar.zst ]; then
         # ya es un paquete de Arch: que sea el que dice ser antes de dárselo a pacman
         meta=$(bsdtar -xOf "$work/$dest" .PKGINFO 2>/dev/null)
         grep -qx "pkgname = $PKG" <<<"$meta" && grep -qx "arch = x86_64" <<<"$meta" \

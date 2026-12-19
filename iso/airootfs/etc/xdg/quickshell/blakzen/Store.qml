@@ -84,7 +84,15 @@ FloatingWindow {
         info: { project_license: "AGPL-3.0", screenshots: [], description:
             "<p>Escritorio remoto sin cliente: abre la dirección del equipo en el navegador del móvil, la tableta u otro ordenador (o escanea su código QR) y lo ves y lo manejas como si estuvieras delante. Va directo de un equipo a otro, sin servidores intermedios.</p>"
             + "<p>Funciona dentro de tu red de Tailscale, que se instala desde la Tienda, o en modo red local / VPN propia. Al instalarlo no queda compartiendo nada: lo enciendes tú con «tailremote up» y su panel te dice la dirección y quién está conectado. Si tienes un cortafuegos, tiene que dejar pasar el puerto 7443.</p>"
-            + "<p>Es de código abierto. Su autor publica el paquete de Arch en GitHub: Blakzen lo descarga de allí, comprueba que coincide con el que publica (no lleva firma del autor) y lo instala para todo el equipo. Se actualiza con las demás apps.</p>" } }]
+            + "<p>Es de código abierto. Su autor publica el paquete de Arch en GitHub: Blakzen lo descarga de allí, comprueba que coincide con el que publica (no lleva firma del autor) y lo instala para todo el equipo. Se actualiza con las demás apps.</p>" } },
+      { id: "tabularis", name: "Tabularis", native: true, verified: false, dev: "Debba", installs: 0,
+        summary: "Tus bases de datos SQL en un solo sitio: MySQL, PostgreSQL, SQLite y más",
+        icon: "https://tabularis.dev/apple-touch-icon.png", cats: ["development", "office"],
+        script: "/usr/local/bin/bzn-tabularis", cmd: "tabularis",
+        info: { project_license: "Apache-2.0", screenshots: [], description:
+            "<p>Espacio de trabajo SQL para MySQL/MariaDB, PostgreSQL y SQLite, con más de 30 motores más mediante complementos: explora tablas y esquemas, escribe consultas con autocompletado, edita los datos como en una hoja de cálculo y abre CSV, JSON o Parquet.</p>"
+            + "<p>Trae un servidor MCP para que asistentes de IA como Claude vean el esquema y lancen consultas; las que cambian datos piden tu permiso.</p>"
+            + "<p>Es de código abierto. Su autor publica un paquete para Debian y Ubuntu en GitHub: Blakzen lo descarga de allí, comprueba que coincide con el que publica (no lleva firma del autor que se pueda comprobar) y lo instala para todo el equipo. Se actualiza con las demás apps.</p>" } }]
     function nativeApp(id) { return nativeApps.find(a => a.id === id); }
     function nativeMatch(q) { q = q.toLowerCase(); return nativeApps.filter(a => (a.name + " " + a.dev + " " + a.summary).toLowerCase().includes(q)); }
 

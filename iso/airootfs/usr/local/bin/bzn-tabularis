@@ -1,0 +1,3 @@
+#!/bin/sh
+# Tabularis (de Debba): ver bzn-deb y /usr/share/blakzen/deb/tabularis.conf
+exec /usr/local/bin/bzn-deb tabularis "$@"
