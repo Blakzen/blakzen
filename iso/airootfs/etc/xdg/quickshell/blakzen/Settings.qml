@@ -1840,6 +1840,23 @@ FloatingWindow {
                             visible: Huellas.enrolling !== ""
                             title: (Huellas.ok ? "Huella registrada: " : "Registrando: ") + Huellas.fingerName(Huellas.enrolling)
                             subtitle: Huellas.error || (Huellas.ok ? "Ya puedes usarla." : Huellas.waiting ? "Preparando el lector…" : Huellas.hint)
+                            // la yema del dedo, con la zona que toca apoyar ahora
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: Huellas.zone !== "" && !Huellas.ok && !Huellas.error
+                                width: 26; height: 36; radius: 13
+                                color: "transparent"
+                                border.width: 1.5; border.color: Theme.alpha(Theme.text, 0.35)
+                                Rectangle {
+                                    readonly property string zone: Huellas.zone
+                                    width: 14; height: 14; radius: 7
+                                    color: Theme.accent
+                                    x: zone === "izquierda" ? 3 : zone === "derecha" ? parent.width - width - 3 : (parent.width - width) / 2
+                                    y: zone === "punta" ? 4 : zone === "centro" ? (parent.height - height) / 2 + 3 : (parent.height - height) / 2
+                                    Behavior on x { NumberAnimation { duration: Theme.dur(250); easing.type: Easing.OutCubic } }
+                                    Behavior on y { NumberAnimation { duration: Theme.dur(250); easing.type: Easing.OutCubic } }
+                                }
+                            }
                             Rectangle {
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: !Huellas.error
@@ -1881,7 +1898,7 @@ FloatingWindow {
                             readonly property var free: Huellas.fingerKeys.filter(k => Huellas.fingers.indexOf(k) < 0)
                             readonly property string finger: free.indexOf(pick) >= 0 ? pick : Huellas.nextFinger
                             title: Huellas.fingers.length ? "Añadir otra huella" : "Añadir una huella"
-                            subtitle: "Dedo: " + Huellas.fingerName(finger) + (Huellas.swipe ? ". Lo deslizarás " : ". Lo apoyarás ") + Huellas.stages + " veces, moviéndolo un poco cada vez."
+                            subtitle: "Dedo: " + Huellas.fingerName(finger) + (Huellas.swipe ? ". Lo deslizarás " : ". Lo apoyarás ") + Huellas.stages + (Huellas.swipe ? " veces, moviéndolo un poco cada vez." : " veces: primero el centro y luego los bordes.")
                             Button {
                                 text: "Otro dedo"
                                 visible: addFinger.free.length > 1

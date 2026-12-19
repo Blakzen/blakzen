@@ -82,10 +82,24 @@ Singleton {
     property bool ok: false             // acaba de terminar bien
     property bool waiting: false        // esperando a que el lector esté listo (o a la contraseña)
 
+    // Por dónde apoyar el dedo en cada pasada, como en el Mac: las primeras en el centro de la yema y el
+    // resto por los bordes. El driver fija cuántas pasadas son; así cubren más dedo y luego lo reconoce
+    // aunque no se apoye siempre igual. En los lectores de deslizar no hay zonas.
+    readonly property int centerStages: Math.ceil(stages * 0.4)
+    function zoneFor(i) {
+        if (swipe) return "";
+        return i < centerStages ? "centro" : ["punta", "izquierda", "derecha"][(i - centerStages) % 3];
+    }
+    readonly property string zone: zoneFor(done)
+    function zoneText(z) {
+        return ({ centro: "Apoya el centro de la yema", punta: "Apoya la punta del dedo",
+                  izquierda: "Apoya el borde izquierdo del dedo", derecha: "Apoya el borde derecho del dedo" })[z] || placeText;
+    }
+
     function enroll(finger) {
         if (enroller.running || !finger) return;
         enrolling = finger; done = 0; error = ""; ok = false; waiting = true;
-        hint = placeText;
+        hint = zoneText(zone);
         enroller.command = ["fprintd-enroll", "-f", finger];
         enroller.running = true;
     }
@@ -96,9 +110,17 @@ Singleton {
     function result(r) {
         waiting = false;
         switch (r) {
-        case "enroll-stage-passed": done = Math.min(done + 1, stages - 1); hint = swipe ? "Bien. Vuelve a deslizarlo" : "Bien. Levanta el dedo y vuelve a apoyarlo"; break;
+        case "enroll-stage-passed": {
+            const before = zone;
+            done = Math.min(done + 1, stages - 1);
+            if (swipe) hint = "Bien. Vuelve a deslizarlo";
+            else if (zone === before) hint = "Bien. Levanta el dedo y vuelve a apoyarlo";
+            else if (before === "centro") hint = "Ahora los bordes. " + zoneText(zone);
+            else hint = "Bien. " + zoneText(zone);
+            break;
+        }
         case "enroll-completed": done = stages; ok = true; hint = ""; break;
-        case "enroll-retry-scan": hint = "No se ha leído bien. Vuelve a apoyarlo"; break;
+        case "enroll-retry-scan": hint = swipe ? "No se ha leído bien. Vuelve a deslizarlo" : "No se ha leído bien. " + zoneText(zone); break;
         case "enroll-swipe-too-short": hint = "Desliza el dedo más despacio"; break;
         case "enroll-finger-not-centered": hint = "Pon el dedo en el centro del lector"; break;
         case "enroll-remove-and-retry": hint = "Levanta el dedo y vuelve a probar"; break;
@@ -106,7 +128,7 @@ Singleton {
         case "enroll-data-full": error = "El lector no tiene sitio para más huellas"; break;
         case "enroll-disconnected": error = "Se ha desconectado el lector"; break;
         case "enroll-failed": error = "No se pudo registrar. Prueba otra vez"; break;
-        default: if (/^enroll-/.test(r)) hint = "Vuelve a apoyar el dedo";
+        default: if (/^enroll-/.test(r)) hint = swipe ? "Vuelve a deslizar el dedo" : zoneText(zone);
         }
     }
     Process {
