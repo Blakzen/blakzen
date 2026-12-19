@@ -46,5 +46,15 @@ _energia() {
     systemctl restart bzn-energia.service >/dev/null 2>&1
     return 0
 }
-post_install() { _plymouth; _llavero; _boot; _aspecto; _energia; }
-post_upgrade() { _plymouth; _llavero; _boot; _aspecto; _energia; }
+# Las apps Flatpak (Bitwarden…) guardan sus claves con el portal de secretos, que da gnome-keyring.
+# hyprland-portals.conf llega con la ISO (no es del paquete): a los ya instalados se les añade la línea.
+# Vale desde la próxima vez que se entre en la sesión.
+_portales() {
+    local f=/etc/xdg/xdg-desktop-portal/hyprland-portals.conf
+    [ -f "$f" ] || return 0
+    grep -q '^org.freedesktop.impl.portal.Secret=' "$f" && return 0
+    [ -n "$(tail -c1 "$f")" ] && echo >> "$f"
+    echo "org.freedesktop.impl.portal.Secret=gnome-keyring" >> "$f"
+}
+post_install() { _plymouth; _llavero; _boot; _aspecto; _energia; _portales; }
+post_upgrade() { _plymouth; _llavero; _boot; _aspecto; _energia; _portales; }
