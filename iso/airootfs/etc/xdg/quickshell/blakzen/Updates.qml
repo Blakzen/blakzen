@@ -38,8 +38,9 @@ Singleton {
     }
 
     readonly property bool paused: (Prefs.data.updatesPausedUntil || 0) > Date.now()
-    // paquetes que solo se usan de verdad tras reiniciar
-    readonly property var critical: /^(linux.*|systemd.*|mesa|vulkan-.*|nvidia.*|hyprland|quickshell|qt6-.*|glibc|blakzen-.*)$/
+    // paquetes que solo se usan de verdad tras reiniciar. El escritorio (blakzen-desktop) no: cada pieza va
+    // en su proceso y se vuelve a abrir al acabar (reloadDesktop); la prueba y el llavero tampoco lo necesitan
+    readonly property var critical: /^(linux.*|systemd.*|mesa|vulkan-.*|nvidia.*|hyprland|quickshell|qt6-.*|glibc|blakzen-(?!desktop$|bench$|keyring$).*)$/
 
     function check() {
         if (state === "checking" || job) return;
@@ -163,6 +164,7 @@ Singleton {
             if (code !== 0) { upd.state = "failed"; if (!upd.line || upd.line === "Preparando…") upd.line = "Algo falló. Prueba otra vez en un momento."; return; }
             if (kind === "system") {
                 if (upd.system.some(u => upd.critical.test(u.name))) upd.rebootNeeded = true;
+                if (upd.system.some(u => u.name === "blakzen-desktop")) upd.reloadDesktop();
                 upd.system = [];
             } else if (kind === "apps") upd.apps = [];
             else if (kind === "firmware") { upd.firmware = []; upd.rebootNeeded = true; }
@@ -171,6 +173,13 @@ Singleton {
             upd.readHistory();
             upd.share();
         }
+    }
+
+    // El escritorio nuevo ya está en el disco: se reabren la barra, el menú y el bloqueo (este, si la sesión
+    // no está bloqueada) con bzn-escritorio, fuera de este proceso (puede ser el propio escritorio). Las apps
+    // abiertas siguen como están y cogen lo nuevo al volver a abrirlas.
+    function reloadDesktop() {
+        Quickshell.execDetached(["bzn-escritorio", "actualizado"]);
     }
 
     // ── lo mismo en todos los procesos ──

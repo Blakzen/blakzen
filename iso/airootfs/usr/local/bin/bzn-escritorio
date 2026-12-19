@@ -1,9 +1,9 @@
 #!/bin/bash
 # bzn-escritorio: abre el escritorio de Blakzen (el shell, `qs -c blakzen`) y lo vigila.
 #
-# El shell es todo a la vez: barra, fondo, avisos, Ajustes, la Tienda, la pantalla de bloqueo… Si se
-# cierra (un fallo, o «Terminar» cuando Hyprland avisa de que una ventana suya no responde), la
-# pantalla se queda en negro. Este vigilante:
+# El shell lleva la barra, el fondo, el panel rápido y los avisos (Ajustes, la Tienda o el bloqueo van
+# en su propio proceso). Si se cierra (un fallo, o «Terminar» cuando Hyprland avisa de que una ventana
+# suya no responde), la pantalla se queda en negro. Este vigilante:
 #  · lo vuelve a abrir enseguida si se cierra (no si sale bien, con `qs kill`, ni si se va Hyprland);
 #  · le pregunta cada 5 s si responde (qs ipc). Si deja de responder, apunta en qué está cada hilo y,
 #    a los 30 s, lo cierra con un volcado (la pila, en coredumpctl) y lo vuelve a abrir;
@@ -23,6 +23,8 @@
 #   bzn-escritorio              lo lanza Hyprland al empezar la sesión (hyprland.lua, o windows.lua
 #                               para un hyprland.lua de antes). Si ya hay un shell abierto, vigila ese.
 #   bzn-escritorio reiniciar    vuelve a abrir el shell sin informe (para probar cambios)
+#   bzn-escritorio actualizado  tras actualizar blakzen-desktop: vuelve a abrir el menú, el bloqueo (si la
+#                               sesión no está bloqueada) y el shell, para que usen lo nuevo sin reiniciar
 #
 # Registro: $XDG_RUNTIME_DIR/blakzen-escritorio.log
 # Para probarlo sin tocar el escritorio: BZN_QS_SEL="-p /ruta/shell.qml" BZN_NOMBRE=prueba, y los
@@ -60,6 +62,17 @@ abiertos() {
         /"pid":/ { gsub(/[",]/, "", $2); print $2, id }'
 }
 
+if [ "${1:-}" = actualizado ]; then
+    # el vigilante se vuelve a lanzar al ver su archivo cambiado: se le deja hacerlo antes de avisarle
+    sleep 2
+    registro "actualizado: vuelvo a abrir el menú, el bloqueo y el shell"
+    for n in $RESIDENTES; do
+        [ "$n" = bloqueo ] && [ "$(cat "$run/blakzen-bloqueo" 2>/dev/null)" = 1 ] && { registro "la sesión está bloqueada: el bloqueo sigue como está"; continue; }
+        qs kill -p "$QSDIR/$n.qml" >/dev/null 2>&1
+    done
+    # el shell nuevo los abre al arrancar
+    exec "$0" reiniciar
+fi
 if [ "${1:-}" = reiniciar ]; then
     v=$(cat "$base.pid" 2>/dev/null)
     if [ -n "$v" ] && tr '\0' ' ' < "/proc/$v/cmdline" 2>/dev/null | grep -q bzn-escritorio && kill -USR1 "$v"; then exit 0; fi
@@ -69,7 +82,7 @@ if [ "${1:-}" = reiniciar ]; then
     sleep 0.5
     exec hyprctl eval 'hl.exec_cmd("bzn-escritorio")' >/dev/null
 elif [ -n "${1:-}" ]; then
-    sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 2
+    sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'; exit 2
 fi
 
 # un solo vigilante por sesión de Hyprland (el candado no pasa a los hijos: 9>&-)
