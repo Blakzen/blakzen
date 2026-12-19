@@ -85,6 +85,11 @@ Singleton {
             // apps en segundo plano que no se muestran en la barra: clave → nombre (para listarlas
             // en Ajustes también cuando no están abiertas)
             property var trayHidden: ({})
+            // las demás: «bar» (icono propio en la barra) o «menu» (dentro de ^), por clave; la que no
+            // está aquí va a trayNewPlace. trayOrder: orden de las de la barra (de izquierda a derecha)
+            property var trayPlace: ({})
+            property var trayOrder: []
+            property string trayNewPlace: "bar"
             // accesibilidad
             property real textScale: 1              // 1, 1.15, 1.3, 1.5
             property bool highContrast: false
@@ -216,6 +221,34 @@ Singleton {
         const m = Object.assign({}, adapter.trayHidden || {});
         if (hidden) m[key] = name; else delete m[key];
         adapter.trayHidden = m;
+    }
+    // dónde va cada icono de segundo plano: «bar», «menu» (dentro de ^) u «off» (no se muestra).
+    // Tailscale entra en la misma lista con la clave «tailscale» (su «off» es barTailscale)
+    function trayPlaceOf(key) {
+        if (key === "tailscale" && !adapter.barTailscale) return "off";
+        if (key !== "tailscale" && (adapter.trayHidden || {})[key] !== undefined) return "off";
+        return (adapter.trayPlace || {})[key] || (key === "tailscale" ? "bar" : adapter.trayNewPlace || "bar");
+    }
+    function setTrayPlace(key, name, place) {
+        if (key === "tailscale") adapter.barTailscale = place !== "off";
+        else setTrayHidden(key, name, place === "off");
+        if (place === "off") return;
+        const m = Object.assign({}, adapter.trayPlace || {});
+        m[key] = place;
+        adapter.trayPlace = m;
+    }
+    // orden en la barra: las que no están en trayOrder van al final, en el orden en que llegan
+    function trayRank(key) {
+        const i = (adapter.trayOrder || []).indexOf(key);
+        return i < 0 ? 1e6 : i;
+    }
+    // mueve «key» una posición (dir -1 / +1) dentro de «keys», la lista completa como se ve ahora
+    function moveTray(keys, key, dir) {
+        const o = keys.slice(), i = o.indexOf(key), j = i + dir;
+        if (i < 0 || j < 0 || j >= o.length) return;
+        o[i] = o[j]; o[j] = key;
+        // las que no se ven ahora conservan su sitio relativo detrás
+        adapter.trayOrder = o.concat((adapter.trayOrder || []).filter(k => o.indexOf(k) < 0));
     }
     function setLayout(l) { adapter.kbLayout = l.layout; adapter.kbVariant = l.variant; commit(); }
     function setMonitor(name, mode, scale) {

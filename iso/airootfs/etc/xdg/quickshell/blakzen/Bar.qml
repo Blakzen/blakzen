@@ -20,11 +20,44 @@ PanelWindow {
     property bool hovering: false
     readonly property bool revealed: !Ui.barHidden || hovering || Ui.panelOpen && Ui.panelScreen === bar.screen.name || Ui.agendaOpen && Ui.agendaScreen === bar.screen.name || Ui.launcherOpen || menu.visible || trayPop.visible || tsPop.visible
 
-    // apps en segundo plano (bandeja del sistema): las que piden atención, primero
-    readonly property var trayItems: SystemTray.items.values
-        .filter(i => i.status !== Status.Passive && !Prefs.trayIsHidden(i))
-        .slice().sort((a, b) => (b.status === Status.NeedsAttention) - (a.status === Status.NeedsAttention))
-    readonly property bool trayAttention: trayItems.some(i => i.status === Status.NeedsAttention)
+    // iconos de segundo plano: las apps de la bandeja y Tailscale. Cada uno va en la barra, con su
+    // icono, o dentro de ^ (Ajustes › Apariencia › Iconos de la barra); los que piden atención, primero
+    readonly property bool tsShown: Tailscale.installed && Prefs.data.barTailscale
+    function trayKeyOf(i) { return Prefs.trayKey(i) || "app"; }
+    readonly property var trayEntries: {
+        const out = SystemTray.items.values
+            .filter(i => i.status !== Status.Passive && Prefs.trayPlaceOf(bar.trayKeyOf(i)) !== "off")
+            .map(i => ({ key: bar.trayKeyOf(i), item: i, ts: false, attention: i.status === Status.NeedsAttention }));
+        if (tsShown) out.push({ key: "tailscale", item: null, ts: true, attention: false });
+        return out;
+    }
+    readonly property var barEntries: trayEntries.map((e, n) => ({ e: e, n: n }))
+        .filter(o => Prefs.trayPlaceOf(o.e.key) === "bar")
+        .sort((a, b) => Prefs.trayRank(a.e.key) - Prefs.trayRank(b.e.key) || a.n - b.n)
+        .map(o => o.e)
+    readonly property var menuEntries: trayEntries.map((e, n) => ({ e: e, n: n }))
+        .filter(o => Prefs.trayPlaceOf(o.e.key) === "menu")
+        .sort((a, b) => b.e.attention - a.e.attention || a.n - b.n)
+        .map(o => o.e)
+    readonly property bool menuAttention: menuEntries.some(e => e.attention)
+    function entryName(e) { return e.ts ? "Tailscale" : trayName(e.item); }
+    function entryNote(e) { return e.ts ? Tailscale.summary : trayNote(e.item); }
+    // clic en un icono (de la barra o de la rejilla de ^): el izquierdo abre su menú si la app solo
+    // tiene menú (Claude) o su ventana si no; el derecho, su menú con «Ocultar en ^ / Fijar en la
+    // barra»; el central, la acción secundaria de la app
+    function trayClick(e, source, button, fromGrid) {
+        if (button === Qt.RightButton) { trayPop.showMenu(e, source, fromGrid, true); return; }
+        if (e.ts) {
+            const was = tsPop.visible;
+            trayPop.visible = false;
+            if (was) tsPop.visible = false; else tsPop.show(fromGrid ? moreButton : source);
+            return;
+        }
+        if (button === Qt.MiddleButton) { e.item.secondaryActivate(); trayPop.visible = false; return; }
+        if (e.item.onlyMenu && e.item.hasMenu) { trayPop.showMenu(e, source, fromGrid, false); return; }
+        e.item.activate();
+        trayPop.visible = false;
+    }
     // escritorios con alguna ventana
     function wsBusy(n) {
         const w = Hyprland.workspaces.values.find(w => w.id === n);
@@ -54,13 +87,17 @@ PanelWindow {
         // si el icono es de un solo tono (casi todos los de bandeja, y blancos): en la barra esos se
         // tiñen con el color del texto, para que también se vean en claro
         property bool missing: false
-        property bool mono: false
+        property bool mono: themed && src.indexOf("-symbolic") >= 0
         property bool tinted: false
         property color tint: Theme.dim
-        onSrcChanged: { missing = false; mono = false; }
+        // los iconos del tema (image://icon/…) no se leen: Canvas los carga en otro hilo y un PNG del
+        // tema (AdwaitaLegacy) cargado ahí con QPixmap tumba el shell. Esos ya se sabe que existen
+        // (iconPath con check) y los «-symbolic» son de un solo tono por definición
+        readonly property bool themed: src.startsWith("image://icon/")
+        onSrcChanged: { missing = false; mono = themed && src.indexOf("-symbolic") >= 0; }
         Canvas {
             width: 8; height: 8; visible: false
-            readonly property string probe: ti.src
+            readonly property string probe: ti.themed ? "" : ti.src
             onProbeChanged: if (probe) loadImage(probe)
             onImageLoaded: requestPaint()
             onPaint: {
@@ -87,7 +124,8 @@ PanelWindow {
             sourceSize.width: ti.size * 2; sourceSize.height: ti.size * 2
             smooth: true
             layer.enabled: ti.tinted && ti.mono
-            layer.effect: MultiEffect { colorization: 1; colorizationColor: ti.tint }
+            // a blanco primero: los «-symbolic» del tema son gris oscuro y el teñido conserva la luminosidad
+            layer.effect: MultiEffect { brightness: 1; colorization: 1; colorizationColor: ti.tint }
         }
         Rectangle {
             visible: !tiImg.visible
@@ -102,38 +140,54 @@ PanelWindow {
         }
     }
 
-    // lista de las apps en segundo plano; con «›» se ve el menú propio de cada una
+    // menú de los iconos de segundo plano: la rejilla de ^ (las ocultas) o el menú de una app,
+    // abierto desde su icono o desde la rejilla (entonces «‹» vuelve a ella)
     PopupWindow {
         id: trayPop
         property Item source: null
-        property var item: null           // app cuyo menú se está viendo (null: la lista)
+        property string entryKey: ""      // app cuyo menú se ve ("": la rejilla)
+        property bool fromGrid: false     // abierto desde ^
+        property bool extras: false       // con «Ocultar en ^ / Fijar en la barra» (clic derecho)
         property var path: []             // submenús abiertos dentro de ese menú
+        readonly property var entry: entryKey ? (bar.trayEntries.find(e => e.key === entryKey) ?? null) : null
+        readonly property bool grid: fromGrid && !entry
+        readonly property int cols: Math.max(1, Math.min(4, bar.menuEntries.length))
         visible: false
         anchor.item: source
         anchor.rect.x: source ? source.width - width : 0
         anchor.rect.y: -height - 10
-        implicitWidth: Math.round(280 * Theme.textScale)
+        implicitWidth: grid ? Math.max(cols * 48 + 12, Math.round(190 * Theme.textScale)) : Math.round(260 * Theme.textScale)
         implicitHeight: trayCol.implicitHeight + 12
         color: "transparent"
-        function show(item) { trayPop.source = item; trayPop.item = null; trayPop.path = []; trayPop.visible = true; }
-        function openMenu(i) { trayPop.item = i; trayPop.path = []; }
-        function back() { if (path.length) path = path.slice(0, -1); else item = null; }
-        onVisibleChanged: if (!visible) { item = null; path = []; }
+        function showGrid(item) {
+            if (visible && grid) { visible = false; return; }
+            source = item; entryKey = ""; fromGrid = true; extras = false; path = []; visible = true;
+        }
+        function showMenu(e, item, inGrid, withExtras) {
+            if (visible && !inGrid && entryKey === e.key && source === item && extras === withExtras) { visible = false; return; }
+            if (!inGrid) { source = item; fromGrid = false; }
+            entryKey = e.key; extras = withExtras; path = []; visible = true;
+        }
+        function back() {
+            if (path.length) path = path.slice(0, -1);
+            else if (fromGrid) { entryKey = ""; extras = false; }
+            else visible = false;
+        }
+        onVisibleChanged: if (!visible) { entryKey = ""; path = []; extras = false; }
         readonly property bool hasChecks: trayMenu.children.values.some(e => e.buttonType !== QsMenuButtonType.None)
-        // si la app se cierra mientras se ve su menú, se vuelve a la lista
+        // si la app se cierra mientras se ve su menú: a la rejilla, o se cierra; sin ocultas, fuera la rejilla
+        onEntryChanged: if (visible && entryKey && !entry) { if (fromGrid) entryKey = ""; else visible = false; }
         Connections {
             target: bar
-            function onTrayItemsChanged() {
-                if (trayPop.item && bar.trayItems.indexOf(trayPop.item) < 0) trayPop.item = null;
-                if (bar.trayItems.length === 0) trayPop.visible = false;
-            }
+            function onMenuEntriesChanged() { if (trayPop.grid && bar.menuEntries.length === 0) trayPop.visible = false; }
         }
         HyprlandFocusGrab { active: trayPop.visible; windows: [trayPop]; onCleared: trayPop.visible = false }
+        Connections { target: Ui; function onDesktopClicked() { trayPop.visible = false } }
         // el menú raíz sigue abierto mientras se ve un submenú: si se cierra, se sueltan sus entradas
-        QsMenuOpener { menu: trayPop.item ? trayPop.item.menu : null }
+        QsMenuOpener { menu: trayPop.entry && trayPop.entry.item ? trayPop.entry.item.menu : null }
         QsMenuOpener {
             id: trayMenu
-            menu: trayPop.item ? (trayPop.path.length ? trayPop.path[trayPop.path.length - 1] : trayPop.item.menu) : null
+            menu: !trayPop.entry || !trayPop.entry.item ? null : trayPop.path.length ? trayPop.path[trayPop.path.length - 1] : trayPop.entry.item.menu
         }
         Rectangle {
             anchors.fill: parent
@@ -144,23 +198,19 @@ PanelWindow {
                 id: trayCol
                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: 6 }
 
-                // cabecera: «En segundo plano» o «‹ Nombre de la app»
+                // cabecera del menú: el nombre de la app, o «‹ Nombre» para volver
                 Item {
-                    width: parent.width; height: 30
-                    Text {
-                        visible: !trayPop.item
-                        anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
-                        text: "En segundo plano"
-                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.DemiBold }
-                    }
+                    visible: !trayPop.grid
+                    width: parent.width; height: visible ? 30 : 0
+                    readonly property bool canBack: trayPop.path.length > 0 || trayPop.fromGrid
                     Rectangle {
-                        visible: !!trayPop.item
                         anchors.fill: parent; radius: 8
-                        color: backArea.containsMouse ? Theme.hover : "transparent"
+                        color: parent.canBack && backArea.containsMouse ? Theme.hover : "transparent"
                         Row {
-                            anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
+                            anchors { left: parent.left; leftMargin: parent.parent.canBack ? 8 : 10; verticalCenter: parent.verticalCenter }
                             spacing: 6
                             Image {
+                                visible: parent.parent.parent.canBack
                                 anchors.verticalCenter: parent.verticalCenter
                                 source: Qt.resolvedUrl("icons/chevron.svg")
                                 sourceSize { width: 32; height: 32 }
@@ -170,84 +220,58 @@ PanelWindow {
                             }
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: trayPop.item ? (trayPop.path.length ? trayPop.path[trayPop.path.length - 1].text.replace(/_/g, "") : bar.trayName(trayPop.item)) : ""
+                                text: !trayPop.entry ? "" : trayPop.path.length ? trayPop.path[trayPop.path.length - 1].text.replace(/_/g, "") : bar.entryName(trayPop.entry)
                                 color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.DemiBold }
                             }
                         }
-                        MouseArea { id: backArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: trayPop.back() }
+                        MouseArea { id: backArea; anchors.fill: parent; enabled: parent.parent.canBack; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: trayPop.back() }
                     }
                 }
 
-                // la lista de apps
-                Repeater {
-                    model: trayPop.item ? [] : bar.trayItems
-                    Rectangle {
-                        id: trayRow
-                        required property var modelData
-                        readonly property bool attention: modelData.status === Status.NeedsAttention
-                        width: trayCol.width; height: 46; radius: 8
-                        color: rowArea.containsMouse ? Theme.hover : "transparent"
-                        MouseArea {
-                            id: rowArea
-                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-                            onClicked: mouse => {
-                                const it = trayRow.modelData;
-                                if (mouse.button === Qt.MiddleButton) { it.secondaryActivate(); trayPop.visible = false; }
-                                else if ((mouse.button === Qt.RightButton || it.onlyMenu) && it.hasMenu) trayPop.openMenu(it);
-                                else { it.activate(); trayPop.visible = false; }
+                // la rejilla de ^: un icono por app oculta; se usan igual que en la barra
+                Grid {
+                    visible: trayPop.grid
+                    columns: trayPop.cols
+                    spacing: 4
+                    Repeater {
+                        model: trayPop.grid ? bar.menuEntries : []
+                        Rectangle {
+                            id: cell
+                            required property var modelData
+                            width: 44; height: 44; radius: 10
+                            color: cellArea.containsMouse ? Theme.hover : "transparent"
+                            Accessible.role: Accessible.Button
+                            Accessible.name: bar.entryName(modelData) + (bar.entryNote(modelData) ? ", " + bar.entryNote(modelData) : "")
+                            Accessible.onPressAction: bar.trayClick(modelData, cell, Qt.LeftButton, true)
+                            Item {
+                                anchors.centerIn: parent
+                                width: 20; height: 20
+                                TrayIcon { visible: !cell.modelData.ts; anchors.fill: parent; item: cell.modelData.item; size: 20; tinted: true; tint: Theme.text }
+                                TailscaleLogo { visible: cell.modelData.ts; anchors.centerIn: parent; size: 17; on: Tailscale.connected; tint: Theme.text }
                             }
-                        }
-                        Item {
-                            id: rowIcon
-                            anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
-                            width: 24; height: 24
-                            TrayIcon { anchors.fill: parent; item: trayRow.modelData; size: 24 }
                             Rectangle {
-                                visible: trayRow.attention
-                                anchors { right: parent.right; top: parent.top; rightMargin: -2; topMargin: -2 }
-                                width: 9; height: 9; radius: 4.5
+                                visible: cell.modelData.attention
+                                anchors { right: parent.right; top: parent.top; margins: 7 }
+                                width: 8; height: 8; radius: 4
                                 color: Theme.accent; border { width: 1.5; color: Theme.surfaceSolid }
                             }
-                        }
-                        Column {
-                            anchors { left: rowIcon.right; leftMargin: 12; right: more.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
-                            Text {
-                                width: parent.width; elide: Text.ElideRight
-                                text: bar.trayName(trayRow.modelData)
-                                color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.Medium }
+                            MouseArea {
+                                id: cellArea
+                                anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                                onClicked: mouse => bar.trayClick(cell.modelData, cell, mouse.button, true)
                             }
-                            Text {
-                                width: parent.width; elide: Text.ElideRight
-                                visible: text !== ""
-                                text: bar.trayNote(trayRow.modelData)
-                                color: trayRow.attention ? Theme.accent : Theme.dim
-                                font { family: Theme.ui; pixelSize: Theme.px(12) }
+                            ToolTipText {
+                                target: cell; shown: cellArea.containsMouse
+                                text: bar.entryName(cell.modelData) + (bar.entryNote(cell.modelData) ? " · " + bar.entryNote(cell.modelData) : "")
                             }
-                        }
-                        // «›»: el menú de la app
-                        Rectangle {
-                            id: more
-                            visible: trayRow.modelData.hasMenu
-                            anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
-                            width: visible ? 30 : 0; height: 30; radius: 8
-                            color: moreArea.containsMouse ? Theme.hover : "transparent"
-                            Image {
-                                anchors.centerIn: parent
-                                source: Qt.resolvedUrl("icons/chevron.svg")
-                                sourceSize { width: 32; height: 32 }
-                                width: 14; height: 14
-                                layer.enabled: true
-                                layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.dim }
-                            }
-                            MouseArea { id: moreArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: trayPop.openMenu(trayRow.modelData) }
                         }
                     }
                 }
 
                 // el menú de una app (o un submenú)
                 Repeater {
-                    model: trayPop.item ? trayMenu.children.values : []
+                    model: trayPop.entry ? trayMenu.children.values : []
                     Item {
                         id: entry
                         required property var modelData
@@ -304,20 +328,66 @@ PanelWindow {
                         }
                     }
                 }
+
+                // las entradas de Blakzen: con el clic derecho, y al pie de la rejilla
+                Rectangle {
+                    visible: trayPop.entry && trayPop.extras && trayPop.path.length === 0 && trayMenu.children.values.length > 0
+                    width: parent.width - 20; x: 10; height: visible ? 1 : 0; color: Theme.line
+                }
+                Item { visible: trayPop.entry && trayPop.extras && trayPop.path.length === 0 && trayMenu.children.values.length > 0; width: 1; height: visible ? 8 : 0 }
+                Rectangle {
+                    visible: trayPop.grid
+                    width: parent.width - 8; x: 4; height: visible ? 1 : 0; color: Theme.line
+                }
+                Item { visible: trayPop.grid; width: 1; height: visible ? 4 : 0 }
+                Repeater {
+                    // la app se guarda aquí: al cerrarse el menú (antes de la acción) trayPop.entry ya es null
+                    model: {
+                        if (trayPop.grid) return [{ text: "Iconos de la barra…", run: () => bar.trayPrefs() }];
+                        const e = trayPop.entry;
+                        if (!e || !trayPop.extras || trayPop.path.length > 0) return [];
+                        const key = e.key, name = bar.entryName(e), onBar = Prefs.trayPlaceOf(key) === "bar";
+                        return [
+                            { text: onBar ? "Ocultar en ^" : "Fijar en la barra", run: () => Prefs.setTrayPlace(key, name, onBar ? "menu" : "bar") },
+                            { text: "Iconos de la barra…", run: () => bar.trayPrefs() }
+                        ];
+                    }
+                    Rectangle {
+                        required property var modelData
+                        width: trayCol.width; height: 34; radius: 8
+                        color: extraArea.containsMouse ? Theme.hover : "transparent"
+                        Text {
+                            anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
+                            text: modelData.text; color: Theme.text
+                            font { family: Theme.ui; pixelSize: Theme.px(13) }
+                        }
+                        MouseArea {
+                            id: extraArea
+                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: { const run = modelData.run; trayPop.visible = false; run(); }
+                        }
+                    }
+                }
             }
         }
     }
+    function trayPrefs() { Ui.settingsSection = "apariencia"; Ui.settingsOpen = true; }
 
     WlrLayershell.namespace: "blakzen-bar"
     anchors { bottom: true; left: true; right: true }
     // menú del botón de Tailscale
     TailscalePop { id: tsPop }
+    // desde la Tienda: se abre en su icono de la barra o, si está dentro de ^, en el botón ^
     function tsWanted() {
-        if (Ui.tailscaleWanted === "" || Ui.tailscaleWanted !== bar.screen.name || !tsButton.visible) return;
+        if (Ui.tailscaleWanted === "" || Ui.tailscaleWanted !== bar.screen.name || !bar.tsShown) return;
+        const i = bar.barEntries.findIndex(e => e.ts);
+        const src = i >= 0 ? trayRep.itemAt(i) : moreButton;
+        if (!src || !src.visible) return;
         Ui.tailscaleWanted = "";
-        tsPop.show(tsButton);
+        tsPop.show(src);
     }
     Connections { target: Ui; function onTailscaleWantedChanged() { bar.tsWanted(); } }
+    onTsShownChanged: Qt.callLater(bar.tsWanted)
 
     // sin márgenes: la superficie llega a los bordes de la pantalla para que los botones se puedan
     // pulsar desde ellos; el hueco de alrededor lo deja el cuerpo
@@ -344,6 +414,7 @@ PanelWindow {
         readonly property int count: (Dock.windows[app] || []).length
         // se cierra al pinchar fuera
         HyprlandFocusGrab { active: menu.visible; windows: [menu]; onCleared: menu.visible = false }
+        Connections { target: Ui; function onDesktopClicked() { menu.visible = false } }
         Rectangle {
             anchors.fill: parent
             radius: 12
@@ -719,70 +790,73 @@ PanelWindow {
                 }
             }
 
-            // Tailscale (si está instalado): su logo, encendido si está conectado; un clic abre su menú
+            // ^: los iconos de segundo plano que no van en la barra; punto si alguno pide atención
             BarButton {
-                id: tsButton
-                visible: Tailscale.installed && Prefs.data.barTailscale
-                width: 42
-                active: tsPop.visible
-                label: "Tailscale: " + Tailscale.summary
-                onVisibleChanged: bar.tsWanted()
-                onClicked: tsPop.visible ? tsPop.visible = false : tsPop.show(tsButton)
-                TailscaleLogo { anchors.centerIn: parent; size: 17; on: Tailscale.connected; tint: Tailscale.connected ? Theme.text : Theme.dim }
-                // hay que hacer algo (iniciar sesión, aprobar, poner en marcha): punto de acento
+                id: moreButton
+                visible: bar.menuEntries.length > 0
+                width: 34
+                active: trayPop.visible && trayPop.fromGrid
+                label: "Iconos ocultos: " + bar.menuEntries.map(e => bar.entryName(e)).join(", ")
+                onClicked: trayPop.showGrid(moreButton)
+                BarIcon {
+                    anchors.centerIn: parent
+                    icon: "chevron"; size: 14; tint: Theme.dim
+                    rotation: moreButton.active ? 90 : -90
+                    Behavior on rotation { NumberAnimation { duration: Theme.dur(150) } }
+                }
                 Rectangle {
-                    visible: !Tailscale.daemon || Tailscale.needsLogin || Tailscale.needsOperator || Tailscale.backend === "NeedsMachineAuth"
-                    x: 5; y: 5
+                    visible: bar.menuAttention
+                    x: 22; y: 6
                     width: 8; height: 8; radius: 4
                     color: Theme.accent
                     border { width: 1.5; color: Theme.window }
                 }
             }
 
-            // apps en segundo plano: sus iconos, sin adorno (tres como mucho y «+N»); un clic abre la lista
-            BarButton {
-                id: trayButton
-                visible: bar.trayItems.length > 0
-                width: trayRowBar.implicitWidth + 20
-                active: trayPop.visible
-                label: "En segundo plano: " + bar.trayItems.map(i => bar.trayName(i)).join(", ")
-                onClicked: trayPop.visible ? trayPop.visible = false : trayPop.show(trayButton)
-                Row {
-                    id: trayRowBar
-                    anchors.centerIn: parent
-                    spacing: 12
-                    Repeater {
-                        model: bar.trayItems.slice(0, 3)
-                        TrayIcon {
-                            required property var modelData
-                            anchors.verticalCenter: parent.verticalCenter
-                            item: modelData; size: 18; tinted: true
-                        }
+            // los de la barra, cada uno con su icono (como el de Tailscale): un clic, su menú o su ventana
+            Repeater {
+                id: trayRep
+                model: bar.barEntries
+                BarButton {
+                    id: trayButton
+                    required property var modelData
+                    width: 40
+                    active: trayPop.visible && !trayPop.fromGrid && trayPop.source === trayButton || modelData.ts && tsPop.visible && tsPop.source === trayButton
+                    label: bar.entryName(modelData) + (bar.entryNote(modelData) ? ": " + bar.entryNote(modelData) : "")
+                    onClicked: bar.trayClick(modelData, trayButton, Qt.LeftButton, false)
+                    Component.onCompleted: if (modelData.ts) Qt.callLater(bar.tsWanted)
+                    MouseArea {
+                        anchors { fill: parent; topMargin: -6; bottomMargin: -(6 + Theme.gap); leftMargin: -1; rightMargin: -1 }
+                        acceptedButtons: Qt.RightButton | Qt.MiddleButton
+                        onClicked: mouse => bar.trayClick(trayButton.modelData, trayButton, mouse.button, false)
                     }
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: bar.trayItems.length > 3
-                        text: "+" + (bar.trayItems.length - 3)
-                        color: Theme.dim
-                        font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.DemiBold }
+                    TrayIcon {
+                        visible: !trayButton.modelData.ts
+                        anchors.centerIn: parent
+                        item: trayButton.modelData.item; size: 18; tinted: true; tint: Theme.text
                     }
-                }
-                // alguna pide atención: punto de color (su icono ya está el primero)
-                Rectangle {
-                    visible: bar.trayAttention
-                    x: 4; y: 5
-                    width: 9; height: 9; radius: 4.5
-                    color: Theme.accent
-                    border { width: 1.5; color: Theme.window }
-                    SequentialAnimation on scale {
-                        running: bar.trayAttention; loops: 3
-                        NumberAnimation { to: 1.4; duration: Theme.dur(300); easing.type: Easing.OutQuad }
-                        NumberAnimation { to: 1; duration: Theme.dur(300); easing.type: Easing.InQuad }
+                    TailscaleLogo {
+                        visible: trayButton.modelData.ts
+                        anchors.centerIn: parent; size: 17
+                        on: Tailscale.connected; tint: Tailscale.connected ? Theme.text : Theme.dim
+                    }
+                    // pide atención (o Tailscale necesita que hagas algo): punto de acento
+                    Rectangle {
+                        visible: trayButton.modelData.attention
+                                 || trayButton.modelData.ts && (!Tailscale.daemon || Tailscale.needsLogin || Tailscale.needsOperator || Tailscale.backend === "NeedsMachineAuth")
+                        x: 4; y: 5
+                        width: 8; height: 8; radius: 4
+                        color: Theme.accent
+                        border { width: 1.5; color: Theme.window }
+                    }
+                    ToolTipText {
+                        target: trayButton; shown: trayButton.hovered && !trayPop.visible && !tsPop.visible
+                        text: bar.entryName(trayButton.modelData) + (bar.entryNote(trayButton.modelData) ? " · " + bar.entryNote(trayButton.modelData) : "")
                     }
                 }
             }
             Item {
-                visible: trayButton.visible || tsButton.visible
+                visible: moreButton.visible || bar.barEntries.length > 0
                 anchors.verticalCenter: parent.verticalCenter
                 width: 9; height: 20
                 Rectangle { anchors.centerIn: parent; width: 1; height: 20; color: Theme.contrast ? Theme.line : Theme.alpha(Theme.text, 0.1) }

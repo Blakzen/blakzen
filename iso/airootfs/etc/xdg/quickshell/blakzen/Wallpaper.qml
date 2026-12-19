@@ -11,4 +11,10 @@ PanelWindow {
     color: Theme.bg
 
     Backdrop { anchors.fill: parent }
+    // un clic en el escritorio cierra lo que esté abierto (menús de la barra, panel, avisos)
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+        onPressed: Ui.desktopClicked()
+    }
 }

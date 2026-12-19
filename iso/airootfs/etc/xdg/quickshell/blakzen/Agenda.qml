@@ -41,6 +41,7 @@ PanelWindow {
         windows: [agenda, agenda.bar]
         onCleared: Ui.agendaOpen = false
     }
+    Connections { target: Ui; function onDesktopClicked() { Ui.agendaOpen = false } }
 
     // ── calendario: seis semanas fijas (el panel no cambia de alto al pasar de mes), de lunes a domingo ──
     readonly property date today: clock.date

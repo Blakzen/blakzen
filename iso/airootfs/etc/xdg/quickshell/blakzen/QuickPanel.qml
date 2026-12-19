@@ -47,6 +47,7 @@ PanelWindow {
         windows: [panel, panel.bar]
         onCleared: if (!Ui.powerMenuOpen) Ui.panelOpen = false
     }
+    Connections { target: Ui; function onDesktopClicked() { if (!Ui.powerMenuOpen) Ui.panelOpen = false } }
 
     component Label: Text {
         color: Theme.dim

@@ -18,6 +18,7 @@ PopupWindow {
     function show(item) { pop.source = item; pop.copied = ""; pop.visible = true; }
     onVisibleChanged: { Tailscale.menuOpen = visible; if (visible) Tailscale.refresh(); }
     HyprlandFocusGrab { active: pop.visible; windows: [pop]; onCleared: pop.visible = false }
+    Connections { target: Ui; function onDesktopClicked() { pop.visible = false } }
     // con el teclado (Super) no hay clic fuera: se cierra al abrir el lanzador o un panel
     Connections {
         target: Ui

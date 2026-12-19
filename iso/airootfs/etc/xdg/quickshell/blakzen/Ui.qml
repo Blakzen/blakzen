@@ -11,6 +11,9 @@ Singleton {
     // se guarda en ajustes.json: si no, al volver a iniciar sesión la barra reaparecía
     property bool barHidden: Prefs.data.barHidden
     onBarHiddenChanged: if (Prefs.data.barHidden !== barHidden) Prefs.data.barHidden = barHidden
+    // clic en el fondo de pantalla: cierra los menús y paneles abiertos (HyprlandFocusGrab no se
+    // entera de los clics en la capa del fondo, solo de los que van a otra ventana o a la barra)
+    signal desktopClicked()
     property bool panelOpen: false
     // pantalla en la que está abierto: con varias, solo se abre en una (cada panel lleva su
     // HyprlandFocusGrab y Hyprland solo admite uno; con dos se anulaban y el panel se cerraba al abrirse)

@@ -692,6 +692,7 @@ FloatingWindow {
         property var item
         property bool up
         property bool can
+        property var action: null         // otra lista (iconos de la barra): función(dir)
         width: 30; height: 30; radius: 9
         opacity: can ? 1 : 0.3
         color: mvArea.containsMouse && can ? Theme.hover : "transparent"
@@ -703,7 +704,7 @@ FloatingWindow {
         Keys.onSpacePressed: go()
         Keys.onReturnPressed: go()
         FocusRing {}
-        function go() { if (can) Prefs.moveQuick(item.kind, item.key, up ? -1 : 1); }
+        function go() { if (!can) return; if (action) action(up ? -1 : 1); else Prefs.moveQuick(item.kind, item.key, up ? -1 : 1); }
         Icon { anchors.centerIn: parent; source: Qt.resolvedUrl("icons/chevron.svg"); width: 16; height: 16; rotation: mv.up ? -90 : 90; tint: Theme.dim }
         MouseArea { id: mvArea; anchors.fill: parent; hoverEnabled: true; cursorShape: mv.can ? Qt.PointingHandCursor : Qt.ArrowCursor; onClicked: mv.go() }
     }
@@ -815,16 +816,24 @@ FloatingWindow {
     property var backupDisks: []
     property string backupConfirm: ""      // disco que se va a borrar, pendiente de confirmar
     property string backupNote: ""
-    // apps de la bandeja para Ajustes › Notificaciones: abiertas y ocultas, por nombre
+    // iconos de segundo plano para Ajustes › Apariencia: las apps de la bandeja abiertas, las que
+    // se dejaron de mostrar alguna vez y Tailscale. Primero las de la barra, en su orden (el mismo
+    // que en la barra), luego las de ^ y al final las que no se muestran
     readonly property var trayApps: {
         const out = {}, hidden = Prefs.data.trayHidden || {};
+        let n = 0;
         for (const i of SystemTray.items.values) {
-            const k = Prefs.trayKey(i);
-            if (k) out[k] = { key: k, name: i.title || i.tooltipTitle || i.id, open: true, hidden: hidden[k] !== undefined };
+            const k = Prefs.trayKey(i) || "app";
+            if (!out[k]) out[k] = { key: k, name: i.title || i.tooltipTitle || i.id || "App", open: true, n: n++ };
         }
-        for (const k in hidden) if (!out[k]) out[k] = { key: k, name: hidden[k], open: false, hidden: true };
-        return Object.values(out).sort((a, b) => a.name.localeCompare(b.name));
+        if (Tailscale.installed) out.tailscale = { key: "tailscale", name: "Tailscale", open: true, n: n++ };
+        for (const k in hidden) if (!out[k]) out[k] = { key: k, name: hidden[k], open: false, n: n++ };
+        const rank = { bar: 0, menu: 1, off: 2 };
+        return Object.values(out).map(a => Object.assign(a, { place: Prefs.trayPlaceOf(a.key) }))
+            .sort((a, b) => rank[a.place] - rank[b.place]
+                || (a.place === "bar" ? Prefs.trayRank(a.key) - Prefs.trayRank(b.key) || a.n - b.n : a.name.localeCompare(b.name)));
     }
+    readonly property var trayBarKeys: trayApps.filter(a => a.place === "bar").map(a => a.key)
     property bool backupEncrypt: true      // al preparar un disco nuevo, cifrarlo (lo normal)
     property string backupAskPass: ""      // disco cifrado de otro equipo: se pide su contraseña
     Process {
@@ -2448,29 +2457,6 @@ FloatingWindow {
                         color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
                     }
 
-                    // apps en segundo plano: las abiertas ahora y las que se ocultaron alguna vez
-                    Label { text: "En segundo plano"; visible: win.trayApps.length > 0 }
-                    Card {
-                        visible: win.trayApps.length > 0
-                        Repeater {
-                            model: win.trayApps
-                            Setting {
-                                required property var modelData
-                                required property int index
-                                first: index === 0
-                                title: modelData.name
-                                subtitle: (modelData.hidden ? "No se muestra en la barra" : "Se muestra en la barra")
-                                          + (modelData.open ? "" : " · No está abierta")
-                                Switch { checked: !modelData.hidden; onToggled: Prefs.setTrayHidden(modelData.key, modelData.name, !modelData.hidden) }
-                            }
-                        }
-                    }
-                    Text {
-                        visible: win.trayApps.length > 0
-                        width: parent.width; wrapMode: Text.WordWrap
-                        text: "Las apps que siguen abiertas sin ventana, como las de mensajes o sincronización. Una oculta sigue funcionando; se abre desde el lanzador."
-                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
-                    }
                 }
 
                 // ── energía ──
@@ -3249,12 +3235,60 @@ FloatingWindow {
                             subtitle: "Deja toda la pantalla para las ventanas: la barra asoma al llevar el ratón al borde de abajo."
                             Switch { checked: Ui.barHidden; onToggled: Ui.barHidden = !Ui.barHidden }
                         }
-                        Setting {
-                            visible: Tailscale.installed
-                            title: "Tailscale en la barra"
-                            subtitle: "Su botón: conectar y desconectar, tus dispositivos y el nodo de salida."
-                            Switch { checked: Prefs.data.barTailscale; onToggled: Prefs.data.barTailscale = !Prefs.data.barTailscale }
+                    }
+
+                    // iconos de segundo plano: en la barra (con su icono), dentro de ^ o sin mostrar
+                    Label { text: "Iconos de la barra" }
+                    Card {
+                        Repeater {
+                            model: win.trayApps
+                            Setting {
+                                id: trayRow
+                                required property var modelData
+                                required property int index
+                                readonly property int barAt: win.trayBarKeys.indexOf(modelData.key)
+                                first: index === 0
+                                title: modelData.name
+                                subtitle: (modelData.place === "bar" ? "Con su icono en la barra"
+                                           : modelData.place === "menu" ? "Dentro de ^, junto a la hora"
+                                           : "No se muestra; sigue funcionando")
+                                          + (modelData.open ? "" : " · No está abierta")
+                                QuickMove {
+                                    visible: trayRow.modelData.place === "bar"
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    item: trayRow; up: true; can: trayRow.barAt > 0
+                                    action: dir => Prefs.moveTray(win.trayBarKeys, trayRow.modelData.key, dir)
+                                }
+                                QuickMove {
+                                    visible: trayRow.modelData.place === "bar"
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    item: trayRow; up: false; can: trayRow.barAt >= 0 && trayRow.barAt < win.trayBarKeys.length - 1
+                                    action: dir => Prefs.moveTray(win.trayBarKeys, trayRow.modelData.key, dir)
+                                }
+                                Segmented {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    options: [{ label: "En la barra", value: "bar" }, { label: "Dentro de ^", value: "menu" }, { label: "No mostrar", value: "off" }]
+                                    current: trayRow.modelData.place
+                                    onPicked: v => Prefs.setTrayPlace(trayRow.modelData.key, trayRow.modelData.name, v)
+                                }
+                            }
                         }
+                        Setting {
+                            first: win.trayApps.length === 0
+                            title: "Apps nuevas"
+                            subtitle: "Dónde sale una app la primera vez que se queda en segundo plano."
+                            Segmented {
+                                anchors.verticalCenter: parent.verticalCenter
+                                options: [{ label: "En la barra", value: "bar" }, { label: "Dentro de ^", value: "menu" }]
+                                current: Prefs.data.trayNewPlace
+                                onPicked: v => Prefs.data.trayNewPlace = v
+                            }
+                        }
+                    }
+                    Text {
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "Las apps que siguen abiertas sin ventana, como las de mensajes o sincronización, y Tailscale. Un clic en su icono abre su menú o su ventana; con el clic derecho se pasan a ^ o a la barra. Las flechas cambian el orden en la barra."
+                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
                     }
                     Label { text: "Fondo de pantalla" }
                     Repeater {
