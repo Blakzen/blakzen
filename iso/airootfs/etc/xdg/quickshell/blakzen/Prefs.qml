@@ -96,6 +96,8 @@ Singleton {
             property int quickTilesVersion: 0
             // barra oculta (asoma al acercar el ratón al borde)
             property bool barHidden: false
+            // botón de Tailscale en la barra (si está instalado)
+            property bool barTailscale: true
             // modo claro u oscuro según la salida y la puesta del sol (Theme y Sun)
             property bool themeAuto: false
             // automático: «sol» (salida y puesta) u «horario» (oscuro de themeDarkFrom a themeDarkTo)

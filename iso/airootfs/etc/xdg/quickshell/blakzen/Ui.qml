@@ -33,6 +33,14 @@ Singleton {
         agendaOpen = true;
     }
     onPanelOpenChanged: if (panelOpen) agendaOpen = false
+    // abrir el menú de Tailscale de la barra (desde la Tienda): en la pantalla con el foco, en cuanto
+    // su botón se vea (recién instalado tarda un momento)
+    property string tailscaleWanted: ""
+    function tailscaleMenu() {
+        Prefs.data.barTailscale = true;
+        Tailscale.refresh();
+        tailscaleWanted = Hyprland.focusedMonitor?.name || "";
+    }
     property bool launcherOpen: false
     property bool monitorOpen: false
     property string monitorTab: "perf"        // perf | procs

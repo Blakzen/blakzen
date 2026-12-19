@@ -29,8 +29,11 @@ conf=/usr/share/blakzen/deb/$app.conf
 # NOMBRE FABRICANTE BASE DIST COMP DEB PKG KEY URL LICENCIA DESC DEPENDS=() CONFLICTS=() SANDBOX
 # ENLACES=("destino:origen"…): lo que el .deb crea en su script de instalación (que no se ejecuta)
 # FUENTE=github: REPO=autor/proyecto, y solo NOMBRE FABRICANTE PKG. PROCESO: el que se para al quitarla
-DIST=stable COMP=main SANDBOX="" FUENTE=apt REPO="" PROCESO=""
-ENLACES=()
+# RESPALDO=(etc/…): configuración que pacman conserva si la cambias. SERVICIO: el de systemd que se activa
+# al instalar (y se reinicia al actualizar) y se para al quitarla. OPERADOR=1 (Tailscale): quien la
+# instala la maneja sin contraseña (tailscale set --operator)
+DIST=stable COMP=main SANDBOX="" FUENTE=apt REPO="" PROCESO="" SERVICIO="" OPERADOR=""
+ENLACES=() RESPALDO=()
 # shellcheck source=/dev/null
 . "$conf"
 
@@ -128,6 +131,7 @@ url=$URL
 license=($LICENCIA)
 depends=(${DEPENDS[*]})
 ${CONFLICTS:+conflicts=(${CONFLICTS[*]})}
+${RESPALDO:+backup=(${RESPALDO[*]})}
 options=(!strip !debug !lto)
 source=("app.deb")
 noextract=("app.deb")
@@ -135,6 +139,9 @@ sha256sums=("$sha")
 package() {
     bsdtar -xOf app.deb 'data.tar.*' | bsdtar -xf - -C "\$pkgdir"
     rm -rf "\$pkgdir/usr/share/doc" "\$pkgdir/usr/share/lintian" "\$pkgdir/etc/apt"
+    # en Arch /lib y /usr/sbin son enlaces a /usr/lib y /usr/bin: lo de Debian va dentro
+    if [ -d "\$pkgdir/lib" ]; then mkdir -p "\$pkgdir/usr/lib"; cp -a "\$pkgdir/lib/." "\$pkgdir/usr/lib/"; rm -rf "\$pkgdir/lib"; fi
+    if [ -d "\$pkgdir/usr/sbin" ]; then mkdir -p "\$pkgdir/usr/bin"; mv "\$pkgdir/usr/sbin/"* "\$pkgdir/usr/bin/"; rmdir "\$pkgdir/usr/sbin"; fi
     # el sandbox de Chromium/Electron: setuid, como en el .deb
     ${SANDBOX:+chmod 4755 "\$pkgdir/$SANDBOX"}
 $(for e in "${ENLACES[@]}"; do d=${e%%:*}; printf '    mkdir -p "$pkgdir/%s"; ln -sf "%s" "$pkgdir/%s"\n' "${d%/*}" "${e#*:}" "$d"; done)
@@ -147,14 +154,33 @@ PKG
     [ -n "$pkg" ] || { line "No se pudo preparar el paquete."; exit 1; }
     fi
     line "Instalando…"
+    # el operador que ya tuviera (con el servicio aún en marcha: recién reiniciado aún no lo ha leído)
+    cur=""
+    [ -n "$OPERADOR" ] && cur=$(tailscale debug prefs 2>/dev/null | sed -n 's/^[[:space:]]*"OperatorUser": "\(.*\)",*$/\1/p')
     pacman -U --noconfirm --needed --noprogressbar "$pkg" 2>&1 | while IFS= read -r l; do
         case "$l" in *error*) line "$l" ;; esac
     done
     rc=${PIPESTATUS[0]}
+    if [ "$rc" = 0 ] && [ -n "$SERVICIO" ]; then
+        line "Poniendo en marcha $NOMBRE…"
+        systemctl daemon-reload
+        systemctl enable "$SERVICIO" >/dev/null 2>&1
+        systemctl restart "$SERVICIO"
+    fi
+    # quien la instala (pkexec dice quién es) la maneja desde la barra sin contraseña; al actualizar no
+    # se cambia el que ya hubiera
+    if [ "$rc" = 0 ] && [ -n "$OPERADOR" ] && [ -z "$cur" ] && [ -n "${PKEXEC_UID:-}" ]; then
+        u=$(id -un "$PKEXEC_UID" 2>/dev/null)
+        if [ -n "$u" ] && [ "$u" != root ]; then
+            # el servicio tarda un momento en responder tras reiniciarse
+            for _ in 1 2 3 4 5 6 7 8 9 10; do tailscale set --operator="$u" >/dev/null 2>&1 && break; sleep 1; done
+        fi
+    fi
     [ "$rc" = 0 ] && line "$NOMBRE $pv instalada"
     exit "$rc" ;;
 quitar)
     [ "$(id -u)" = 0 ] || { line "Hace falta ser administrador"; exit 126; }
+    [ -n "$SERVICIO" ] && systemctl disable --now "$SERVICIO" >/dev/null 2>&1
     pacman -R --noconfirm "$PKG" 2>&1 | while IFS= read -r l; do line "$l"; done
     rc=${PIPESTATUS[0]}
     # lo que se queda en marcha sin el programa (un servicio de usuario, por ejemplo)

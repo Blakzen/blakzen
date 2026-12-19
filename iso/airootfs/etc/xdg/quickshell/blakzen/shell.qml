@@ -60,6 +60,11 @@ ShellRoot {
         target: "panel"
         function toggle(): void { Ui.togglePanel("") }
     }
+    // el menú de Tailscale de la barra: qs -c blakzen ipc call tailscale menu
+    IpcHandler {
+        target: "tailscale"
+        function menu(): void { Ui.tailscaleMenu() }
+    }
     // avisos y calendario: qs -c blakzen ipc call agenda toggle
     IpcHandler {
         target: "agenda"

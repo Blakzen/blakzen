@@ -1,0 +1,3 @@
+#!/bin/sh
+# Tailscale (de Tailscale Inc.): ver bzn-deb y /usr/share/blakzen/deb/tailscale.conf
+exec /usr/local/bin/bzn-deb tailscale "$@"

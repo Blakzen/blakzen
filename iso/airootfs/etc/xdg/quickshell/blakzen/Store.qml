@@ -53,8 +53,17 @@ FloatingWindow {
 
     // Apps que no están en Flathub y Blakzen instala de su fabricante (con su propio script, que comprueba
     // la firma): se ven y se manejan como las demás. id = paquete de pacman = icono del tema.
+    // Van en este orden en las destacadas de Descubrir.
     readonly property var nativeApps: [{
-        id: "claude-desktop", name: "Claude", native: true, verified: true, dev: "Anthropic", installs: 0,
+        id: "tailscale", name: "Tailscale", native: true, verified: true, dev: "Tailscale", installs: 0,
+        summary: "Tus equipos en una red privada, estén donde estén, sin abrir puertos",
+        icon: "https://tailscale.com/favicon.png", cats: ["network", "utility"],
+        script: "/usr/local/bin/bzn-tailscale", bar: true,
+        info: { project_license: "BSD-3-Clause", screenshots: [], description:
+            "<p>Une tu ordenador, tu móvil, tu servidor o la Raspberry de casa en una red privada cifrada (WireGuard), como si estuvieran en la misma oficina: entras a uno desde otro con su nombre, compartes archivos o usas otro equipo como salida a internet. Inicias sesión con tu cuenta de Google, Microsoft, GitHub o Apple; es gratis para uso personal.</p>"
+            + "<p>En Blakzen se maneja desde su botón en la barra, como en Windows: conectar y desconectar, ver tus dispositivos y copiar su dirección, y elegir el nodo de salida.</p>"
+            + "<p>Es la versión oficial de Tailscale: Blakzen la descarga de su servidor (pkgs.tailscale.com), comprueba que está firmada por Tailscale y la instala para todo el equipo, con su servicio en marcha. Sale antes que la de los repositorios de Arch y se actualiza con las demás apps.</p>" } },
+      { id: "claude-desktop", name: "Claude", native: true, verified: true, dev: "Anthropic", installs: 0,
         summary: "El asistente de IA de Anthropic: chat, documentos y Claude Code",
         icon: "https://claude.ai/apple-touch-icon.png", cats: ["development", "office", "utility"],
         script: "/usr/local/bin/bzn-claude",
@@ -74,7 +83,7 @@ FloatingWindow {
         script: "/usr/local/bin/bzn-tailremote", cmd: ["tailremote", "panel"],
         info: { project_license: "AGPL-3.0", screenshots: [], description:
             "<p>Escritorio remoto sin cliente: abre la dirección del equipo en el navegador del móvil, la tableta u otro ordenador (o escanea su código QR) y lo ves y lo manejas como si estuvieras delante. Va directo de un equipo a otro, sin servidores intermedios.</p>"
-            + "<p>Funciona dentro de tu red de Tailscale, que Blakzen no trae (está en Arch como «tailscale»), o en modo red local / VPN propia. Al instalarlo no queda compartiendo nada: lo enciendes tú con «tailremote up» y su panel te dice la dirección y quién está conectado. Si tienes un cortafuegos, tiene que dejar pasar el puerto 7443.</p>"
+            + "<p>Funciona dentro de tu red de Tailscale, que se instala desde la Tienda, o en modo red local / VPN propia. Al instalarlo no queda compartiendo nada: lo enciendes tú con «tailremote up» y su panel te dice la dirección y quién está conectado. Si tienes un cortafuegos, tiene que dejar pasar el puerto 7443.</p>"
             + "<p>Es de código abierto. Su autor publica el paquete de Arch en GitHub: Blakzen lo descarga de allí, comprueba que coincide con el que publica (no lleva firma del autor) y lo instala para todo el equipo. Se actualiza con las demás apps.</p>" } }]
     function nativeApp(id) { return nativeApps.find(a => a.id === id); }
     function nativeMatch(q) { q = q.toLowerCase(); return nativeApps.filter(a => (a.name + " " + a.dev + " " + a.summary).toLowerCase().includes(q)); }
@@ -446,6 +455,8 @@ FloatingWindow {
     function launch(id) {
         const inst = installed[id];
         if (inst && inst.via === "sistema") { const e = DesktopEntries.byId(inst.desktop); if (e) { e.execute(); return; } }
+        // Tailscale no tiene ventana: «Abrir» despliega su menú en la barra
+        if (nativeApp(id) && nativeApp(id).bar) { Ui.storeOpen = false; Ui.tailscaleMenu(); return; }
         Quickshell.execDetached(nativeApp(id) ? [].concat(nativeApp(id).cmd || id) : ["flatpak", "run", id]);
     }
 

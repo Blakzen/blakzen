@@ -3118,6 +3118,12 @@ FloatingWindow {
                             subtitle: "Deja toda la pantalla para las ventanas: la barra asoma al llevar el ratón al borde de abajo."
                             Switch { checked: Ui.barHidden; onToggled: Ui.barHidden = !Ui.barHidden }
                         }
+                        Setting {
+                            visible: Tailscale.installed
+                            title: "Tailscale en la barra"
+                            subtitle: "Su botón: conectar y desconectar, tus dispositivos y el nodo de salida."
+                            Switch { checked: Prefs.data.barTailscale; onToggled: Prefs.data.barTailscale = !Prefs.data.barTailscale }
+                        }
                     }
                     Label { text: "Fondo de pantalla" }
                     Repeater {

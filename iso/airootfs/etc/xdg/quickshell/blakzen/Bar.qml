@@ -18,7 +18,7 @@ PanelWindow {
     IdleInhibitor { window: bar; enabled: Ui.keepAwake }
 
     property bool hovering: false
-    readonly property bool revealed: !Ui.barHidden || hovering || Ui.panelOpen && Ui.panelScreen === bar.screen.name || Ui.agendaOpen && Ui.agendaScreen === bar.screen.name || Ui.launcherOpen || menu.visible || trayPop.visible
+    readonly property bool revealed: !Ui.barHidden || hovering || Ui.panelOpen && Ui.panelScreen === bar.screen.name || Ui.agendaOpen && Ui.agendaScreen === bar.screen.name || Ui.launcherOpen || menu.visible || trayPop.visible || tsPop.visible
 
     // apps en segundo plano (bandeja del sistema): las que piden atención, primero
     readonly property var trayItems: SystemTray.items.values
@@ -310,6 +310,15 @@ PanelWindow {
 
     WlrLayershell.namespace: "blakzen-bar"
     anchors { bottom: true; left: true; right: true }
+    // menú del botón de Tailscale
+    TailscalePop { id: tsPop }
+    function tsWanted() {
+        if (Ui.tailscaleWanted === "" || Ui.tailscaleWanted !== bar.screen.name || !tsButton.visible) return;
+        Ui.tailscaleWanted = "";
+        tsPop.show(tsButton);
+    }
+    Connections { target: Ui; function onTailscaleWantedChanged() { bar.tsWanted(); } }
+
     // sin márgenes: la superficie llega a los bordes de la pantalla para que los botones se puedan
     // pulsar desde ellos; el hueco de alrededor lo deja el cuerpo
     implicitHeight: revealed ? Theme.barHeight + Theme.gap : 3
@@ -710,6 +719,26 @@ PanelWindow {
                 }
             }
 
+            // Tailscale (si está instalado): su logo, encendido si está conectado; un clic abre su menú
+            BarButton {
+                id: tsButton
+                visible: Tailscale.installed && Prefs.data.barTailscale
+                width: 42
+                active: tsPop.visible
+                label: "Tailscale: " + Tailscale.summary
+                onVisibleChanged: bar.tsWanted()
+                onClicked: tsPop.visible ? tsPop.visible = false : tsPop.show(tsButton)
+                TailscaleLogo { anchors.centerIn: parent; size: 17; on: Tailscale.connected; tint: Tailscale.connected ? Theme.text : Theme.dim }
+                // hay que hacer algo (iniciar sesión, aprobar, poner en marcha): punto de acento
+                Rectangle {
+                    visible: !Tailscale.daemon || Tailscale.needsLogin || Tailscale.needsOperator || Tailscale.backend === "NeedsMachineAuth"
+                    x: 5; y: 5
+                    width: 8; height: 8; radius: 4
+                    color: Theme.accent
+                    border { width: 1.5; color: Theme.window }
+                }
+            }
+
             // apps en segundo plano: sus iconos, sin adorno (tres como mucho y «+N»); un clic abre la lista
             BarButton {
                 id: trayButton
@@ -753,7 +782,7 @@ PanelWindow {
                 }
             }
             Item {
-                visible: trayButton.visible
+                visible: trayButton.visible || tsButton.visible
                 anchors.verticalCenter: parent.verticalCenter
                 width: 9; height: 20
                 Rectangle { anchors.centerIn: parent; width: 1; height: 20; color: Theme.contrast ? Theme.line : Theme.alpha(Theme.text, 0.1) }
