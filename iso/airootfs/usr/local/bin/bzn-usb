@@ -4,7 +4,7 @@
 set -u
 handle() {  # $1 dispositivo  $2 nombre visible
   local dev="$1" name="$2" act out path
-  act="$(notify-send -a "Discos" -i drive-removable-media --action=open=Abrir \
+  act="$(notify-send -a "Discos" -i drive-removable-media -h boolean:suppress-sound:true --action=open=Abrir \
         "$name conectado" "Pulsa Abrir para ver lo que contiene.")"
   [ "$act" = open ] || return
   path="$(findmnt -no TARGET "$dev" 2>/dev/null | head -1)"

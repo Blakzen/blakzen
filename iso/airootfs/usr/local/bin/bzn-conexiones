@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+# bzn-conexiones: vigila los aparatos USB que se conectan y se quitan, y escribe una línea por cada uno:
+#   ADD|tipo|nombre      REMOVE|tipo|nombre
+# tipo: huella, camara, impresora, bluetooth, entrada, sonido, almacenamiento, otro (como bzn-dispositivos).
+# Lo arranca el escritorio (Conexiones.qml), que pone el sonido y el aviso.
+# No cuenta los concentradores ni lo que va soldado a la placa (removable=fixed), y calla unos segundos
+# al arrancar y al volver de suspender, cuando todo se reconecta de golpe.
+import os, select, subprocess, sys, time
+
+SYS = "/sys"
+HUELLA = {"06cb", "27c6", "138a", "04f3", "08ff", "2808"}     # Synaptics, Goodix, Validity, Elan, AuthenTec, FocalTech
+NOMBRE = {"huella": "Lector de huellas", "camara": "Cámara", "impresora": "Impresora", "bluetooth": "Adaptador Bluetooth",
+          "entrada": "Teclado o ratón", "sonido": "Tarjeta de sonido USB", "almacenamiento": "Disco USB", "otro": "Aparato USB"}
+
+
+def leer(path):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def tipo_de(interfaces, vendor):
+    ifs = {i[:2] for i in interfaces.strip(":").split(":") if i}
+    for cls, t in (("0e", "camara"), ("07", "impresora"), ("e0", "bluetooth"), ("03", "entrada"),
+                   ("01", "sonido"), ("08", "almacenamiento")):
+        if cls in ifs:
+            return t
+    return "huella" if vendor in HUELLA else "otro"
+
+
+def describir(devpath, props):
+    """(tipo, nombre) del aparato, o None si no hay que avisar de él."""
+    d = SYS + devpath
+    if leer(d + "/bDeviceClass") == "09" or leer(d + "/removable") == "fixed":
+        return None
+    vendor = props.get("ID_VENDOR_ID") or leer(d + "/idVendor")
+    ifs = props.get("ID_USB_INTERFACES", "")
+    if not ifs and os.path.isdir(d):             # al leerlo de /sys (los que ya estaban al arrancar)
+        ifs = ":" + ":".join(leer(e.path + "/bInterfaceClass") for e in os.scandir(d) if ":" in e.name) + ":"
+    t = tipo_de(ifs, vendor)
+    nombre = " ".join(leer(d + "/product").split()) or props.get("ID_MODEL_FROM_DATABASE", "") or NOMBRE[t]
+    return t, nombre.replace("|", "/")
+
+
+def dormido():
+    """Segundos que el equipo ha pasado suspendido desde que arrancó."""
+    return time.clock_gettime(time.CLOCK_BOOTTIME) - time.clock_gettime(time.CLOCK_MONOTONIC)
+
+
+def main():
+    vistos = {}                                   # DEVPATH → (tipo, nombre), para nombrar lo que se quita
+    mon = subprocess.Popen(["udevadm", "monitor", "--udev", "--property", "--subsystem-match=usb/usb_device"],
+                           stdout=subprocess.PIPE, text=True, bufsize=1)
+    # los que ya estaban conectados
+    for e in os.scandir(SYS + "/bus/usb/devices"):
+        if os.path.exists(e.path + "/idVendor"):
+            devpath = os.path.realpath(e.path)[len(SYS):]
+            info = describir(devpath, {})
+            if info:
+                vistos[devpath] = info
+
+    callar_hasta = time.monotonic() + 4
+    sueno = dormido()
+    props = {}
+    while True:
+        r, _, _ = select.select([mon.stdout], [], [], 1.0)
+        s = dormido()
+        if s - sueno > 2:                         # acaba de volver de suspender
+            callar_hasta = time.monotonic() + 6
+        sueno = s
+        if not r:
+            continue
+        line = mon.stdout.readline()
+        if not line:
+            return
+        line = line.rstrip("\n")
+        if line:
+            if "=" in line:
+                k, v = line.split("=", 1)
+                props[k] = v
+            continue
+        p, props = props, {}
+        if p.get("DEVTYPE") != "usb_device" or "DEVPATH" not in p:
+            continue
+        devpath, accion = p["DEVPATH"], p.get("ACTION")
+        if accion == "add":
+            info = describir(devpath, p)
+            if not info:
+                continue
+            vistos[devpath] = info
+        elif accion == "remove":
+            info = vistos.pop(devpath, None)
+            if not info:
+                continue
+        else:
+            continue
+        if time.monotonic() < callar_hasta:
+            continue
+        print(f"{'ADD' if accion == 'add' else 'REMOVE'}|{info[0]}|{info[1]}", flush=True)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit(0)

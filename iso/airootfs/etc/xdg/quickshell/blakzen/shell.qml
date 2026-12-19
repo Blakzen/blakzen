@@ -40,6 +40,7 @@ ShellRoot {
     Extract { id: extract }
     Auth {}
     NotifPopups {}
+    Conexiones {}
     Osd { id: osd }
     PowerMenu {}
     Welcome {}

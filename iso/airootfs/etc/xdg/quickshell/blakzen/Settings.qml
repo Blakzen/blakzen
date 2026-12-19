@@ -2287,6 +2287,11 @@ FloatingWindow {
                             Switch { checked: Prefs.data.notifSound; onToggled: Prefs.data.notifSound = !Prefs.data.notifSound }
                         }
                         Setting {
+                            title: "Al conectar aparatos"
+                            subtitle: "Suena al conectar o quitar un aparato USB, y al conectarlo sale un aviso con su nombre (no con «No molestar»)."
+                            Switch { checked: Prefs.data.usbNotify; onToggled: Prefs.data.usbNotify = !Prefs.data.usbNotify }
+                        }
+                        Setting {
                             title: "Probar"
                             subtitle: "Envía un aviso de ejemplo."
                             Button {
