@@ -1,0 +1,3 @@
+#!/bin/sh
+# TailRemote (de Lewis Orton): ver bzn-deb y /usr/share/blakzen/deb/tailremote.conf
+exec /usr/local/bin/bzn-deb tailremote "$@"

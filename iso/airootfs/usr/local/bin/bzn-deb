@@ -5,6 +5,8 @@
 # de firmas (Release firmado con su clave → suma de la lista de paquetes → suma del .deb) y las convierte
 # en un paquete de pacman, para que se puedan quitar y actualizar limpias. Cada app se describe en
 # /usr/share/blakzen/deb/<app>.conf (servidor, clave, paquete, dependencias…).
+# Con FUENTE=github la app viene ya como paquete de Arch en las releases de GitHub de su autor (REPO):
+# se comprueba la suma que da GitHub y que el paquete es el que dice ser, y se instala tal cual.
 #
 #   bzn-deb <app> version    la instalada (nada si no está)
 #   bzn-deb <app> ultima     la última publicada: «versión|archivo|sha256|tamaño» (sale con 2 sin red,
@@ -23,10 +25,11 @@ if [ "${1:-}" = --actualizar ]; then
 fi
 app=${1:-}
 conf=/usr/share/blakzen/deb/$app.conf
-[[ "$app" =~ ^[a-z0-9-]+$ ]] && [ -f "$conf" ] || { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+[[ "$app" =~ ^[a-z0-9-]+$ ]] && [ -f "$conf" ] || { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 # NOMBRE FABRICANTE BASE DIST COMP DEB PKG KEY URL LICENCIA DESC DEPENDS=() CONFLICTS=() SANDBOX
 # ENLACES=("destino:origen"…): lo que el .deb crea en su script de instalación (que no se ejecuta)
-DIST=stable COMP=main SANDBOX=""
+# FUENTE=github: REPO=autor/proyecto, y solo NOMBRE FABRICANTE PKG. PROCESO: el que se para al quitarla
+DIST=stable COMP=main SANDBOX="" FUENTE=apt REPO="" PROCESO=""
 ENLACES=()
 # shellcheck source=/dev/null
 . "$conf"
@@ -58,29 +61,62 @@ ultima() {
         | { IFS='|' read -r v f s z && [ -n "$v" ] && echo "$(pkgver_de "$v")|$f|$s|$z"; }
 }
 
+# FUENTE=github: el paquete de Arch de la última release, «versión|url|sha256|tamaño». La suma la calcula
+# GitHub al subirlo (no es una firma del autor: hay que fiarse de su cuenta de GitHub).
+ultima_github() {
+    local j; j=$(curl -fsS --max-time 30 -H 'Accept: application/vnd.github+json' \
+        "https://api.github.com/repos/$REPO/releases/latest") || return 2
+    # un campo por línea; en cada archivo de la release van name, size, digest y browser_download_url
+    tr ',{}' '\n\n\n' <<<"$j" | awk -v base="https://github.com/$REPO/releases/download/" -v pkg="$PKG" '
+        /^ *"name":/ { s = d = "" }
+        /^ *"size":/ { s = $2 }
+        /^ *"digest": *"sha256:[0-9a-f]{64}"/ { d = $2; gsub(/"|sha256:/, "", d) }
+        /^ *"browser_download_url":/ {
+            u = $0; sub(/^ *"browser_download_url": *"/, "", u); sub(/"$/, "", u)
+            f = u; sub(/.*\//, "", f)
+            if (index(u, base) == 1 && d != "" && f ~ ("^" pkg "-[0-9][0-9A-Za-z._+~]*-[0-9]+-x86_64[.]pkg[.]tar[.]zst$")) {
+                v = substr(f, length(pkg) + 2); sub(/-[0-9]+-x86_64[.]pkg[.]tar[.]zst$/, "", v)
+                print v "|" u "|" d "|" s
+            }
+        }' | sort -t'|' -k1,1V | tail -1 | grep . || return 3
+}
+
 case "${2:-}" in
 version)
     pacman -Q "$PKG" 2>/dev/null | awk '{ sub(/-[0-9]+$/, "", $2); print $2 }' ;;
 ultima)
-    ultima ;;
+    if [ "$FUENTE" = github ]; then ultima_github; else ultima; fi ;;
 instalar)
     [ "$(id -u)" = 0 ] || { line "Hace falta ser administrador"; exit 126; }
     line "Buscando la última versión…"
-    info=$(ultima); rc=$?
+    if [ "$FUENTE" = github ]; then info=$(ultima_github); else info=$(ultima); fi; rc=$?
     [ "$rc" = 2 ] && { line "No hay conexión con el servidor de $FABRICANTE."; exit 1; }
-    { [ "$rc" != 0 ] || [ -z "$info" ]; } && { line "La lista de versiones de $FABRICANTE no pasó la comprobación de firma."; exit 1; }
+    { [ "$rc" != 0 ] || [ -z "$info" ]; } && { line "La lista de versiones de $FABRICANTE no pasó la comprobación."; exit 1; }
     IFS='|' read -r pv file sha _ <<<"$info"
     [[ "$pv" =~ ^[0-9][0-9A-Za-z._+~]*$ ]] || { line "Versión desconocida: $pv"; exit 1; }
-    [[ "$file" =~ ^[A-Za-z0-9._/+~-]+\.deb$ ]] && [[ "$file" != *..* ]] || { line "Archivo desconocido: $file"; exit 1; }
+    if [ "$FUENTE" = github ]; then
+        [[ "$file" =~ ^https://github\.com/[A-Za-z0-9._/+~-]+\.pkg\.tar\.zst$ ]] && [[ "$file" != *..* ]] || { line "Archivo desconocido: $file"; exit 1; }
+        url=$file dest=app.pkg.tar.zst
+    else
+        [[ "$file" =~ ^[A-Za-z0-9._/+~-]+\.deb$ ]] && [[ "$file" != *..* ]] || { line "Archivo desconocido: $file"; exit 1; }
+        url=$BASE/$file dest=app.deb
+    fi
     work=$(mktemp -d "/var/tmp/bzn-$app.XXXXXX"); trap 'rm -rf "$work"' EXIT
     chown nobody: "$work"
     line "Descargando $NOMBRE $pv…"
     # el porcentaje de curl, para la barra
-    curl -fL --max-time 1800 -o "$work/app.deb" "$BASE/$file" --progress-bar 2>&1 \
+    curl -fL --max-time 1800 -o "$work/$dest" "$url" --progress-bar 2>&1 \
         | stdbuf -oL tr '\r' '\n' | grep --line-buffered -oE '[0-9]+(\.[0-9])?%' \
         | while read -r p; do echo "PROGRESO ${p%%.*}"; done
-    [ -s "$work/app.deb" ] || { line "No se pudo descargar."; exit 1; }
-    [ "$(sha256sum "$work/app.deb" | cut -d' ' -f1)" = "$sha" ] || { line "La descarga no coincide con la firmada por $FABRICANTE."; exit 1; }
+    [ -s "$work/$dest" ] || { line "No se pudo descargar."; exit 1; }
+    [ "$(sha256sum "$work/$dest" | cut -d' ' -f1)" = "$sha" ] || { line "La descarga no coincide con la publicada por $FABRICANTE."; exit 1; }
+    if [ "$FUENTE" = github ]; then
+        # ya es un paquete de Arch: que sea el que dice ser antes de dárselo a pacman
+        meta=$(bsdtar -xOf "$work/$dest" .PKGINFO 2>/dev/null)
+        grep -qx "pkgname = $PKG" <<<"$meta" && grep -qx "arch = x86_64" <<<"$meta" \
+            || { line "El paquete descargado no es $NOMBRE."; exit 1; }
+        pkg=$work/$dest
+    else
     line "Preparando el paquete…"
     cat > "$work/PKGBUILD" <<PKG
 pkgname=$PKG
@@ -109,6 +145,7 @@ PKG
           makepkg --nodeps --noconfirm --skipinteg 2>&1) || { line "No se pudo preparar el paquete: $(echo "$out" | tail -1)"; exit 1; }
     pkg=$(ls "$work/$PKG"-[0-9]*.pkg.tar.* 2>/dev/null | head -1)
     [ -n "$pkg" ] || { line "No se pudo preparar el paquete."; exit 1; }
+    fi
     line "Instalando…"
     pacman -U --noconfirm --needed --noprogressbar "$pkg" 2>&1 | while IFS= read -r l; do
         case "$l" in *error*) line "$l" ;; esac
@@ -119,7 +156,10 @@ PKG
 quitar)
     [ "$(id -u)" = 0 ] || { line "Hace falta ser administrador"; exit 126; }
     pacman -R --noconfirm "$PKG" 2>&1 | while IFS= read -r l; do line "$l"; done
-    exit "${PIPESTATUS[0]}" ;;
+    rc=${PIPESTATUS[0]}
+    # lo que se queda en marcha sin el programa (un servicio de usuario, por ejemplo)
+    [ "$rc" = 0 ] && [ -n "$PROCESO" ] && pkill -x "$PROCESO"
+    exit "$rc" ;;
 *)
-    sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+    sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

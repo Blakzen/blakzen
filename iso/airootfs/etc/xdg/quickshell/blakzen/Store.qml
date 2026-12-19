@@ -67,7 +67,15 @@ FloatingWindow {
         script: "/usr/local/bin/bzn-vscode", cmd: "code",
         info: { project_license: "Propietaria (Microsoft)", screenshots: [], description:
             "<p>Editor de código ligero y potente: depuración, Git integrado, terminal y miles de extensiones (lenguajes, Copilot, desarrollo remoto…).</p>"
-            + "<p>Es la versión oficial de Microsoft, con su tienda de extensiones. Microsoft la publica para Debian y Ubuntu: Blakzen la descarga de su servidor (packages.microsoft.com), comprueba que está firmada por Microsoft y la instala para todo el equipo. Se actualiza con las demás apps.</p>" } }]
+            + "<p>Es la versión oficial de Microsoft, con su tienda de extensiones. Microsoft la publica para Debian y Ubuntu: Blakzen la descarga de su servidor (packages.microsoft.com), comprueba que está firmada por Microsoft y la instala para todo el equipo. Se actualiza con las demás apps.</p>" } },
+      { id: "tailremote", name: "TailRemote", native: true, verified: false, dev: "Lewis Orton", installs: 0,
+        summary: "Tu escritorio desde cualquier navegador, por Tailscale y sin instalar nada en el otro equipo",
+        icon: "https://raw.githubusercontent.com/LewisOrton/tailremote/main/docs/assets/logo.png", cats: ["network", "utility"],
+        script: "/usr/local/bin/bzn-tailremote", cmd: ["tailremote", "panel"],
+        info: { project_license: "AGPL-3.0", screenshots: [], description:
+            "<p>Escritorio remoto sin cliente: abre la dirección del equipo en el navegador del móvil, la tableta u otro ordenador (o escanea su código QR) y lo ves y lo manejas como si estuvieras delante. Va directo de un equipo a otro, sin servidores intermedios.</p>"
+            + "<p>Funciona dentro de tu red de Tailscale, que Blakzen no trae (está en Arch como «tailscale»), o en modo red local / VPN propia. Al instalarlo no queda compartiendo nada: lo enciendes tú con «tailremote up» y su panel te dice la dirección y quién está conectado. Si tienes un cortafuegos, tiene que dejar pasar el puerto 7443.</p>"
+            + "<p>Es de código abierto. Su autor publica el paquete de Arch en GitHub: Blakzen lo descarga de allí, comprueba que coincide con el que publica (no lleva firma del autor) y lo instala para todo el equipo. Se actualiza con las demás apps.</p>" } }]
     function nativeApp(id) { return nativeApps.find(a => a.id === id); }
     function nativeMatch(q) { q = q.toLowerCase(); return nativeApps.filter(a => (a.name + " " + a.dev + " " + a.summary).toLowerCase().includes(q)); }
 
@@ -438,7 +446,7 @@ FloatingWindow {
     function launch(id) {
         const inst = installed[id];
         if (inst && inst.via === "sistema") { const e = DesktopEntries.byId(inst.desktop); if (e) { e.execute(); return; } }
-        Quickshell.execDetached(nativeApp(id) ? [nativeApp(id).cmd || id] : ["flatpak", "run", id]);
+        Quickshell.execDetached(nativeApp(id) ? [].concat(nativeApp(id).cmd || id) : ["flatpak", "run", id]);
     }
 
     // ── piezas ──────────────────────────────────────────────
