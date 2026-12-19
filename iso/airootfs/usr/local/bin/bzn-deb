@@ -65,20 +65,26 @@ ultima() {
         | { IFS='|' read -r v f s z && [ -n "$v" ] && echo "$(pkgver_de "$v")|$f|$s|$z"; }
 }
 
-# FUENTE=github: el paquete de Arch (o, con DEB, el .deb) de la última release, «versión|url|sha256|tamaño».
+# FUENTE=github: el paquete de Arch (o, con DEB, el .deb) más nuevo de las últimas releases,
+# «versión|url|sha256|tamaño». Se mira en varias, no solo en la última, porque a veces una release sale sin el
+# archivo con la versión en el nombre (TailRemote v2.3.2 solo trae «tailremote-x86_64.pkg.tar.zst», que
+# además es el de la 2.3.0): la versión sale siempre del nombre del archivo, nunca de la etiqueta.
 # La suma la calcula GitHub al subirlo (no es una firma del autor: hay que fiarse de su cuenta de GitHub).
 ultima_github() {
     local j; j=$(curl -fsS --max-time 30 -H 'Accept: application/vnd.github+json' \
-        "https://api.github.com/repos/$REPO/releases/latest") || return 2
-    # un campo por línea; en cada archivo de la release van name, size, digest y browser_download_url
+        "https://api.github.com/repos/$REPO/releases?per_page=10") || return 2
+    # un campo por línea; en cada release va prerelease antes que sus archivos, y en cada archivo name, size,
+    # digest y browser_download_url. Las de prueba (prerelease) no cuentan
     tr ',{}' '\n\n\n' <<<"$j" | awk -v base="https://github.com/$REPO/releases/download/" -v pkg="$PKG" -v deb="$DEB" '
+        /^ *"prerelease": *true/ { pre = 1 }
+        /^ *"prerelease": *false/ { pre = 0 }
         /^ *"name":/ { s = d = "" }
         /^ *"size":/ { s = $2 }
         /^ *"digest": *"sha256:[0-9a-f]{64}"/ { d = $2; gsub(/"|sha256:/, "", d) }
         /^ *"browser_download_url":/ {
             u = $0; sub(/^ *"browser_download_url": *"/, "", u); sub(/"$/, "", u)
             f = u; sub(/.*\//, "", f)
-            if (index(u, base) != 1 || d == "") next
+            if (pre || index(u, base) != 1 || d == "") next
             if (deb == "" && f ~ ("^" pkg "-[0-9][0-9A-Za-z._+~]*-[0-9]+-x86_64[.]pkg[.]tar[.]zst$")) {
                 v = substr(f, length(pkg) + 2); sub(/-[0-9]+-x86_64[.]pkg[.]tar[.]zst$/, "", v)
                 print v "|" u "|" d "|" s
@@ -127,6 +133,10 @@ instalar)
         meta=$(bsdtar -xOf "$work/$dest" .PKGINFO 2>/dev/null)
         grep -qx "pkgname = $PKG" <<<"$meta" && grep -qx "arch = x86_64" <<<"$meta" \
             || { line "El paquete descargado no es $NOMBRE."; exit 1; }
+        # y de la versión que dice su nombre (si no, la Tienda vería siempre una actualización pendiente)
+        q=${pv//./[.]}; q=${q//+/[+]}
+        grep -qxE "pkgver = $q-[0-9]+" <<<"$meta" \
+            || { line "El paquete descargado no es $NOMBRE $pv."; exit 1; }
         pkg=$work/$dest
     else
     line "Preparando el paquete…"
