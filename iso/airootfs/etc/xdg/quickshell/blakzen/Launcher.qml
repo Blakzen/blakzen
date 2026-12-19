@@ -304,7 +304,7 @@ Scope {
                 for (const e of DesktopEntries.applications.values.filter(e => !e.noDisplay && match(e))
                         .sort((a, b) => a.name.localeCompare(b.name)).slice(0, q ? 6 : 1000))
                     out.push({ name: e.name, detail: e.genericName ?? "", svg: "",
-                               src: Quickshell.iconPath(e.icon, "application-x-executable"),
+                               src: Dock.appIcon(e.icon),
                                group: q ? "Apps" : "Todas las apps", run: () => { Dock.used(e.id); e.execute(); } });
                 if (q.length >= 3) {
                     const pq = root.plain(q);

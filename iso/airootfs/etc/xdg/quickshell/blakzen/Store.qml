@@ -580,7 +580,7 @@ FloatingWindow {
         Image {
             anchors.fill: parent
             visible: img.status !== Image.Ready
-            source: Quickshell.iconPath(parent.appId, "application-x-executable")
+            source: Dock.appIcon(parent.appId)
             sourceSize { width: parent.width * 2; height: parent.height * 2 }
         }
     }

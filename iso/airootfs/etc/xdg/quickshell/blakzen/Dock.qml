@@ -65,7 +65,63 @@ Singleton {
     }
     function themeIcon(id) {
         const e = entry(id);
-        return Quickshell.iconPath(e && e.icon ? e.icon : id, "application-x-executable");
+        return appIcon(e && e.icon ? e.icon : id);
+    }
+
+    // Icono de una app por su nombre en el tema. Qt lee los temas de iconos una vez, al arrancar el shell:
+    // las apps que se instalan después (Tienda, Flatpak) salían con el icono genérico hasta volver a
+    // entrar. Si el tema no lo da, se busca el archivo en las carpetas de iconos (iconFinder) y se usa
+    // tal cual.
+    property var iconFiles: ({})        // nombre → ruta del archivo («» si no está en ninguna parte)
+    property var iconQueue: []
+    function appIcon(name) {
+        if (!name) return Quickshell.iconPath("application-x-executable");
+        if (name.startsWith("/")) return "file://" + name;
+        const p = Quickshell.iconPath(name, true);
+        if (p) return p;
+        const f = iconFiles[name];
+        if (f) return "file://" + f;
+        if (f === undefined && iconQueue.indexOf(name) < 0 && /^[A-Za-z0-9._+-]+$/.test(name)) {
+            iconQueue.push(name);
+            iconTimer.restart();
+        }
+        return Quickshell.iconPath(name, "application-x-executable");
+    }
+    Timer {
+        id: iconTimer
+        interval: 300
+        onTriggered: if (!iconFinder.running && dock.iconQueue.length) {
+            iconFinder.names = dock.iconQueue;
+            dock.iconQueue = [];
+            iconFinder.running = true;
+        }
+    }
+    Process {
+        id: iconFinder
+        property var names: []
+        // de mayor a menor tamaño, en las carpetas de datos de XDG (las de Flatpak van en XDG_DATA_DIRS)
+        command: ["sh", "-c", "dirs=\"${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}\"\n"
+            + "for n in \"$@\"; do f=''\n"
+            + "  IFS=:; for d in $dirs; do unset IFS\n"
+            + "    for s in scalable 512x512 256x256 192x192 128x128 96x96 64x64 48x48 32x32; do\n"
+            + "      for x in svg png; do [ -z \"$f\" ] && [ -f \"$d/icons/hicolor/$s/apps/$n.$x\" ] && f=\"$d/icons/hicolor/$s/apps/$n.$x\"; done\n"
+            + "    done\n"
+            + "  done; unset IFS\n"
+            + "  for x in svg png; do [ -z \"$f\" ] && [ -f \"/usr/share/pixmaps/$n.$x\" ] && f=\"/usr/share/pixmaps/$n.$x\"; done\n"
+            + "  printf '%s\\t%s\\n' \"$n\" \"$f\"\n"
+            + "done", "sh"].concat(names)
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const m = Object.assign({}, dock.iconFiles);
+                for (const l of text.split("\n")) {
+                    const t = l.indexOf("\t");
+                    if (t > 0) m[l.slice(0, t)] = l.slice(t + 1);
+                }
+                for (const n of iconFinder.names) if (m[n] === undefined) m[n] = "";
+                dock.iconFiles = m;
+            }
+        }
+        onExited: if (dock.iconQueue.length) iconTimer.restart()
     }
 
     // cuántas veces se ha abierto cada app, para las «Sugeridas» del lanzador (uso.json, junto a los ajustes)
