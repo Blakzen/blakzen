@@ -17,7 +17,20 @@ Scope {
 
     property string mode: "apps"
     property bool allApps: false          // «Todas las apps» en vez de sugeridas y recientes
-    function show(m) { mode = m; Ui.launcherOpen = true; recCheck.running = true; }
+    // lo que se ve: el buscador centrado (este archivo) o el menú de inicio junto a la barra (StartMenu),
+    // según el estilo elegido en Ajustes › Barra y menú. Los dos usan la misma búsqueda (searchApps)
+    property string view: "buscador"      // buscador | inicio
+    readonly property string startStyle: Prefs.data.menuStyle || "buscador"
+    function show(m) { view = "buscador"; mode = m; Ui.launcherOpen = true; recCheck.running = true; }
+    function showStart() {
+        if (startStyle === "buscador") { show("apps"); return; }
+        view = "inicio"; Ui.launcherOpen = true; recCheck.running = true; recentFind.running = true;
+    }
+    // el botón de la barra y la tecla Super: abrir o cerrar el menú elegido
+    function toggleStart() {
+        if (Ui.launcherOpen && (view === "inicio" || startStyle === "buscador")) Ui.launcherOpen = false;
+        else showStart();
+    }
 
     // si se está grabando la pantalla (la grabación la lleva el escritorio)
     property bool recording: false
@@ -29,7 +42,11 @@ Scope {
 
     IpcHandler {
         target: "launcher"
-        function toggle(): void { if (Ui.launcherOpen) Ui.launcherOpen = false; else root.show("apps") }
+        // Super + Espacio: siempre el buscador (con el menú de inicio abierto, pasa al buscador)
+        function toggle(): void { if (Ui.launcherOpen && root.view === "buscador") Ui.launcherOpen = false; else root.show("apps") }
+        // el menú elegido (botón de la barra); «super», la tecla Super sola, si está activada en Ajustes
+        function start(): void { root.toggleStart() }
+        function superKey(): void { if (Prefs.data.menuSuper !== false) root.toggleStart() }
         function hide(): void { Ui.launcherOpen = false }
         function shown(): bool { return Ui.launcherOpen }
         function clipboard(): void { root.show("clip") }
@@ -66,12 +83,13 @@ Scope {
     Timer {
         id: fileLater
         interval: 220
-        onTriggered: {
-            const q = input.text.trim();
-            if (root.mode !== "apps" || q.length < 2 || /[\/*?\[\]]/.test(q)) { root.files = []; root.filesFor = q; return; }
-            fileFind.q = q;
-            fileFind.running = true;
-        }
+        onTriggered: if (root.mode === "apps") root.wantFiles(input.text.trim()); else { root.files = []; root.filesFor = input.text.trim(); }
+    }
+    // busca archivos que se llamen como lo escrito (lo usa también el menú de inicio)
+    function wantFiles(q) {
+        if (q.length < 2 || /[\/*?\[\]]/.test(q)) { files = []; filesFor = q; return; }
+        fileFind.q = q;
+        fileFind.running = true;
     }
 
     // ── cuentas ─────────────────────────────────────────────
@@ -102,6 +120,7 @@ Scope {
         { key: "apariencia", name: "Apariencia", svg: "palette", detail: "Fondo, modo y color de acento", words: "apariencia fondo fondos tema oscuro claro color acento" },
         { key: "actualizaciones", name: "Actualizaciones", svg: "install", detail: "Sistema, apps y firmware", words: "actualizaciones actualizar update windows update parches versión firmware bios" },
         { key: "dispositivos", name: "Dispositivos", svg: "chip", detail: "Controladores y hardware", words: "dispositivos controladores drivers nvidia gráfica tarjeta broadcom wifi firmware hardware huella impresora hp" },
+        { key: "barra", name: "Barra y menú", svg: "apps", detail: "Menú de inicio, botón de la barra y ocultarla", words: "barra menú inicio estilo windows clásico ancladas categorías pantalla completa lanzador ocultar super botón iconos bandeja" },
         { key: "panel", name: "Panel rápido", svg: "toggles", detail: "Qué casillas y barras salen", words: "panel rápido casillas barras brillo volumen micrófono ordenar personalizar quitar añadir" },
         { key: "ventanas", name: "Ventanas", svg: "windows", detail: "Mosaico y colocación", words: "ventanas mosaico" },
         { key: "teclado", name: "Teclado y ratón", svg: "keyboard", detail: "Distribución, ratón y panel táctil", words: "teclado ratón touchpad distribución idioma del teclado atajos" },
@@ -122,6 +141,47 @@ Scope {
           detail: () => NightLight.enabled ? "Apagar" : "Encender",
           run: () => NightLight.setEnabled(!NightLight.enabled) }
     ]
+    // resultados de una búsqueda de apps, cuentas, ajustes, acciones y archivos, el mejor el primero:
+    // [{ name, detail, svg | src, group, best, run }] (el buscador y el menú de inicio)
+    function searchApps(qq) {
+        const q = qq.toLowerCase();
+        let out = [];
+        const r = root.calc(qq);
+        if (r !== "") out.push({ name: "= " + r, detail: "Intro copia el resultado", svg: "calculator", group: "Cuenta", run: () => root.copy(r) });
+        const match = e => (e.name + " " + (e.genericName ?? "") + " " + (e.keywords ?? []).join(" ")).toLowerCase().includes(q);
+        for (const e of DesktopEntries.applications.values.filter(e => !e.noDisplay && match(e))
+                .sort((a, b) => a.name.localeCompare(b.name)).slice(0, q ? 6 : 1000))
+            out.push({ name: e.name, detail: e.genericName ?? "", svg: "",
+                       src: Dock.appIcon(e.icon),
+                       group: q ? "Apps" : "Todas las apps", run: () => { Dock.used(e.id); e.execute(); } });
+        if (q.length >= 3) {
+            const pq = root.plain(q);
+            for (const st of root.settingsIndex.filter(st => {
+                    const hay = root.plain(st.name + " " + st.words);
+                    return pq.includes(" ") ? hay.includes(pq) : hay.split(/\s+/).some(w => w.startsWith(pq));
+                }).slice(0, 2))
+                out.push({ name: st.name, detail: st.detail, svg: st.svg, group: "Ajustes",
+                           run: () => { Ui.settingsSection = st.key; Ui.settingsOpen = true; } });
+        }
+        if (q.length >= 3) {
+            const pq = root.plain(q);
+            for (const ac of root.actionsIndex.filter(ac => root.plain(ac.name + " " + ac.words).split(/\s+/).some(w => w.startsWith(pq))).slice(0, 2))
+                out.push({ name: ac.name, detail: ac.detail(), svg: ac.svg, group: "Acciones", run: ac.run });
+        }
+        if (root.filesFor === qq)
+            for (const l of root.files) out.push(root.fileItem(l.slice(0, 1), l.slice(2), "Archivos"));
+        // el mejor, arriba y más grande: la cuenta, o lo primero cuyo nombre empieza por lo escrito
+        if (q && out.length > 0) {
+            const pq = root.plain(q);
+            let b = out.findIndex(o => o.group === "Cuenta");
+            if (b < 0) b = out.findIndex(o => root.plain(o.name).startsWith(pq));
+            if (b < 0) b = 0;
+            const best = Object.assign({}, out[b], { best: true });
+            out = [best].concat(out.slice(0, b), out.slice(b + 1));
+        }
+        return out;
+    }
+
     // primero lo que empieza por lo escrito; después, lo que está menos hondo
     function rankFiles(lines, q) {
         const pq = plain(q);
@@ -180,7 +240,7 @@ Scope {
     }
     Process {       // de la lista de las apps pueden quedar archivos que ya no existen
         id: recentCheck
-        stdout: StdioCollector { onStreamFinished: root.recent = text.split("\n").filter(l => l.length > 0).slice(0, 3) }
+        stdout: StdioCollector { onStreamFinished: root.recent = text.split("\n").filter(l => l.length > 0).slice(0, 6) }
     }
 
     // ── portapapeles fijado ──
@@ -270,7 +330,7 @@ Scope {
 
     PanelWindow {
         id: win
-        visible: Ui.launcherOpen
+        visible: Ui.launcherOpen && root.view === "buscador"
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.namespace: "blakzen-launcher"
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
@@ -307,41 +367,9 @@ Scope {
                 for (const id of Dock.suggested)
                     out.push({ name: Dock.name(id), detail: "", svg: "", src: Dock.themeIcon(id),
                                group: "Sugeridas", run: () => Dock.launch(id) });
-                for (const p of root.recent) out.push(root.fileItem("f", p, "Reciente"));
+                for (const p of root.recent.slice(0, 3)) out.push(root.fileItem("f", p, "Reciente"));
             } else if (root.mode === "apps") {
-                const r = root.calc(win.q);
-                if (r !== "") out.push({ name: "= " + r, detail: "Intro copia el resultado", svg: "calculator", group: "Cuenta", run: () => root.copy(r) });
-                const match = e => (e.name + " " + (e.genericName ?? "") + " " + (e.keywords ?? []).join(" ")).toLowerCase().includes(q);
-                for (const e of DesktopEntries.applications.values.filter(e => !e.noDisplay && match(e))
-                        .sort((a, b) => a.name.localeCompare(b.name)).slice(0, q ? 6 : 1000))
-                    out.push({ name: e.name, detail: e.genericName ?? "", svg: "",
-                               src: Dock.appIcon(e.icon),
-                               group: q ? "Apps" : "Todas las apps", run: () => { Dock.used(e.id); e.execute(); } });
-                if (q.length >= 3) {
-                    const pq = root.plain(q);
-                    for (const st of root.settingsIndex.filter(st => {
-                            const hay = root.plain(st.name + " " + st.words);
-                            return pq.includes(" ") ? hay.includes(pq) : hay.split(/\s+/).some(w => w.startsWith(pq));
-                        }).slice(0, 2))
-                        out.push({ name: st.name, detail: st.detail, svg: st.svg, group: "Ajustes",
-                                   run: () => { Ui.settingsSection = st.key; Ui.settingsOpen = true; } });
-                }
-                if (q.length >= 3) {
-                    const pq = root.plain(q);
-                    for (const ac of root.actionsIndex.filter(ac => root.plain(ac.name + " " + ac.words).split(/\s+/).some(w => w.startsWith(pq))).slice(0, 2))
-                        out.push({ name: ac.name, detail: ac.detail(), svg: ac.svg, group: "Acciones", run: ac.run });
-                }
-                if (root.filesFor === win.q)
-                    for (const l of root.files) out.push(root.fileItem(l.slice(0, 1), l.slice(2), "Archivos"));
-                // el mejor, arriba y más grande: la cuenta, o lo primero cuyo nombre empieza por lo escrito
-                if (q && out.length > 0) {
-                    const pq = root.plain(q);
-                    let b = out.findIndex(o => o.group === "Cuenta");
-                    if (b < 0) b = out.findIndex(o => root.plain(o.name).startsWith(pq));
-                    if (b < 0) b = 0;
-                    const best = Object.assign({}, out[b], { best: true });
-                    out = [best].concat(out.slice(0, b), out.slice(b + 1));
-                }
+                out = root.searchApps(win.q);
             } else if (root.mode === "clip") {
                 // primero lo fijado y después lo último copiado (sin repetir lo que ya está fijado)
                 const pinned = root.pins.length > 0;

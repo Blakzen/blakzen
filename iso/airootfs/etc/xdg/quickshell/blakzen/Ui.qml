@@ -58,6 +58,12 @@ Singleton {
             else Proc.send("menu", "launcher", "hide");
         }
     }
+    // el menú de inicio con el estilo elegido (botón de la barra); el buscador es launcherOpen = true
+    function toggleStart() {
+        if (launcherOpen) launcherOpen = false;
+        else if (Proc.name === "menu") Proc.send("menu", "launcher", "start");
+        else Proc.app("open", "menu", "inicio");
+    }
     // el menú, al arrancar, dice que está cerrado (por si el anterior se cayó abierto)
     Component.onCompleted: if (Proc.name === "menu") launcherFile.setText("0\n")
     FileView {

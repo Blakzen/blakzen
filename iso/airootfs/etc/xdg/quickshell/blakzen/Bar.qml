@@ -599,13 +599,17 @@ PanelWindow {
             spacing: 8
 
             BarButton {
-                width: label.implicitWidth + 18
+                id: startButton
+                // con «Solo el logo» (Ajustes › Barra y menú) queda un botón cuadrado
+                readonly property bool withText: Prefs.data.barButtonText !== false
+                width: withText ? label.implicitWidth + 18 : height
                 rest: Theme.alpha(Theme.text, Theme.light ? 0.05 : 0.06)
                 lit: Theme.alpha(Theme.text, 0.12)
                 active: Ui.launcherOpen
                 reachLeft: 6 + Theme.gap
-                label: "Buscar o abrir, Super + Espacio"
-                onClicked: Ui.launcherOpen = !Ui.launcherOpen
+                // abre el menú elegido en Ajustes › Barra y menú (de serie, el buscador)
+                label: (Prefs.data.menuStyle || "buscador") === "buscador" ? "Buscar o abrir, Super + Espacio" : "Menú de inicio, Super"
+                onClicked: Ui.toggleStart()
                 Row {
                     id: label
                     anchors.centerIn: parent
@@ -620,13 +624,14 @@ PanelWindow {
                         layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.accent }
                     }
                     Text {
+                        visible: startButton.withText
                         anchors.verticalCenter: parent.verticalCenter
                         width: Math.round(132 * Theme.textScale)
                         text: "Buscar o abrir…"
                         color: Theme.dim
                         font { family: Theme.ui; pixelSize: Theme.px(14) }
                     }
-                    KeyChip { anchors.verticalCenter: parent.verticalCenter; text: "Super" }
+                    KeyChip { visible: startButton.withText; anchors.verticalCenter: parent.verticalCenter; text: "Super" }
                 }
             }
 

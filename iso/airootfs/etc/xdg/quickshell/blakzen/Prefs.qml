@@ -67,6 +67,16 @@ Singleton {
             property bool btBatteryWarn: true       // avisar con poca batería en un dispositivo Bluetooth
             property real kwhPrice: 0               // €/kWh para el coste en Monitor › Consumo (0 = sin poner)
             property var pinned: ["foot", "org.gnome.Nautilus", "firefox", "blakzen-store"]
+            // menú de inicio (Ajustes › Barra y menú): «buscador» (el de siempre, centrado) o uno junto al botón
+            // de la barra: «clasico» (lista de la A a la Z y ancladas), «columna» (ancladas y, debajo, todas),
+            // «tipo» (carpetas por tipo) o «completo» (todas a pantalla completa)
+            property string menuStyle: "buscador"
+            property var menuPinned: ["firefox", "org.gnome.Nautilus", "foot", "blakzen-store", "blakzen-settings", "blakzen-calculator", "blakzen-monitor"]
+            property bool menuRecent: true
+            property string menuStart: "ancladas"       // ancladas | todas
+            property string menuAllView: "cuadricula"   // en «columna»: cuadricula | lista | tipo
+            property bool menuSuper: true               // la tecla Super sola abre el menú elegido
+            property bool barButtonText: true           // botón de la barra: logo y «Buscar o abrir…», o solo el logo
             property string powerAction: "ask"
             // fondo: clave del catálogo (Fondos.qml), «lienzo» (el dibujo que sigue al color de acento)
             // o la ruta de una imagen propia

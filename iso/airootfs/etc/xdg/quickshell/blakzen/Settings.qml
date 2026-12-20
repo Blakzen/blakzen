@@ -38,7 +38,8 @@ FloatingWindow {
         { key: "energia", name: "Energía", icon: "bolt", group: "Equipo", words: "batería suspender apagar pantalla reposo ahorro tapa botón de encendido rendimiento hibernar" },
         { key: "teclado", name: "Teclado y ratón", icon: "keyboard", group: "Equipo", words: "distribución idioma del teclado bloq num bloqueo numérico teclado numérico panel táctil touchpad velocidad del puntero aceleración desplazamiento natural tocar para pulsar" },
         { key: "dispositivos", name: "Dispositivos", icon: "chip", group: "Equipo", words: "controladores drivers nvidia gráfica firmware hardware componentes tarjeta" },
-        { key: "apariencia", name: "Apariencia", icon: "palette", group: "Personalizar", words: "modo claro oscuro automático tema color de acento fondo de pantalla foto wallpaper barra ocultar la barra" },
+        { key: "apariencia", name: "Apariencia", icon: "palette", group: "Personalizar", words: "modo claro oscuro automático tema color de acento fondo de pantalla foto wallpaper" },
+        { key: "barra", name: "Barra y menú", icon: "apps", group: "Personalizar", words: "barra ocultar la barra menú de inicio inicio estilo windows clásico ancladas todas las apps categorías pantalla completa lanzador buscador tecla super botón logo recientes iconos bandeja segundo plano" },
         { key: "panel", name: "Panel rápido", icon: "toggles", group: "Personalizar", words: "casillas barras orden interruptores accesos panel de la hora" },
         { key: "ventanas", name: "Ventanas", icon: "windows", group: "Personalizar", words: "mosaico libres ordenar atajos de teclado teclas escritorios colocar" },
         { key: "notificaciones", name: "Notificaciones", icon: "bell", group: "Personalizar", words: "avisos no molestar silenciar apps segundo plano bandeja sonidos" },
@@ -296,6 +297,68 @@ FloatingWindow {
         width: 20; height: 20
         layer.enabled: true
         layer.effect: MultiEffect { colorization: 1; colorizationColor: ic.tint }
+    }
+
+    // dibujo de cada estilo del menú de inicio (Barra y menú): pantalla con la barra abajo y el menú
+    component MenuSketch: Item {
+        id: sk
+        property string kind
+        readonly property color ink: Theme.light ? Qt.rgba(0.08, 0.09, 0.12, 0.28) : Qt.rgba(0.91, 0.92, 0.95, 0.26)
+        readonly property color pin: Theme.alpha(Theme.accent, 0.6)
+        readonly property color card: Theme.light ? "#f7f8fa" : "#0b0c11"
+        readonly property real u: width / 162           // las medidas, sobre una miniatura de 162 de ancho
+        // la barra
+        Rectangle { x: 4 * sk.u; y: sk.height - 11 * sk.u; width: sk.width - 8 * sk.u; height: 8 * sk.u; radius: 3 * sk.u; color: Theme.alpha(Theme.text, 0.12) }
+        Rectangle { x: 7 * sk.u; y: sk.height - 9 * sk.u; width: 18 * sk.u; height: 4 * sk.u; radius: 2 * sk.u; color: sk.pin }
+        // pantalla completa: velo
+        Rectangle { visible: sk.kind === "completo"; width: parent.width; height: sk.height - 13 * sk.u; color: Theme.alpha(Theme.bg, 0.5) }
+        Rectangle {
+            id: frame
+            visible: sk.kind !== "completo"
+            readonly property var box: sk.kind === "buscador" ? [36, 16, 90, 56] : sk.kind === "clasico" ? [4, 18, 104, 68] : sk.kind === "columna" ? [4, 8, 92, 78] : [4, 12, 100, 74]
+            x: box[0] * sk.u; y: box[1] * sk.u; width: box[2] * sk.u; height: box[3] * sk.u
+            radius: 6 * sk.u
+            color: sk.card
+            border { width: 1; color: Theme.alpha(Theme.text, 0.12) }
+        }
+        // bloques: [x, y, w, h, tipo] (p: app anclada, a: app, l: renglón)
+        readonly property var blocks: {
+            const out = [], add = (x, y, w, h, t) => out.push([x, y, w, h, t]);
+            if (kind === "buscador") {
+                add(42, 21, 78, 7, "l");
+                for (let i = 0; i < 6; i++) add(43 + i * 13, 35, 9, 9, "p");
+                for (let i = 0; i < 3; i++) add(43, 50 + i * 6, 60, 3, "l");
+            } else if (kind === "clasico") {
+                add(9, 22, 94, 6, "l");
+                for (let i = 0; i < 8; i++) add(10, 33 + i * 6, 30, 3, "l");
+                add(45, 31, 1, 52, "l");
+                for (let i = 0; i < 12; i++) add(50 + (i % 4) * 13, 33 + Math.floor(i / 4) * 13, 9, 9, "p");
+                for (let i = 0; i < 2; i++) add(50, 74 + i * 5, 40, 2, "l");
+            } else if (kind === "columna") {
+                add(9, 12, 82, 6, "l");
+                for (let i = 0; i < 12; i++) add(10 + (i % 6) * 13, 22 + Math.floor(i / 6) * 12, 9, 9, "p");
+                for (let i = 0; i < 4; i++) add(10 + (i % 2) * 40, 48 + Math.floor(i / 2) * 6, 32, 3, "l");
+                for (let i = 0; i < 12; i++) add(10 + (i % 6) * 13, 63 + Math.floor(i / 6) * 11, 9, 9, "a");
+            } else if (kind === "tipo") {
+                add(9, 16, 90, 6, "l");
+                for (let i = 0; i < 7; i++) add(10 + i * 13, 26, 9, 9, "p");
+                for (let i = 0; i < 8; i++) add(10 + (i % 4) * 22, 41 + Math.floor(i / 4) * 22, 19, 19, "l");
+            } else {
+                add(56, 8, 50, 7, "l");
+                for (let i = 0; i < 32; i++) add(25 + (i % 8) * 14, 22 + Math.floor(i / 8) * 15, 10, 10, i < 8 ? "p" : "a");
+            }
+            return out;
+        }
+        Repeater {
+            model: sk.blocks
+            Rectangle {
+                required property var modelData
+                x: modelData[0] * sk.u; y: modelData[1] * sk.u; width: modelData[2] * sk.u; height: modelData[3] * sk.u
+                radius: (modelData[4] === "l" && modelData[3] > 10 ? 4 : 2) * sk.u
+                color: modelData[4] === "p" ? sk.pin : sk.ink
+                opacity: modelData[4] === "l" && modelData[3] > 10 ? 0.5 : 1
+            }
+        }
     }
 
     // marca de lo elegido en las tarjetas (modo, fondo): un círculo relleno con el visto dentro
@@ -3185,6 +3248,168 @@ FloatingWindow {
                     }
                 }
 
+                // ── barra y menú ──
+                Column {
+                    visible: win.section === "barra"
+                    width: parent.width; spacing: 12
+                    Label { text: "Menú de inicio"; topPadding: 0 }
+                    Text {
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "Lo que abren el botón de la barra y la tecla Super. Super + Espacio abre siempre el buscador, con Portapapeles y Emojis."
+                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
+                    }
+                    Grid {
+                        id: styleGrid
+                        width: parent.width
+                        columns: width > 620 ? 5 : 3
+                        columnSpacing: 12; rowSpacing: 14
+                        Repeater {
+                            model: [{ key: "buscador", name: "Buscador", detail: "Centrado · de serie" },
+                                    { key: "clasico", name: "Clásico", detail: "Lista y ancladas" },
+                                    { key: "columna", name: "Ancladas y todas", detail: "En una columna" },
+                                    { key: "tipo", name: "Por tipo", detail: "En carpetas" },
+                                    { key: "completo", name: "Pantalla completa", detail: "Todas a la vez" }]
+                            Column {
+                                id: styleOpt
+                                required property var modelData
+                                readonly property bool on: (Prefs.data.menuStyle || "buscador") === modelData.key
+                                function pick() { Prefs.data.menuStyle = modelData.key; }
+                                width: (styleGrid.width - styleGrid.columnSpacing * (styleGrid.columns - 1)) / styleGrid.columns
+                                spacing: 8
+                                Rectangle {
+                                    width: parent.width; height: Math.round(width * 0.62); radius: 10
+                                    color: Theme.light ? "#dfe3ea" : "#131820"
+                                    border { width: styleOpt.on ? 2 : 1; color: styleOpt.on ? Theme.accent : Theme.alpha(Theme.text, 0.12) }
+                                    clip: true
+                                    activeFocusOnTab: true
+                                    Accessible.role: Accessible.RadioButton
+                                    Accessible.name: styleOpt.modelData.name + ", " + styleOpt.modelData.detail
+                                    Accessible.description: "Menú de inicio"
+                                    Accessible.checkable: true
+                                    Accessible.checked: styleOpt.on
+                                    Accessible.focusable: true
+                                    Accessible.onPressAction: styleOpt.pick()
+                                    Keys.onSpacePressed: styleOpt.pick()
+                                    Keys.onReturnPressed: styleOpt.pick()
+                                    FocusRing {}
+                                    MenuSketch { anchors.fill: parent; anchors.margins: 1; kind: styleOpt.modelData.key }
+                                    Chosen { visible: styleOpt.on; anchors { top: parent.top; right: parent.right; margins: 6 } }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: styleOpt.pick() }
+                                }
+                                Column {
+                                    width: parent.width
+                                    Text { width: parent.width; elide: Text.ElideRight; text: styleOpt.modelData.name; color: styleOpt.on ? Theme.text : Theme.dim
+                                           font { family: Theme.ui; pixelSize: Theme.px(13); weight: styleOpt.on ? Font.DemiBold : Font.Medium } }
+                                    Text { width: parent.width; elide: Text.ElideRight; text: styleOpt.modelData.detail; color: Theme.dim
+                                           font { family: Theme.ui; pixelSize: Theme.px(12) } }
+                                }
+                            }
+                        }
+                    }
+                    Card {
+                        Setting {
+                            first: true
+                            title: "Abrir con la tecla Super"
+                            subtitle: "Al soltarla sin pulsar nada más."
+                            Switch { checked: Prefs.data.menuSuper !== false; onToggled: Prefs.data.menuSuper = !checked }
+                        }
+                        Setting {
+                            visible: (Prefs.data.menuStyle || "buscador") !== "buscador"
+                            title: "Mostrar archivos recientes"
+                            subtitle: "Lo último que has abierto, junto a las ancladas."
+                            Switch { checked: Prefs.data.menuRecent !== false; onToggled: Prefs.data.menuRecent = !checked }
+                        }
+                        Setting {
+                            visible: ["columna", "tipo", "completo"].indexOf(Prefs.data.menuStyle) >= 0
+                            title: "Al abrir, empezar en"
+                            subtitle: "Escribir busca siempre, estés donde estés."
+                            Segmented {
+                                options: [{ label: "Ancladas", value: "ancladas" }, { label: "Todas las apps", value: "todas" }]
+                                current: Prefs.data.menuStart === "todas" ? "todas" : "ancladas"
+                                onPicked: value => Prefs.data.menuStart = value
+                            }
+                        }
+                        Setting {
+                            title: "Botón de la barra"
+                            subtitle: "El logo solo deja más sitio a las apps."
+                            Segmented {
+                                options: [{ label: "Logo y texto", value: true }, { label: "Solo el logo", value: false }]
+                                current: Prefs.data.barButtonText !== false
+                                onPicked: value => Prefs.data.barButtonText = value
+                            }
+                        }
+                    }
+                    Text {
+                        visible: (Prefs.data.menuStyle || "buscador") !== "buscador"
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "Para anclar o quitar una app del inicio, o de la barra, haz clic derecho sobre ella en el menú."
+                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
+                    }
+                    Label { text: "Barra" }
+                    Card {
+                        Setting {
+                            first: true
+                            title: "Ocultar la barra"
+                            subtitle: "Deja toda la pantalla para las ventanas: la barra asoma al llevar el ratón al borde de abajo."
+                            Switch { checked: Ui.barHidden; onToggled: Ui.barHidden = !Ui.barHidden }
+                        }
+                    }
+
+                    // iconos de segundo plano: en la barra (con su icono), dentro de ^ o sin mostrar
+                    Label { text: "Iconos de la barra" }
+                    Card {
+                        Repeater {
+                            model: win.trayApps
+                            Setting {
+                                id: trayRow
+                                required property var modelData
+                                required property int index
+                                readonly property int barAt: win.trayBarKeys.indexOf(modelData.key)
+                                first: index === 0
+                                title: modelData.name
+                                subtitle: (modelData.place === "bar" ? "Con su icono en la barra"
+                                           : modelData.place === "menu" ? "Dentro de ^, junto a la hora"
+                                           : "No se muestra; sigue funcionando")
+                                          + (modelData.open ? "" : " · No está abierta")
+                                QuickMove {
+                                    visible: trayRow.modelData.place === "bar"
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    item: trayRow; up: true; can: trayRow.barAt > 0
+                                    action: dir => Prefs.moveTray(win.trayBarKeys, trayRow.modelData.key, dir)
+                                }
+                                QuickMove {
+                                    visible: trayRow.modelData.place === "bar"
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    item: trayRow; up: false; can: trayRow.barAt >= 0 && trayRow.barAt < win.trayBarKeys.length - 1
+                                    action: dir => Prefs.moveTray(win.trayBarKeys, trayRow.modelData.key, dir)
+                                }
+                                Segmented {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    options: [{ label: "En la barra", value: "bar" }, { label: "Dentro de ^", value: "menu" }, { label: "No mostrar", value: "off" }]
+                                    current: trayRow.modelData.place
+                                    onPicked: v => Prefs.setTrayPlace(trayRow.modelData.key, trayRow.modelData.name, v)
+                                }
+                            }
+                        }
+                        Setting {
+                            first: win.trayApps.length === 0
+                            title: "Apps nuevas"
+                            subtitle: "Dónde sale una app la primera vez que se queda en segundo plano."
+                            Segmented {
+                                anchors.verticalCenter: parent.verticalCenter
+                                options: [{ label: "En la barra", value: "bar" }, { label: "Dentro de ^", value: "menu" }]
+                                current: Prefs.data.trayNewPlace
+                                onPicked: v => Prefs.data.trayNewPlace = v
+                            }
+                        }
+                    }
+                    Text {
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "Las apps que siguen abiertas sin ventana, como las de mensajes o sincronización, y Tailscale. Un clic en su icono abre su menú o su ventana; con el clic derecho se pasan a ^ o a la barra. Las flechas cambian el orden en la barra."
+                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
+                    }
+                }
+
                 // ── apariencia ──
                 Column {
                     visible: win.section === "apariencia"
@@ -3320,66 +3545,8 @@ FloatingWindow {
                             }
                             Item { width: 1; height: 1 }      // sitio para el anillo del último
                         }
-                        Setting {
-                            title: "Ocultar la barra"
-                            subtitle: "Deja toda la pantalla para las ventanas: la barra asoma al llevar el ratón al borde de abajo."
-                            Switch { checked: Ui.barHidden; onToggled: Ui.barHidden = !Ui.barHidden }
-                        }
                     }
 
-                    // iconos de segundo plano: en la barra (con su icono), dentro de ^ o sin mostrar
-                    Label { text: "Iconos de la barra" }
-                    Card {
-                        Repeater {
-                            model: win.trayApps
-                            Setting {
-                                id: trayRow
-                                required property var modelData
-                                required property int index
-                                readonly property int barAt: win.trayBarKeys.indexOf(modelData.key)
-                                first: index === 0
-                                title: modelData.name
-                                subtitle: (modelData.place === "bar" ? "Con su icono en la barra"
-                                           : modelData.place === "menu" ? "Dentro de ^, junto a la hora"
-                                           : "No se muestra; sigue funcionando")
-                                          + (modelData.open ? "" : " · No está abierta")
-                                QuickMove {
-                                    visible: trayRow.modelData.place === "bar"
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    item: trayRow; up: true; can: trayRow.barAt > 0
-                                    action: dir => Prefs.moveTray(win.trayBarKeys, trayRow.modelData.key, dir)
-                                }
-                                QuickMove {
-                                    visible: trayRow.modelData.place === "bar"
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    item: trayRow; up: false; can: trayRow.barAt >= 0 && trayRow.barAt < win.trayBarKeys.length - 1
-                                    action: dir => Prefs.moveTray(win.trayBarKeys, trayRow.modelData.key, dir)
-                                }
-                                Segmented {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    options: [{ label: "En la barra", value: "bar" }, { label: "Dentro de ^", value: "menu" }, { label: "No mostrar", value: "off" }]
-                                    current: trayRow.modelData.place
-                                    onPicked: v => Prefs.setTrayPlace(trayRow.modelData.key, trayRow.modelData.name, v)
-                                }
-                            }
-                        }
-                        Setting {
-                            first: win.trayApps.length === 0
-                            title: "Apps nuevas"
-                            subtitle: "Dónde sale una app la primera vez que se queda en segundo plano."
-                            Segmented {
-                                anchors.verticalCenter: parent.verticalCenter
-                                options: [{ label: "En la barra", value: "bar" }, { label: "Dentro de ^", value: "menu" }]
-                                current: Prefs.data.trayNewPlace
-                                onPicked: v => Prefs.data.trayNewPlace = v
-                            }
-                        }
-                    }
-                    Text {
-                        width: parent.width; wrapMode: Text.WordWrap
-                        text: "Las apps que siguen abiertas sin ventana, como las de mensajes o sincronización, y Tailscale. Un clic en su icono abre su menú o su ventana; con el clic derecho se pasan a ^ o a la barra. Las flechas cambian el orden en la barra."
-                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
-                    }
                     Label { text: "Fondo de pantalla" }
                     Repeater {
                         model: Fondos.sections

@@ -262,11 +262,12 @@ O.ownRule = O.ownRule or hl.window_rule({ name = "blakzen-own",
 O.ownAppsRule = O.ownAppsRule or hl.window_rule({ name = "blakzen-own-apps",
     match = { class = "^org\\.quickshell$", title = "^(Ajustes|Tienda|Monitor del sistema)$" }, center = true })
 
--- La tecla Super sola (al soltarla, si no se ha pulsado nada con ella) abre «Buscar o abrir»,
--- como el menú de inicio. Super + Espacio sigue valiendo.
+-- La tecla Super sola (al soltarla, si no se ha pulsado nada con ella) abre el menú de inicio con el
+-- estilo elegido en Ajustes › Barra y menú (de serie, «Buscar o abrir»; se puede desactivar allí).
+-- Super + Espacio abre siempre «Buscar o abrir».
 -- El menú va en su propio proceso (menu.qml): se le habla directamente y, si no está, se abre.
 local menu = "qs -p /etc/xdg/quickshell/blakzen/menu.qml ipc call launcher "
-hl.bind("SUPER + SUPER_L", hl.dsp.exec_cmd(menu .. "toggle || bzn-app open menu"), { release = true })
+hl.bind("SUPER + SUPER_L", hl.dsp.exec_cmd(menu .. "superKey || bzn-app open menu inicio"), { release = true })
 -- Super + Mayús + S: la barra de captura y grabación (elegir captura o vídeo, y área, ventana o
 -- pantalla). Un hyprland.lua de antes lo tenía como captura de área directa: se sustituye
 pcall(hl.unbind, "SUPER + SHIFT + S")

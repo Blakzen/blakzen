@@ -93,6 +93,8 @@ ShellRoot {
     IpcHandler {
         target: "launcher"
         function toggle(): void { Ui.launcherOpen = !Ui.launcherOpen }
+        function start(): void { Ui.toggleStart() }
+        function superKey(): void { Proc.send("menu", "launcher", "superKey") }
         function clipboard(): void { Proc.app("open", "menu", "clip") }
         function emoji(): void { Proc.app("open", "menu", "emoji") }
         function search(text: string): void { Proc.send("menu", "launcher", "search", [text]) }
@@ -197,6 +199,8 @@ ShellRoot {
         target: "lock"
         function lock(): void { Lock.lock() }
         function suspend(): void { Power.suspend() }
+        // el menú de apagado, centrado (lo pide el pie del menú de inicio, que va en otro proceso)
+        function powerMenu(): void { Ui.powerMenuFromPanel = false; Ui.powerMenuOpen = true }
     }
     IpcHandler {
         target: "notifs"
