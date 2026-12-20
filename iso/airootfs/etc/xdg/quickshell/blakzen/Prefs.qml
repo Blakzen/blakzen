@@ -40,7 +40,7 @@ Singleton {
         onFileChanged: reload()
         onAdapterUpdated: if (prefs.owner) writeAdapter(); else prefs.changed()
         onLoadFailed: error => { if (error === FileViewError.FileNotFound && prefs.owner) writeAdapter(); }
-        onLoaded: { if (prefs.owner) prefs.migrate(); else prefs.loadedCopy(); }
+        onLoaded: { if (prefs.owner) { prefs.migrate(); prefs.fillMissing(); } else prefs.loadedCopy(); }
 
         JsonAdapter {
             id: adapter
@@ -185,13 +185,35 @@ Singleton {
         for (const k in j) b[k] = JSON.stringify(j[k]);
         return b;
     }
+    // las claves de data (sin funciones ni señales) y sus valores de serie, antes de leer el archivo
+    function adapterKeys() {
+        const out = [];
+        for (const k in adapter) if (k !== "objectName" && typeof adapter[k] !== "function") out.push(k);
+        return out;
+    }
+    property var defaults: ({})
+    Component.onCompleted: {
+        const d = {};
+        for (const k of adapterKeys()) d[k] = JSON.stringify(adapter[k]);
+        defaults = d;
+    }
+    // el escritorio, al empezar: lo que trae una actualización y el archivo aún no tiene se guarda ya con
+    // su valor de serie, así las apps en otro proceso lo ven igual que lo demás
+    function fillMissing() {
+        let j = {};
+        try { j = JSON.parse(file.text()) || {}; } catch (e) { return; }
+        if (adapterKeys().some(k => !(k in j))) file.writeAdapter();
+    }
     function changed() {
         base = readBase();
         const p = Object.assign({}, pending);
         let any = false;
-        for (const k in base) {
+        // también las claves que el archivo aún no tiene (nuevas en una actualización): con su valor de serie
+        const keys = Object.keys(base);
+        for (const k of adapterKeys()) if (keys.indexOf(k) < 0) keys.push(k);
+        for (const k of keys) {
             const v = JSON.stringify(adapter[k]);
-            const known = k in p ? p[k] : k in inflight ? inflight[k] : base[k];
+            const known = k in p ? p[k] : k in inflight ? inflight[k] : k in base ? base[k] : defaults[k];
             if (v !== known) { p[k] = v; any = true; }
         }
         if (!any) return;
