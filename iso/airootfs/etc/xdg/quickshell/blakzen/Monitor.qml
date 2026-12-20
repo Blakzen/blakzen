@@ -712,6 +712,16 @@ FloatingWindow {
                         topPadding: 18; spacing: 8
                         Label { text: win.s && win.s.disk.size ? "Disco del sistema: " + win.fmt(win.s.disk.used * 100 / win.s.disk.size, 0) + " % ocupado" : "" }
                         Meter { parts: win.s && win.s.disk.size ? [{ part: win.s.disk.used / win.s.disk.size, color: Theme.accent }] : [] }
+                        // qué ocupa cada cosa y la limpieza: en Ajustes
+                        Text {
+                            text: "Ver qué ocupa"
+                            color: Theme.accent
+                            font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.DemiBold; underline: occArea.containsMouse }
+                            Accessible.role: Accessible.Link
+                            Accessible.name: text
+                            Accessible.onPressAction: Ui.openApp("ajustes", "apps/almacenamiento")
+                            MouseArea { id: occArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Ui.openApp("ajustes", "apps/almacenamiento") }
+                        }
                     }
 
                     // Red

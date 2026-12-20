@@ -1,0 +1,13 @@
+# Blakzen: limpieza automática del sistema (bzn-espacio auto-sistema). Cada semana vacía la caché de
+# paquetes (deja la última versión), recorta los registros al último mes y borra los informes de fallos
+# de hace más de un mes; a diario mide lo que ocupa cada copia del sistema para Ajustes. No hace nada
+# con batería ni si se apaga en Ajustes › Apps y almacenamiento › Limpieza.
+[Unit]
+Description=Limpieza automática del sistema (Blakzen)
+ConditionACPower=true
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/bzn-espacio auto-sistema
+Nice=19
+IOSchedulingClass=idle

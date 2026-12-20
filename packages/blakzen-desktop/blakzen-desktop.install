@@ -56,5 +56,13 @@ _portales() {
     [ -n "$(tail -c1 "$f")" ] && echo >> "$f"
     echo "org.freedesktop.impl.portal.Secret=gnome-keyring" >> "$f"
 }
-post_install() { _plymouth; _llavero; _boot; _aspecto; _energia; _portales; }
-post_upgrade() { _plymouth; _llavero; _boot; _aspecto; _energia; _portales; }
+# Limpieza automática (bzn-espacio): el temporizador del sistema va activado en el paquete; aquí se arranca
+# sin esperar a reiniciar. El de cada cuenta empieza solo la próxima vez que se entre.
+_limpieza() {
+    [ -d /run/systemd/system ] || return 0
+    systemctl daemon-reload >/dev/null 2>&1
+    systemctl start bzn-limpieza.timer >/dev/null 2>&1
+    return 0
+}
+post_install() { _plymouth; _llavero; _boot; _aspecto; _energia; _portales; _limpieza; }
+post_upgrade() { _plymouth; _llavero; _boot; _aspecto; _energia; _portales; _limpieza; }

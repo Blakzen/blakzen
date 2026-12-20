@@ -1,0 +1,14 @@
+// Blakzen · Ajustes › Apps y almacenamiento: los administradores (wheel) de la sesión de delante limpian
+// la caché de paquetes, los registros, los informes de fallos y las bases de Flatpak que ya nada usa, y
+// encienden o apagan la limpieza automática, sin escribir la contraseña: no se pierde nada que haga
+// falta. Borrar copias del sistema o paquetes huérfanos, y añadir o quitar opcionales, la piden siempre.
+polkit.addRule(function (action, subject) {
+    if (action.id !== "org.freedesktop.policykit.exec" || action.lookup("program") !== "/usr/local/bin/bzn-espacio")
+        return polkit.Result.NOT_HANDLED;
+    if (!subject.local || !subject.active || !subject.isInGroup("wheel"))
+        return polkit.Result.NOT_HANDLED;
+    var cmd = action.lookup("command_line") || "";
+    if (/^\/usr\/local\/bin\/bzn-espacio (limpiar-sistema( (paquetes|registros|volcados|runtimes))+|sistema-auto (on|off))$/.test(cmd))
+        return polkit.Result.YES;
+    return polkit.Result.NOT_HANDLED;
+});

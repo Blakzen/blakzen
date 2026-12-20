@@ -1,0 +1,1386 @@
+#!/usr/bin/python3 -I
+# bzn-espacio · Ajustes › Apps y almacenamiento: qué ocupa el disco, qué se puede limpiar, qué apps hay
+# instaladas y las piezas opcionales de Blakzen.
+#
+# Sin permisos (lo que imprime es JSON, salvo donde se dice):
+#   discos               los discos montados: el del sistema, los internos y los USB, con lo usado y lo libre
+#   medir [--cache]      el disco del sistema por categorías, los archivos más grandes y las descargas viejas.
+#                        Mientras mide escribe «FASE texto»; al final «JSON {…}». Lo guarda en
+#                        ~/.cache/blakzen/espacio.json; con --cache solo devuelve lo guardado (o nada).
+#   carpeta RUTA         lo que ocupa cada cosa dentro de RUTA y sus archivos más grandes («FASE»/«JSON»)
+#   limpieza             lo que se puede limpiar, con lo que libera cada cosa
+#   limpiar CLAVE…       limpia lo de tu cuenta (cache, papelera, runtimes, restos, desarrollo); «LINEA», «JSON»
+#   apps                 las apps con ventana instaladas, con lo que ocupan ellas y sus datos y su último uso
+#   quitar-datos ID      borra los datos de una app (los mismos que enseña «apps»)
+#   opcionales           las piezas opcionales de Blakzen y si están añadidas
+#   auto                 la limpieza automática de tu cuenta y el aviso de poco espacio (bzn-limpieza.timer)
+#
+# Como administrador (pkexec):
+#   limpiar-sistema CLAVE…   paquetes, registros, volcados, runtimes, copias, huerfanos
+#   opcional anadir|quitar ID
+#   sistema-auto on|off      enciende o apaga la parte del sistema de la limpieza automática
+#   auto-sistema             la limpieza automática del sistema (bzn-limpieza.timer del sistema)
+# Una regla de polkit (50-blakzen-espacio.rules) deja a los administradores limpiar paquetes, registros,
+# volcados y runtimes, y encender o apagar la automática, sin escribir la contraseña. Borrar copias del
+# sistema o paquetes huérfanos y añadir o quitar opcionales la piden siempre.
+import heapq, json, os, re, shutil, stat, subprocess, sys, time
+
+HOME = os.path.expanduser("~")
+CACHE_DIR = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache"), "blakzen")
+CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"), "blakzen")
+STATE_DIR = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local", "state"), "blakzen")
+SYS_DIR = "/var/lib/blakzen"
+COPIAS_JSON = SYS_DIR + "/espacio-copias.json"        # lo exclusivo de cada copia del sistema (lo mide root)
+SYS_STATE = SYS_DIR + "/limpieza.json"                  # lo que hizo la limpieza automática del sistema
+SYS_OFF = SYS_DIR + "/limpieza-off"                     # la parte del sistema, apagada
+# (BZN_OPCIONALES: otro catálogo, para probar sin instalar; pkexec limpia el entorno, así que root usa siempre el suyo)
+OPCIONALES = os.environ.get("BZN_OPCIONALES") if os.geteuid() != 0 and os.environ.get("BZN_OPCIONALES") else "/usr/share/blakzen/opcionales.json"
+PKG_RE = re.compile(r"^[a-z0-9@_+][a-z0-9@._+-]*$")
+FLATPAK_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+DAY = 86400
+# Las apps que vienen con Blakzen (las mismas que en bzn-paquete): no se quitan
+INCLUDED = {"firefox", "foot", "nautilus", "loupe", "papers", "gnome-text-editor", "showtime", "decibels"}
+# Apps del fabricante (bzn-deb y compañía): paquete de pacman → su script, que sabe quitarlas
+NATIVAS = {"claude-desktop": "bzn-claude", "visual-studio-code": "bzn-vscode", "tabularis": "bzn-tabularis",
+           "tailremote": "bzn-tailremote", "tailscale": "bzn-tailscale"}
+# Cachés de programación: se vuelven a descargar solas al compilar
+DEV_CACHES = [".npm/_cacache", ".cache/pip", ".cache/go-build", ".cache/yarn", ".cache/pnpm", ".local/share/pnpm/store",
+              ".cargo/registry/cache", ".gradle/caches", ".cache/bun", ".bun/install/cache", ".cache/deno", ".cache/uv"]
+# Carpetas de herramientas de programación (cuentan como «Desarrollo», no se limpian enteras)
+DEV_DIRS = [".npm", ".cargo", ".rustup", "go", ".m2", ".gradle", ".local/share/containers", ".nvm", ".pyenv",
+            ".bun", ".deno", ".local/share/pnpm", ".vscode", ".cache/JetBrains", ".local/share/JetBrains"]
+GAMES = [".local/share/Steam", ".steam", ".var/app/com.valvesoftware.Steam/.local/share/Steam",
+         ".local/share/lutris", "Games", ".var/app/net.lutris.Lutris/data/lutris"]
+# Nombres que se entienden para las carpetas ocultas de la carpeta personal y de la caché
+FRIENDLY = {".cache": "Caché", ".var": "Datos de apps Flatpak", ".local": "Datos de apps y juegos",
+            ".config": "Ajustes de apps", ".mozilla": "Firefox", ".npm": "npm", ".cargo": "Rust (cargo)",
+            ".rustup": "Rust (rustup)", ".steam": "Steam", ".vscode": "Extensiones de VS Code", ".thunderbird": "Thunderbird",
+            ".ssh": "Claves SSH", ".gnupg": "Claves GPG", ".m2": "Maven", ".gradle": "Gradle", ".nvm": "Node (nvm)",
+            ".pyenv": "Python (pyenv)", ".bun": "Bun", ".deno": "Deno", ".pki": "Certificados", ".claude": "Claude Code",
+            "mozilla": "Firefox", "thumbnails": "Miniaturas", "google-chrome": "Chrome", "chromium": "Chromium",
+            "mesa_shader_cache": "Sombreadores de la gráfica", "mesa_shader_cache_db": "Sombreadores de la gráfica",
+            "nvidia": "NVIDIA", "fontconfig": "Fuentes", "pip": "pip", "go-build": "Go", "yarn": "Yarn",
+            "spotify": "Spotify", "Code": "VS Code", "BraveSoftware": "Brave", "evolution": "Evolution",
+            "gstreamer-1.0": "GStreamer", "tracker3": "Buscador de archivos", "flatpak": "Flatpak",
+            "Steam": "Juegos de Steam", "Trash": "Papelera"}
+
+
+def out(obj):
+    print("JSON " + json.dumps(obj, ensure_ascii=False), flush=True)
+
+
+def phase(t):
+    print("FASE " + t, flush=True)
+
+
+def line(t):
+    print("LINEA " + t, flush=True)
+
+
+def run(cmd, **kw):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, "LC_ALL": "C.UTF-8"}, **kw)
+    except OSError:
+        return subprocess.CompletedProcess(cmd, 127, "", "")
+
+
+def load_json(path, default):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def save_json(path, obj):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(obj, f, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def rel(p):
+    return os.path.join(HOME, p)
+
+
+def prefs():
+    return load_json(os.path.join(CONFIG_DIR, "ajustes.json"), {})
+
+
+# ── medir ───────────────────────────────────────────────────
+class Walker:
+    """Recorre carpetas sumando lo que ocupa cada archivo en el disco (bloques), cada enlace duro una vez,
+    sin seguir enlaces ni entrar en otros puntos de montaje."""
+
+    def __init__(self, big_min=200 * 1000 ** 2):
+        self.seen = set()
+        self.big = []           # montículo de (bytes, ruta, mtime)
+        self.big_min = big_min
+        self.files = 0
+
+    def size_of(self, st):
+        if st.st_nlink > 1:
+            k = (st.st_dev, st.st_ino)
+            if k in self.seen:
+                return 0
+            self.seen.add(k)
+        return st.st_blocks * 512
+
+    def walk(self, path, on_file=None, on_dir=None, skip=None, big=False, depth=0):
+        """Devuelve los bytes de path. on_dir(ruta, bytes, depth) al terminar cada carpeta; skip(ruta) → no entrar."""
+        total = 0
+        try:
+            it = os.scandir(path)
+        except OSError:
+            return 0
+        with it:
+            for e in it:
+                try:
+                    if e.is_symlink():
+                        continue
+                    if e.is_dir(follow_symlinks=False):
+                        p = e.path
+                        if skip and skip(p):
+                            continue
+                        if os.path.ismount(p):
+                            continue
+                        total += self.walk(p, on_file, on_dir, skip, big, depth + 1)
+                    else:
+                        st = e.stat(follow_symlinks=False)
+                        n = self.size_of(st)
+                        total += n
+                        self.files += 1
+                        if on_file:
+                            on_file(e.path, n, st)
+                        if big and n >= self.big_min:
+                            item = (n, e.path, int(st.st_mtime))
+                            if len(self.big) < 40:
+                                heapq.heappush(self.big, item)
+                            elif item > self.big[0]:
+                                heapq.heapreplace(self.big, item)
+                except OSError:
+                    continue
+        if on_dir:
+            on_dir(path, total, depth)
+        return total
+
+
+def xdg_dirs():
+    """Las carpetas de usuario (Vídeos, Imágenes…) según user-dirs.dirs."""
+    d = {}
+    try:
+        with open(os.path.join(os.environ.get("XDG_CONFIG_HOME") or rel(".config"), "user-dirs.dirs")) as f:
+            for l in f:
+                m = re.match(r'XDG_(\w+)_DIR="(.*)"', l.strip())
+                if m:
+                    p = m.group(2).replace("$HOME", HOME)
+                    if p.rstrip("/") != HOME:
+                        d[m.group(1)] = p.rstrip("/")
+    except OSError:
+        pass
+    defaults = {"DESKTOP": "Escritorio", "DOWNLOAD": "Descargas", "DOCUMENTS": "Documentos", "MUSIC": "Música",
+                "PICTURES": "Imágenes", "VIDEOS": "Vídeos"}
+    for k, v in defaults.items():
+        d.setdefault(k, rel(v))
+    return d
+
+
+def statvfs(path):
+    try:
+        s = os.statvfs(path)
+        total = s.f_blocks * s.f_frsize
+        free = s.f_bavail * s.f_frsize
+        return total, total - s.f_bfree * s.f_frsize, free
+    except OSError:
+        return 0, 0, 0
+
+
+def discos():
+    r = run(["lsblk", "-J", "-b", "-o", "NAME,PATH,PKNAME,TYPE,SIZE,FSTYPE,LABEL,MODEL,TRAN,RM,HOTPLUG,MOUNTPOINTS"])
+    try:
+        devs = json.loads(r.stdout)["blockdevices"]
+    except (ValueError, KeyError):
+        devs = []
+    disks = []
+
+    def mounts(d):
+        """Los montajes de d y de lo que cuelga de él (particiones, cifrado)."""
+        ms = [(m, d) for m in (d.get("mountpoints") or []) if m]
+        for c in d.get("children") or []:
+            ms += mounts(c)
+        return ms
+
+    for d in devs:
+        if d.get("type") != "disk" or d.get("name", "").startswith(("loop", "zram", "sr")):
+            continue
+        ms = mounts(d)
+        # lo que se enseña: / si es este disco; si no, el montaje más grande que no sea /boot ni swap
+        best = None
+        for m, part in ms:
+            if m in ("[SWAP]",) or m.startswith(("/boot", "/efi", "/run/archiso")):
+                continue
+            if m == "/" or best is None or (best[0] != "/" and part.get("size", 0) > best[1].get("size", 0)):
+                if best is None or best[0] != "/":
+                    best = (m, part)
+        live = any(m.startswith("/run/archiso") for m, _ in ms)
+        if not best or live:
+            continue
+        mp, part = best
+        total, used, free = statvfs(mp)
+        if not total:
+            continue
+        usb = d.get("tran") == "usb" or bool(d.get("rm")) or bool(d.get("hotplug"))
+        kind = "sistema" if mp == "/" else "usb" if usb else "interno"
+        label = part.get("label") or ""
+        name = "Sistema" if kind == "sistema" else label or ("USB" if usb else "Disco " + d["name"])
+        disks.append({"id": d["name"], "nombre": name, "modelo": (d.get("model") or "").strip(), "tipo": kind,
+                      "montaje": mp, "fs": part.get("fstype") or "", "total": total, "usado": used, "libre": free})
+    order = {"sistema": 0, "interno": 1, "usb": 2}
+    disks.sort(key=lambda x: (order[x["tipo"]], x["nombre"]))
+    return disks
+
+
+def cmd_discos():
+    print(json.dumps(discos(), ensure_ascii=False))
+
+
+def copias_exclusivas():
+    """{nombre: bytes} de lo que liberaría borrar cada copia (lo mide root a diario en auto-sistema)."""
+    return load_json(COPIAS_JSON, {}).get("copias", {})
+
+
+def cmd_medir(only_cache=False):
+    path = os.path.join(CACHE_DIR, "espacio.json")
+    if only_cache:
+        c = load_json(path, None)
+        if c:
+            out(c)
+        return
+    xdg = xdg_dirs()
+    cats = {k: 0 for k in ("videos", "imagenes", "musica", "documentos", "descargas", "otrosArchivos", "apps", "datos",
+                           "desarrollo", "cache", "papelera", "sistema", "copias", "paquetes")}
+    w = Walker()
+    old_dl = [0]
+    now = time.time()
+    dl = xdg["DOWNLOAD"]
+
+    # carpeta personal: cada trozo a su categoría
+    phase("Midiendo tu carpeta personal…")
+    personal = [("videos", xdg["VIDEOS"]), ("imagenes", xdg["PICTURES"]), ("musica", xdg["MUSIC"]),
+                ("documentos", xdg["DOCUMENTS"]), ("documentos", xdg["DESKTOP"]), ("descargas", dl)]
+    special = {}
+    for p in GAMES:
+        special[rel(p)] = "apps"
+    special[rel(".local/share/flatpak")] = "apps"
+    special[rel(".local/share/Trash")] = "papelera"
+    for p in DEV_CACHES + DEV_DIRS:
+        special[rel(p)] = "desarrollo"
+    for k, p in personal:
+        special.setdefault(p, k)
+    special[rel(".cache")] = "cache"
+
+    def classify(p):
+        return special.get(p)
+
+    def on_file_dl(path, n, st):
+        if now - max(st.st_mtime, st.st_atime) > 180 * DAY:
+            old_dl[0] += n
+
+    done = set()
+
+    def measure(p, cat, big, on_file=None):
+        """Mide p (sin lo que tenga su propia categoría dentro) y lo suma a cat."""
+        def skip(q):
+            if q in special:
+                return True
+            return os.path.basename(q) == "node_modules" and cat != "desarrollo" and not count_nm(q)
+        n = w.walk(p, on_file=on_file, skip=skip, big=big)
+        cats[cat] += n
+        done.add(p)
+
+    def count_nm(q):
+        cats["desarrollo"] += w.walk(q)
+        return True
+
+    # primero lo especial (de dentro hacia fuera: Steam dentro de .var, cachés dentro de .cache…)
+    for p in sorted(special, key=lambda x: -x.count("/")):
+        if os.path.isdir(p) and not os.path.islink(p):
+            cat = special[p]
+            measure(p, cat, big=cat in ("videos", "imagenes", "musica", "documentos", "descargas"),
+                    on_file=on_file_dl if p == dl else None)
+    # .var/app: la caché de cada app es caché; el resto, datos
+    var = rel(".var/app")
+    if os.path.isdir(var):
+        for e in os.scandir(var):
+            c = os.path.join(e.path, "cache")
+            if e.is_dir(follow_symlinks=False) and os.path.isdir(c) and c not in done:
+                special[c] = "cache"
+                measure(c, "cache", False)
+    # el resto de la carpeta personal: lo oculto son datos de apps; lo visible, otros archivos tuyos
+    try:
+        entries = list(os.scandir(HOME))
+    except OSError:
+        entries = []
+    rest = 0
+    for e in entries:
+        p = e.path
+        if p in done or p in special:
+            continue
+        try:
+            if e.is_symlink():
+                continue
+            if e.is_dir(follow_symlinks=False):
+                cat = "datos" if e.name.startswith(".") else "otrosArchivos"
+                measure(p, cat, big=not e.name.startswith("."))
+            else:
+                rest += w.size_of(e.stat(follow_symlinks=False))
+        except OSError:
+            pass
+    cats["otrosArchivos"] += rest
+
+    # el sistema
+    phase("Midiendo el sistema…")
+    cats["apps"] += w.walk("/var/lib/flatpak") + w.walk("/opt")
+    cats["paquetes"] += w.walk("/var/cache/pacman/pkg")
+    for p in ("/usr", "/etc", "/root", "/srv"):
+        cats["sistema"] += w.walk(p)
+    cats["sistema"] += w.walk("/var", skip=lambda q: q in ("/var/lib/flatpak", "/var/cache/pacman/pkg"))
+    copias = copias_exclusivas()
+    cats["copias"] = sum(copias.values())
+
+    total, used, free = statvfs("/")
+    medido = sum(cats.values())
+    otros = max(0, used - medido)
+    names = {"videos": "Vídeos", "imagenes": "Imágenes", "musica": "Música", "documentos": "Documentos",
+             "descargas": "Descargas", "otrosArchivos": "Otros archivos tuyos", "apps": "Apps y juegos",
+             "datos": "Datos de apps", "desarrollo": "Desarrollo", "cache": "Caché", "papelera": "Papelera",
+             "sistema": "Sistema", "copias": "Copias del sistema", "paquetes": "Caché de paquetes"}
+    groups = {"videos": "archivos", "imagenes": "archivos", "musica": "archivos", "documentos": "archivos",
+              "descargas": "archivos", "otrosArchivos": "archivos", "apps": "apps", "datos": "apps",
+              "desarrollo": "desarrollo", "cache": "liberable", "papelera": "liberable", "paquetes": "liberable",
+              "sistema": "sistema", "copias": "sistema"}
+    folders = {"videos": xdg["VIDEOS"], "imagenes": xdg["PICTURES"], "musica": xdg["MUSIC"], "documentos": xdg["DOCUMENTS"],
+               "descargas": dl, "otrosArchivos": HOME, "datos": HOME, "cache": rel(".cache"), "papelera": rel(".local/share/Trash/files")}
+    lst = [{"key": k, "nombre": names[k], "bytes": v, "grupo": groups[k], "carpeta": folders.get(k, "")}
+           for k, v in cats.items() if v > 0]
+    if otros <= 0:
+        pass
+    elif not copias and os.path.isdir("/.snapshots"):
+        # sin medir las copias (lo hace root): lo que no se ha podido medir son, sobre todo, ellas
+        lst.append({"key": "copias", "nombre": "Copias del sistema y otros", "bytes": otros, "grupo": "sistema", "carpeta": ""})
+    elif otros > 0:
+        lst.append({"key": "otros", "nombre": "Otros", "bytes": otros, "grupo": "otros", "carpeta": ""})
+    lst.sort(key=lambda x: -x["bytes"])
+    # los grandes que son tuyos: nada de dentro de carpetas ocultas (discos de máquinas virtuales, cachés…)
+    big = [{"ruta": p, "bytes": n, "mtime": m} for n, p, m in sorted(w.big, reverse=True)
+           if "/." not in p[len(HOME):]][:8]
+    res = {"t": int(time.time()), "total": total, "usado": used, "libre": free, "categorias": lst,
+           "grandes": big, "descargasViejas": old_dl[0], "archivos": w.files}
+    try:
+        save_json(path, res)
+    except OSError:
+        pass
+    out(res)
+
+
+def friendly(name, parent=""):
+    if name in FRIENDLY:
+        return FRIENDLY[name]
+    if parent.endswith("/.var/app") or re.match(r"^[a-z]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_.-]+$", name):
+        return flatpak_names().get(name, name.split(".")[-1])
+    return ""
+
+
+_fp_names = None
+
+
+def flatpak_names():
+    global _fp_names
+    if _fp_names is None:
+        _fp_names = {}
+        r = run(["flatpak", "list", "--app", "--columns=application,name"])
+        for l in r.stdout.splitlines():
+            f = l.split("\t")
+            if len(f) >= 2:
+                _fp_names[f[0]] = f[1]
+    return _fp_names
+
+
+def cmd_carpeta(path):
+    path = os.path.realpath(path)
+    if not os.path.isdir(path):
+        out({"ruta": path, "error": "No existe"})
+        return
+    phase("Midiendo " + path + "…")
+    w = Walker(big_min=100 * 1000 ** 2)
+    kids = []
+    try:
+        entries = list(os.scandir(path))
+    except OSError:
+        out({"ruta": path, "error": "Sin permiso"})
+        return
+    loose, nloose = 0, 0
+    for e in entries:
+        try:
+            if e.is_symlink():
+                continue
+            if e.is_dir(follow_symlinks=False):
+                if os.path.ismount(e.path):
+                    continue
+                n = w.walk(e.path, big=True)
+                kids.append({"nombre": e.name, "ruta": e.path, "bytes": n, "carpeta": True,
+                             "oculta": e.name.startswith("."), "amigable": friendly(e.name, path)})
+            else:
+                st = e.stat(follow_symlinks=False)
+                n = w.size_of(st)
+                if n >= 50 * 1000 ** 2:
+                    kids.append({"nombre": e.name, "ruta": e.path, "bytes": n, "carpeta": False,
+                                 "oculta": e.name.startswith("."), "amigable": ""})
+                    if n >= w.big_min:
+                        heapq.heappush(w.big, (n, e.path, int(st.st_mtime)))
+                else:
+                    loose += n
+                    nloose += 1
+        except OSError:
+            continue
+    kids.sort(key=lambda x: -x["bytes"])
+    total = sum(k["bytes"] for k in kids) + loose
+    big = [{"ruta": p, "bytes": n, "mtime": m} for n, p, m in sorted(w.big, reverse=True)[:8]
+           if "/." not in p[len(path):]]
+    out({"ruta": path, "total": total, "hijos": kids, "sueltos": {"bytes": loose, "n": nloose}, "grandes": big})
+
+
+# ── limpieza ────────────────────────────────────────────────
+def du(p):
+    return Walker().walk(p) if os.path.isdir(p) else 0
+
+
+def cache_parts():
+    """[(ruta, nombre, bytes)] de lo que hay en la caché de tu cuenta, sin las de programación ni la nuestra."""
+    parts = []
+    base = rel(".cache")
+    dev = {rel(p) for p in DEV_CACHES}
+    if os.path.isdir(base):
+        for e in os.scandir(base):
+            if e.name in ("blakzen",) or e.path in dev or e.is_symlink():
+                continue
+            if e.is_dir(follow_symlinks=False):
+                if any(d.startswith(e.path + "/") for d in dev):
+                    # (.cache/pip… dentro: se mide sin ellas)
+                    n = Walker().walk(e.path, skip=lambda q: q in dev)
+                else:
+                    n = du(e.path)
+            else:
+                try:
+                    n = e.stat(follow_symlinks=False).st_blocks * 512
+                except OSError:
+                    n = 0
+            parts.append((e.path, friendly(e.name) or e.name, n))
+    var = rel(".var/app")
+    if os.path.isdir(var):
+        for e in os.scandir(var):
+            c = os.path.join(e.path, "cache")
+            if os.path.isdir(c):
+                parts.append((c, flatpak_names().get(e.name, e.name.split(".")[-1]), du(c)))
+    return parts
+
+
+def trash_info():
+    files = rel(".local/share/Trash/files")
+    info = rel(".local/share/Trash/info")
+    n, oldest = 0, 0
+    if os.path.isdir(info):
+        for e in os.scandir(info):
+            if not e.name.endswith(".trashinfo"):
+                continue
+            n += 1
+            t = trash_date(e.path)
+            if t and (not oldest or t < oldest):
+                oldest = t
+    return du(files) + du(info), n, oldest
+
+
+def trash_date(info_path):
+    try:
+        with open(info_path) as f:
+            for l in f:
+                if l.startswith("DeletionDate="):
+                    return time.mktime(time.strptime(l.strip()[13:32], "%Y-%m-%dT%H:%M:%S"))
+    except (OSError, ValueError):
+        pass
+    try:
+        return os.stat(info_path).st_mtime
+    except OSError:
+        return 0
+
+
+def flatpak_unused(where):
+    """Runtimes de Flatpak que ya no usa ninguna app: [(ref, bytes)]. flatpak no tiene «simulacro»: se le
+    pregunta y se contesta que no."""
+    try:
+        p = subprocess.run(["flatpak", "uninstall", where, "--unused"], input="n\n", capture_output=True, text=True,
+                           env={**os.environ, "LC_ALL": "C.UTF-8"}, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    refs = re.findall(r"^\s*\d+\.\s+(\S+)\s+(\S+)\s+(\S+)", p.stdout, re.M)
+    if not refs:
+        return []
+    sizes = {}
+    r = run(["flatpak", "list", where, "--runtime", "--columns=application,branch,size"])
+    for l in r.stdout.splitlines():
+        f = l.split("\t")
+        if len(f) >= 3:
+            sizes[(f[0], f[1])] = human_bytes(f[2])
+    return [(a + "//" + b, sizes.get((a, b), 0)) for a, b, _ in refs]
+
+
+def human_bytes(s):
+    m = re.match(r"([\d.,]+)\s*([kMGT]?)B", s.replace("\xa0", " ").strip())
+    if not m:
+        return 0
+    return int(float(m.group(1).replace(",", ".")) * {"": 1, "k": 1e3, "M": 1e6, "G": 1e9, "T": 1e12}[m.group(2)])
+
+
+def installed_flatpaks():
+    r = run(["flatpak", "list", "--app", "--columns=application"])
+    return {l.strip() for l in r.stdout.splitlines() if l.strip()}
+
+
+def leftovers():
+    """Datos de apps Flatpak que ya no están instaladas: [(ruta, nombre, bytes)]."""
+    var = rel(".var/app")
+    if not os.path.isdir(var):
+        return []
+    inst = installed_flatpaks()
+    if not inst and run(["flatpak", "--version"]).returncode != 0:
+        return []
+    res = []
+    for e in os.scandir(var):
+        if e.is_dir(follow_symlinks=False) and e.name not in inst:
+            res.append((e.path, e.name.split(".")[-1], du(e.path)))
+    return res
+
+
+def paccache_dry():
+    """Lo que liberaría paccache: versiones viejas (deja la última) y paquetes ya desinstalados."""
+    total, n = 0, 0
+    for args in (["-dk1"], ["-duk0"]):
+        r = run(["paccache", *args])
+        m = re.search(r"finished dry run: (\d+) candidates? \(disk space saved: ([\d.]+) (\w+)\)", r.stdout + r.stderr)
+        if m:
+            n += int(m.group(1))
+            total += int(float(m.group(2)) * {"B": 1, "KiB": 1024, "MiB": 1024 ** 2, "GiB": 1024 ** 3, "TiB": 1024 ** 4}.get(m.group(3), 1))
+    return total, n
+
+
+def journal_old():
+    d = "/var/log/journal"
+    total = 0
+    limit = time.time() - 28 * DAY
+    for root, _, files in os.walk(d):
+        for f in files:
+            try:
+                st = os.stat(os.path.join(root, f))
+            except OSError:
+                continue
+            if f.endswith((".journal", ".journal~")) and "@" in f and st.st_mtime < limit:
+                total += st.st_blocks * 512
+    return total
+
+
+def coredumps():
+    d = "/var/lib/systemd/coredump"
+    total, n = 0, 0
+    try:
+        for e in os.scandir(d):
+            try:
+                total += e.stat().st_blocks * 512
+                n += 1
+            except OSError:
+                pass
+    except OSError:
+        pass
+    return total, n
+
+
+def snapshots():
+    """[(nombre, fecha, motivo, auto)] de bzn-instantanea, de la más nueva a la más vieja."""
+    res = []
+    d = "/.snapshots"
+    try:
+        names = sorted(os.listdir(d), reverse=True)
+    except OSError:
+        return res
+    for n in names:
+        try:
+            with open(os.path.join(d, n, "info")) as f:
+                l = f.read().split("\n")
+        except OSError:
+            continue
+        try:
+            t = int(l[0])
+        except (ValueError, IndexError):
+            continue
+        res.append((n, t, l[1] if len(l) > 1 else "", len(l) > 2 and l[2] == "auto"))
+    return res
+
+
+def old_snapshots():
+    """Las automáticas de hace más de un mes, dejando siempre las 3 últimas. Las manuales no se tocan."""
+    autos = [s for s in snapshots() if s[3]]
+    limit = time.time() - 30 * DAY
+    return [s for s in autos[3:] if s[1] < limit]
+
+
+def orphans():
+    r = run(["pacman", "-Qdtq"])
+    names = [l.strip() for l in r.stdout.splitlines() if PKG_RE.match(l.strip())]
+    if not names:
+        return [], 0
+    total = 0
+    r = run(["pacman", "-Qi", *names])
+    for m in re.finditer(r"^Installed Size\s*:\s*([\d.]+)\s*(\w+)", r.stdout, re.M):
+        total += int(float(m.group(1)) * {"B": 1, "KiB": 1024, "MiB": 1024 ** 2, "GiB": 1024 ** 3}.get(m.group(2), 1))
+    return names, total
+
+
+def gb(n):
+    if n >= 1e9:
+        return f"{n / 1e9:.1f}".replace(".", ",") + " GB"
+    return f"{max(n, 0) / 1e6:.0f} MB"
+
+
+def cmd_limpieza():
+    items = []
+    parts = sorted(cache_parts(), key=lambda x: -x[2])
+    cache_total = sum(p[2] for p in parts)
+    top = [f"{n} {gb(b)}" for _, n, b in parts[:3] if b >= 1e6]
+    more = len([p for p in parts[3:] if p[2] >= 1e6])
+    items.append({"key": "cache", "nombre": "Caché de apps", "bytes": cache_total, "defecto": True,
+                  "detalle": ", ".join(top) + (f" y {more} más" if more else "") if top else "Archivos temporales de las apps"})
+    pk, npk = paccache_dry()
+    items.append({"key": "paquetes", "nombre": "Caché de paquetes", "bytes": pk, "defecto": True, "root": True,
+                  "detalle": "Versiones viejas del sistema. Se guarda la última de cada uno."})
+    tb, tn, told = trash_info()
+    items.append({"key": "papelera", "nombre": "Papelera", "bytes": tb, "defecto": True,
+                  "detalle": (f"{tn} archivo" + ("" if tn == 1 else "s") + (", el más antiguo de " + time.strftime("%d/%m/%Y", time.localtime(told)) if told else "")) if tn else "Vacía"})
+    ru = flatpak_unused("--user")
+    rs = flatpak_unused("--system")
+    bases = {"org.gnome.Platform": "GNOME", "org.kde.Platform": "KDE", "org.freedesktop.Platform": "Freedesktop",
+             "org.gnome.Sdk": "GNOME SDK", "org.kde.Sdk": "KDE SDK", "org.freedesktop.Sdk": "Freedesktop SDK"}
+    names = sorted({bases[r[0].split("//")[0]] + " " + r[0].split("//")[1] for r in ru + rs if r[0].split("//")[0] in bases})
+    items.append({"key": "runtimes", "nombre": "Bases de apps que ya nada usa", "bytes": sum(r[1] for r in ru + rs),
+                  "defecto": True, "root": bool(rs),
+                  "detalle": (", ".join(names[:3]) + (" y más" if len(names) > 3 else "") + ": ninguna app Flatpak las necesita") if names
+                  else (f"{len(ru + rs)} extensiones que ninguna app necesita" if ru + rs else "Ninguna")})
+    jo = journal_old()
+    items.append({"key": "registros", "nombre": "Registros del sistema", "bytes": jo, "defecto": True, "root": True,
+                  "detalle": "Se quedan los del último mes"})
+    lo = leftovers()
+    items.append({"key": "restos", "nombre": "Restos de apps desinstaladas", "bytes": sum(x[2] for x in lo), "defecto": True,
+                  "detalle": (", ".join(x[1] for x in lo[:3]) + (" y más" if len(lo) > 3 else "") + " dejaron sus datos") if lo else "Ninguno"})
+    dev = sum(du(rel(p)) for p in DEV_CACHES)
+    items.append({"key": "desarrollo", "nombre": "Cachés de programación", "bytes": dev, "defecto": False,
+                  "detalle": "npm, pip, cargo, Go… Se vuelven a bajar al compilar."})
+    olds = old_snapshots()
+    ex = copias_exclusivas()
+    autos = [s for s in snapshots() if s[3]]
+    items.append({"key": "copias", "nombre": "Copias del sistema antiguas", "bytes": sum(ex.get(s[0], 0) for s in olds),
+                  "defecto": False, "root": True, "pide": True, "medido": bool(ex) or not olds,
+                  "detalle": (f"{len(olds)} de {len(autos)} automáticas, de hace más de un mes. Las tuyas no se tocan.") if olds else "Ninguna de hace más de un mes"})
+    cb, cn = coredumps()
+    items.append({"key": "volcados", "nombre": "Informes de fallos", "bytes": cb, "defecto": False, "root": True,
+                  "detalle": f"Volcados de {cn} cierres de programas" if cn else "Ninguno"})
+    on, ob = orphans()
+    items.append({"key": "huerfanos", "nombre": "Paquetes que ya nada usa", "bytes": ob, "defecto": False, "root": True,
+                  "pide": True, "detalle": (f"{len(on)} paquetes que se instalaron para otro que ya no está: " + ", ".join(on[:4]) + ("…" if len(on) > 4 else "")) if on else "Ninguno",
+                  "lista": on})
+    print(json.dumps(items, ensure_ascii=False))
+
+
+def rm_tree(p):
+    """Borra p (carpeta o archivo) y devuelve lo que ocupaba."""
+    n = du(p) if os.path.isdir(p) else 0
+    try:
+        if os.path.isdir(p) and not os.path.islink(p):
+            shutil.rmtree(p, ignore_errors=True)
+        else:
+            n = os.lstat(p).st_blocks * 512
+            os.unlink(p)
+    except OSError:
+        return 0
+    return n
+
+
+def clean_old_files(base, older_than, keep=()):
+    """Borra los archivos de base sin usar (ni cambiar) en older_than segundos y las carpetas que queden vacías."""
+    freed = 0
+    limit = time.time() - older_than
+    for root, dirs, files in os.walk(base, topdown=False):
+        if any(root == k or root.startswith(k + "/") for k in keep):
+            continue
+        for f in files:
+            p = os.path.join(root, f)
+            try:
+                st = os.lstat(p)
+                if max(st.st_mtime, st.st_atime) < limit:
+                    os.unlink(p)
+                    freed += st.st_blocks * 512
+            except OSError:
+                pass
+        if root != base:
+            try:
+                os.rmdir(root)
+            except OSError:
+                pass
+    return freed
+
+
+def clean_cache(older_than=300):
+    """La caché de tu cuenta: lo que no se haya tocado en older_than segundos (lo de las apps abiertas se queda)."""
+    freed = 0
+    for p, _, _ in cache_parts():
+        if os.path.isdir(p) and not os.path.islink(p):
+            freed += clean_old_files(p, older_than)
+        else:
+            try:
+                st = os.lstat(p)
+                if time.time() - max(st.st_mtime, st.st_atime) > older_than:
+                    os.unlink(p)
+                    freed += st.st_blocks * 512
+            except OSError:
+                pass
+    return freed
+
+
+def clean_trash(older_than=0):
+    freed = 0
+    files = rel(".local/share/Trash/files")
+    info = rel(".local/share/Trash/info")
+    limit = time.time() - older_than
+    if os.path.isdir(info):
+        for e in os.scandir(info):
+            if not e.name.endswith(".trashinfo"):
+                continue
+            if older_than and trash_date(e.path) > limit:
+                continue
+            name = e.name[:-len(".trashinfo")]
+            freed += rm_tree(os.path.join(files, name))
+            freed += rm_tree(e.path)
+    if not older_than and os.path.isdir(files):
+        # lo que haya quedado sin su ficha
+        for e in os.scandir(files):
+            freed += rm_tree(e.path)
+    return freed
+
+
+def clean_runtimes_user():
+    before = sum(r[1] for r in flatpak_unused("--user"))
+    if before:
+        run(["flatpak", "uninstall", "--user", "--unused", "-y", "--noninteractive"], timeout=1800)
+    return before
+
+
+def clean_dev():
+    freed = 0
+    for p in DEV_CACHES:
+        q = rel(p)
+        if os.path.isdir(q) and not os.path.islink(q):
+            freed += rm_tree(q)
+    return freed
+
+
+def clean_leftovers(min_age=0, st=None):
+    """Los datos de las apps Flatpak que ya no están. Con min_age, solo los que lleven ese tiempo sin app
+    (st: el estado de la limpieza, donde se apunta desde cuándo está cada uno sin su app)."""
+    state_p = os.path.join(STATE_DIR, "limpieza.json")
+    own = st is None
+    if own:
+        st = load_json(state_p, {})
+    seen = st.get("restos", {})
+    now = time.time()
+    freed = 0
+    current = {}
+    for p, _, _ in leftovers():
+        first = seen.get(p, now)
+        current[p] = first
+        if now - first >= min_age:
+            freed += rm_tree(p)
+            current.pop(p, None)
+    st["restos"] = current
+    if own:
+        try:
+            save_json(state_p, st)
+        except OSError:
+            pass
+    return freed
+
+
+USER_KEYS = {"cache": lambda: clean_cache(), "papelera": lambda: clean_trash(), "runtimes": clean_runtimes_user,
+             "restos": lambda: clean_leftovers(), "desarrollo": clean_dev}
+ROOT_KEYS = ("paquetes", "registros", "volcados", "runtimes", "copias", "huerfanos")
+
+
+def cmd_limpiar(keys):
+    freed = 0
+    for k in keys:
+        f = USER_KEYS.get(k)
+        if f:
+            line({"cache": "Vaciando la caché…", "papelera": "Vaciando la papelera…", "runtimes": "Quitando bases que ya nada usa…",
+                  "restos": "Borrando restos de apps…", "desarrollo": "Vaciando cachés de programación…"}[k])
+            freed += f()
+    out({"liberado": freed})
+
+
+def need_root():
+    if os.geteuid() != 0:
+        line("Hace falta ser administrador")
+        sys.exit(126)
+
+
+def sys_clean(keys):
+    freed = 0
+    for k in keys:
+        if k == "paquetes":
+            line("Vaciando la caché de paquetes…")
+            n, _ = paccache_dry()
+            run(["paccache", "-rk1"])
+            run(["paccache", "-ruk0"])
+            freed += n
+        elif k == "registros":
+            line("Recortando los registros…")
+            n = journal_old()
+            run(["journalctl", "--vacuum-time=4weeks"])
+            freed += n
+        elif k == "volcados":
+            line("Borrando los informes de fallos…")
+            d = "/var/lib/systemd/coredump"
+            try:
+                for e in os.scandir(d):
+                    freed += rm_tree(e.path)
+            except OSError:
+                pass
+        elif k == "runtimes":
+            line("Quitando bases que ya nada usa…")
+            n = sum(r[1] for r in flatpak_unused("--system"))
+            if n:
+                run(["flatpak", "uninstall", "--system", "--unused", "-y", "--noninteractive"], timeout=1800)
+            freed += n
+        elif k == "copias":
+            ex = copias_exclusivas()
+            for name, _, _, _ in old_snapshots():
+                line("Borrando la copia del " + name[:8] + "…")
+                if run(["/usr/local/bin/bzn-instantanea", "borrar", name]).returncode == 0:
+                    freed += ex.get(name, 0)
+            measure_snapshots()
+        elif k == "huerfanos":
+            names, n = orphans()
+            if names:
+                line("Quitando paquetes que ya nada usa…")
+                if run(["pacman", "-Rns", "--noconfirm", *names]).returncode == 0:
+                    freed += n
+    return freed
+
+
+def cmd_limpiar_sistema(keys):
+    need_root()
+    bad = [k for k in keys if k not in ROOT_KEYS]
+    if bad or not keys:
+        line("No sé limpiar eso")
+        sys.exit(2)
+    out({"liberado": sys_clean(keys)})
+
+
+def measure_snapshots():
+    """Lo exclusivo de cada copia (lo que se libera al borrarla). Solo root: btrfs filesystem du."""
+    res = {}
+    for name, _, _, _ in snapshots():
+        p = os.path.join("/.snapshots", name, "raiz")
+        r = run(["btrfs", "filesystem", "du", "-s", "--raw", p], timeout=1800)
+        m = re.search(r"^\s*(\d+)\s+(\d+)\s+(\d+)\s+" + re.escape(p), r.stdout, re.M)
+        if m:
+            res[name] = int(m.group(2))
+    try:
+        os.makedirs(SYS_DIR, exist_ok=True)
+        save_json(COPIAS_JSON, {"t": int(time.time()), "copias": res})
+        os.chmod(COPIAS_JSON, 0o644)
+    except OSError:
+        pass
+
+
+def on_battery():
+    base = "/sys/class/power_supply"
+    mains, bat = None, False
+    try:
+        for d in os.listdir(base):
+            try:
+                with open(os.path.join(base, d, "type")) as f:
+                    t = f.read().strip()
+                if t == "Mains":
+                    with open(os.path.join(base, d, "online")) as f:
+                        mains = (mains or False) or f.read().strip() == "1"
+                elif t == "Battery":
+                    bat = True
+            except OSError:
+                pass
+    except OSError:
+        pass
+    return bat and mains is False
+
+
+def cmd_auto_sistema():
+    need_root()
+    if os.path.exists(SYS_OFF) or on_battery():
+        return
+    st = load_json(SYS_STATE, {})
+    now = time.time()
+    if now - st.get("medido", 0) > DAY:
+        measure_snapshots()
+        st["medido"] = now
+    if now - st.get("ultima", 0) < 7 * DAY:
+        save_json(SYS_STATE, st)
+        return
+    freed = sys_clean(["paquetes", "registros"])
+    # informes de fallos de hace más de un mes
+    try:
+        for e in os.scandir("/var/lib/systemd/coredump"):
+            if now - e.stat().st_mtime > 30 * DAY:
+                freed += rm_tree(e.path)
+    except OSError:
+        pass
+    st["ultima"] = now
+    st["historial"] = ([{"t": int(now), "bytes": freed}] + st.get("historial", []))[:10]
+    save_json(SYS_STATE, st)
+    os.chmod(SYS_STATE, 0o644)
+
+
+def cmd_sistema_auto(v):
+    need_root()
+    if v == "off":
+        os.makedirs(SYS_DIR, exist_ok=True)
+        open(SYS_OFF, "w").close()
+    elif v == "on":
+        try:
+            os.unlink(SYS_OFF)
+        except FileNotFoundError:
+            pass
+    else:
+        sys.exit(2)
+
+
+def low_disks():
+    """Los discos con menos del 10 % libre."""
+    return [d for d in discos() if d["total"] and d["libre"] / d["total"] < 0.10]
+
+
+def cmd_auto():
+    p = prefs()
+    st_p = os.path.join(STATE_DIR, "limpieza.json")
+    st = load_json(st_p, {})
+    now = time.time()
+    low = low_disks()
+    if low and p.get("avisoEspacio", True) and now - st.get("avisado", 0) > DAY:
+        st["avisado"] = now
+        d = low[0]
+        name = "el disco del sistema" if d["tipo"] == "sistema" else d["nombre"]
+        body = f"Quedan {gb(d['libre'])} libres en {name}." + (" La limpieza automática ya está en ello." if p.get("limpiezaAuto", True) and d["tipo"] == "sistema" else "")
+        # en segundo plano (con su botón): el servicio termina sin esperar a que se pulse
+        subprocess.run(["systemd-run", "--user", "--collect", "--quiet", "sh", "-c",
+                        'a=$(notify-send -a Almacenamiento -i drive-harddisk -A abrir="Liberar espacio" --wait "$1" "$2"); '
+                        '[ "$a" = abrir ] && bzn-app open ajustes apps/limpieza', "sh", "Queda poco espacio", body],
+                       capture_output=True)
+    if not p.get("limpiezaAuto", True) or on_battery():
+        save_json(st_p, st)
+        return
+    sys_low = any(d["tipo"] == "sistema" for d in low)
+    if now - st.get("ultima", 0) < 7 * DAY and not (sys_low and now - st.get("ultima", 0) > 6 * 3600):
+        save_json(st_p, st)
+        return
+    freed = 0
+    days = lambda k, d: int(p.get(k, d) or 0)
+    if days("limpiezaPapelera", 30):
+        freed += clean_trash(days("limpiezaPapelera", 30) * DAY)
+    if days("limpiezaCache", 60):
+        freed += clean_cache(days("limpiezaCache", 60) * DAY)
+    if days("limpiezaDescargas", 0):
+        dl = xdg_dirs()["DOWNLOAD"]
+        if os.path.isdir(dl):
+            freed += clean_old_files(dl, days("limpiezaDescargas", 0) * DAY)
+    if days("limpiezaRestos", 30):
+        freed += clean_leftovers(days("limpiezaRestos", 30) * DAY, st)
+    freed += clean_runtimes_user()
+    st["ultima"] = now
+    st["historial"] = ([{"t": int(now), "bytes": freed}] + st.get("historial", []))[:10]
+    save_json(st_p, st)
+
+
+# ── apps ────────────────────────────────────────────────────
+def desktop_dirs():
+    dirs = (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
+    return [os.path.join(d, "applications") for d in dirs if d and "flatpak" not in d]
+
+
+def parse_desktop(path):
+    d, section, lang = {}, None, "es"
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for l in f:
+                l = l.strip()
+                if l.startswith("["):
+                    section = l
+                    continue
+                if section != "[Desktop Entry]" or "=" not in l:
+                    continue
+                k, v = l.split("=", 1)
+                k = k.strip()
+                if k in ("Name", "Exec", "Icon", "NoDisplay", "Hidden", "Type", "StartupWMClass", "OnlyShowIn", "Terminal"):
+                    d.setdefault(k, v.strip())
+                elif k in (f"Name[{lang}]", f"Name[{lang}_ES]"):
+                    d["NameL"] = v.strip()
+    except OSError:
+        return None
+    return d
+
+
+def visible_desktops():
+    """{id: (ruta, datos)} de los .desktop del sistema que salen en el lanzador (el primero en XDG_DATA_DIRS manda)."""
+    res = {}
+    for d in desktop_dirs():
+        try:
+            names = os.listdir(d)
+        except OSError:
+            continue
+        for n in names:
+            if not n.endswith(".desktop"):
+                continue
+            i = n[:-8]
+            if i in res:
+                continue
+            res[i] = (os.path.join(d, n), parse_desktop(os.path.join(d, n)))
+    return {i: v for i, v in res.items() if v[1] and v[1].get("Type") == "Application"
+            and v[1].get("NoDisplay", "").lower() != "true" and v[1].get("Hidden", "").lower() != "true"
+            and not v[1].get("OnlyShowIn") and v[1].get("Terminal", "").lower() != "true"}
+
+
+def data_dirs(names, extra=()):
+    """Carpetas de datos de una app de sistema: las que se llaman como ella en ~/.config, ~/.local/share y ~/.cache."""
+    found = []
+    bases = [rel(".config"), rel(".local/share"), rel(".cache")]
+    want = {n.lower() for n in names if n and len(n) > 2} - {"env", "bash", "flatpak", "python", "python3", "java", "electron", "sh"}
+    for b in bases:
+        try:
+            for e in os.scandir(b):
+                if e.name.lower() in want and e.is_dir(follow_symlinks=False):
+                    found.append(e.path)
+        except OSError:
+            pass
+    for p in extra:
+        q = rel(p)
+        if os.path.isdir(q) and not os.path.islink(q) and q not in found:
+            found.append(q)
+    return found
+
+
+# carpetas de datos que no salen por el nombre
+EXTRA_DATA = {"firefox": [".mozilla", ".config/mozilla", ".cache/mozilla"], "visual-studio-code": [".vscode", ".config/Code"],
+              "thunderbird": [".thunderbird", ".cache/thunderbird"], "chromium": [".config/chromium", ".cache/chromium"],
+              "libreoffice-fresh": [".config/libreoffice"], "libreoffice-still": [".config/libreoffice"],
+              "claude-desktop": [".config/Claude"], "steam": [".local/share/Steam", ".steam"],
+              "gimp": [".config/GIMP", ".cache/gimp"], "inkscape": [".config/inkscape"]}
+
+
+def last_used(ids, dirs):
+    uses = load_json(os.path.join(CONFIG_DIR, "ultimo-uso.json"), {})
+    t = max([uses.get(i, 0) for i in ids] + [0])
+    if t:
+        return int(t), "lanzador"
+    # sin dato del lanzador: lo último que la app escribió en sus carpetas
+    best = 0
+    for d in dirs:
+        try:
+            best = max(best, os.stat(d).st_mtime)
+            for e in os.scandir(d):
+                try:
+                    best = max(best, e.stat(follow_symlinks=False).st_mtime)
+                except OSError:
+                    pass
+        except OSError:
+            pass
+    return int(best), "datos" if best else ""
+
+
+def catalog_pkgs():
+    """Los paquetes que son apps del catálogo (los únicos que bzn-paquete sabe quitar)."""
+    r = run(["bzn-paquete", "lista"])
+    return {l.split("\t")[2] for l in r.stdout.splitlines() if l.startswith("A\t") and len(l.split("\t")) >= 3}
+
+
+def flatpak_apps():
+    res = []
+    r = run(["flatpak", "list", "--app", "--columns=application,name,version,installation"])
+    runtimes = {}
+    for l in r.stdout.splitlines():
+        f = l.split("\t")
+        if len(f) < 4 or not FLATPAK_RE.match(f[0]):
+            continue
+        aid, name, ver, inst = f[0], f[1], f[2], f[3]
+        base = rel(".local/share/flatpak") if inst == "user" else "/var/lib/flatpak"
+        app_dir = os.path.join(base, "app", aid)
+        size = du(app_dir)
+        runtime = ""
+        try:
+            act = os.path.realpath(os.path.join(app_dir, "current", "active"))
+            with open(os.path.join(act, "metadata")) as mf:
+                m = re.search(r"^runtime=(\S+)", mf.read(), re.M)
+                runtime = m.group(1) if m else ""
+        except OSError:
+            pass
+        runtimes[runtime] = runtimes.get(runtime, 0) + 1
+        data = rel(".var/app/" + aid)
+        dirs = [data] if os.path.isdir(data) else []
+        lu, lk = last_used([aid], dirs)
+        try:
+            installed = int(os.stat(app_dir).st_mtime)
+        except OSError:
+            installed = 0
+        res.append({"id": aid, "desktop": aid, "icono": aid, "nombre": name, "version": ver, "origen": "flatpak",
+                    "sistema": inst != "user", "bytes": size, "datos": sum(du(d) for d in dirs), "carpetas": dirs,
+                    "ultimoUso": lu, "usoDe": lk, "instalada": installed, "runtime": runtime, "quitable": True})
+    for a in res:
+        a["runtimeCompartido"] = max(0, runtimes.get(a["runtime"], 1) - 1)
+    return res
+
+
+def system_apps():
+    desks = visible_desktops()
+    if not desks:
+        return []
+    paths = [v[0] for v in desks.values()]
+    r = run(["pacman", "-Qo", *paths])
+    owner = {}
+    for l in r.stdout.splitlines():
+        m = re.match(r"^(\S+) is owned by (\S+) (\S+)$", l)
+        if m:
+            owner[m.group(1)] = (m.group(2), m.group(3))
+    by_pkg = {}
+    for i, (p, d) in desks.items():
+        if p not in owner:
+            continue
+        pkg, ver = owner[p]
+        if pkg == "blakzen-desktop":
+            continue
+        by_pkg.setdefault(pkg, {"ver": ver, "desks": []})["desks"].append((i, d))
+    if not by_pkg:
+        return []
+    info = run(["pacman", "-Qi", *by_pkg.keys()]).stdout
+    sizes, reasons, dates = {}, {}, {}
+    for block in info.split("\n\n"):
+        m = re.search(r"^Name\s*:\s*(\S+)", block, re.M)
+        if not m:
+            continue
+        n = m.group(1)
+        s = re.search(r"^Installed Size\s*:\s*([\d.]+)\s*(\w+)", block, re.M)
+        if s:
+            sizes[n] = int(float(s.group(1)) * {"B": 1, "KiB": 1024, "MiB": 1024 ** 2, "GiB": 1024 ** 3}.get(s.group(2), 1))
+        reasons[n] = "Explicitly" in (re.search(r"^Install Reason\s*:\s*(.*)$", block, re.M) or [""])[0]
+        d = re.search(r"^Install Date\s*:\s*(.*)$", block, re.M)
+        if d:
+            dates[n] = 0
+            v = d.group(1).strip()
+            # «Fri Dec 11 23:30:53 2026» (pacman en C) o, con otra configuración, «Fri 11 Dec 2026 11:30:53 PM CET»
+            for val, fmt in ((v, "%a %b %d %H:%M:%S %Y"), (v.rsplit(" ", 1)[0], "%a %d %b %Y %I:%M:%S %p")):
+                try:
+                    dates[n] = int(time.mktime(time.strptime(val, fmt)))
+                    break
+                except ValueError:
+                    pass
+    cat = catalog_pkgs()
+    res = []
+    for pkg, v in by_pkg.items():
+        ds = v["desks"]
+        # el nombre de la app principal: la que se llama como el paquete o, si no, la primera
+        main = next((x for x in ds if x[0].split(".")[-1].lower() == pkg.lower() or x[0] == pkg), ds[0])
+        d = main[1]
+        native = pkg in NATIVAS
+        names = {pkg, main[0].split(".")[-1], d.get("StartupWMClass", ""), os.path.basename((d.get("Exec") or "").split(" ")[0])}
+        dirs = data_dirs(names, EXTRA_DATA.get(pkg, ()))
+        lu, lk = last_used([x[0] for x in ds], dirs)
+        included = pkg in INCLUDED or not (reasons.get(pkg) or native)
+        res.append({"id": pkg, "desktop": main[0], "icono": d.get("Icon") or "", "nombre": d.get("NameL") or d.get("Name") or pkg,
+                    "version": v["ver"].split("-")[0], "origen": "fabricante" if native else "incluida" if included else "sistema",
+                    "sistema": True, "bytes": sizes.get(pkg, 0), "datos": sum(du(x) for x in dirs), "carpetas": dirs,
+                    "ultimoUso": lu, "usoDe": lk, "instalada": dates.get(pkg, 0), "runtime": "", "runtimeCompartido": 0,
+                    "quitable": native or (not included and pkg in cat), "script": NATIVAS.get(pkg, ""),
+                    "otras": len(ds) - 1})
+    return res
+
+
+def cmd_apps():
+    apps = flatpak_apps() + system_apps()
+    apps.sort(key=lambda a: -(a["bytes"] + a["datos"]))
+    print(json.dumps(apps, ensure_ascii=False))
+
+
+def cmd_quitar_datos(aid):
+    """Los datos de una app: los mismos que enseña «apps», solo dentro de tu carpeta personal."""
+    dirs = []
+    if FLATPAK_RE.match(aid) and "." in aid:
+        p = rel(".var/app/" + aid)
+        if os.path.isdir(p):
+            dirs = [p]
+    if not dirs and PKG_RE.match(aid):
+        for a in system_apps():
+            if a["id"] == aid:
+                dirs = a["carpetas"]
+                break
+    freed = 0
+    # solo carpetas de dentro de estas (o una de las que se conocen de apps concretas, como ~/.mozilla)
+    bases = [rel(x) for x in (".config", ".local/share", ".cache", ".var/app")]
+    known = {rel(p) for ps in EXTRA_DATA.values() for p in ps}
+    for d in dirs:
+        d = os.path.realpath(d)
+        if d in known or any(d.startswith(b + "/") for b in bases):
+            freed += rm_tree(d)
+    out({"liberado": freed})
+
+
+# ── opcionales ──────────────────────────────────────────────
+def catalog_opt():
+    return load_json(OPCIONALES, [])
+
+
+def has_nvidia():
+    r = run(["lspci", "-mm", "-n"])
+    return bool(re.search(r'"03\d\d" "10de"', r.stdout))
+
+
+def cmd_opcionales():
+    cat = catalog_opt()
+    inst = {l.split()[0] for l in run(["pacman", "-Q"]).stdout.splitlines() if l.strip()}
+    res = []
+    for o in cat:
+        if o.get("si") == "nvidia" and not has_nvidia():
+            continue
+        pk = o.get("paquetes", [])
+        alt = o.get("alguno", [])
+        added = (all(p in inst for p in pk) if pk else False) or any(p in inst for p in alt)
+        size = 0
+        missing = [p for p in pk if p not in inst]
+        if missing and not added:
+            r = run(["pacman", "-Sp", "--print-format", "%n %s", *missing])
+            for l in r.stdout.splitlines():
+                f = l.split()
+                if len(f) == 2 and f[1].isdigit() and f[0] not in inst:
+                    size += int(f[1])
+        res.append({**o, "anadida": added, "descarga": size})
+    print(json.dumps(res, ensure_ascii=False))
+
+
+def cmd_opcional(op, oid):
+    need_root()
+    o = next((x for x in catalog_opt() if x.get("id") == oid), None)
+    if not o or not o.get("paquetes"):
+        line("No es una pieza opcional de Blakzen")
+        sys.exit(2)
+    pk = [p for p in o["paquetes"] if PKG_RE.match(p)]
+    user = None
+    uid = os.environ.get("PKEXEC_UID")
+    if uid and uid.isdigit():
+        import pwd
+        try:
+            user = pwd.getpwuid(int(uid)).pw_name
+        except KeyError:
+            pass
+    if op == "anadir":
+        if os.path.exists("/system-update"):
+            line("Hay una actualización preparada: reinicia el equipo antes")
+            sys.exit(3)
+        if run(["pacman", "-Qu"]).stdout.strip():
+            line("Actualiza el sistema antes de añadirla (Ajustes › Actualizaciones)")
+            sys.exit(3)
+        line("Instalando " + o["nombre"] + "…")
+        before = {p for p in pk if run(["pacman", "-Q", p]).returncode == 0}
+        r = run(["pacman", "-S", "--needed", "--noconfirm", "--noprogressbar", *pk], timeout=3600)
+        if r.returncode != 0:
+            log = r.stdout + r.stderr
+            line("No queda espacio en el disco" if re.search(r"not enough free disk space", log)
+                 else "Se están instalando otras cosas: inténtalo en un momento" if re.search(r"unable to lock database", log)
+                 else "No está en el servidor: actualiza el sistema antes" if re.search(r"failed retrieving|target not found|404", log)
+                 else "pacman no pudo instalarla")
+            sys.exit(1)
+        # lo que ya estaba antes se queda al quitarla (git instalado a mano, por ejemplo)
+        mine = opt_record()
+        mine[o["id"]] = sorted(set(mine.get(o["id"], [])) | (set(pk) - before))
+        opt_record(mine)
+        for s in o.get("servicios", []):
+            run(["systemctl", "enable", "--now", s])
+        if user:
+            for g in o.get("grupos", []):
+                run(["gpasswd", "-a", user, g])
+    elif op == "quitar":
+        mine = opt_record()
+        own = set(mine.get(o["id"], pk))
+        present = [p for p in pk if p in own and run(["pacman", "-Q", p]).returncode == 0]
+        for s in o.get("servicios", []):
+            run(["systemctl", "disable", "--now", s])
+        line("Quitando " + o["nombre"] + "…")
+        if present:
+            r = run(["pacman", "-Rns", "--noconfirm", *present], timeout=3600)
+            if r.returncode != 0:
+                m = re.search(r"removing \S+ breaks dependency '[^']*' required by (\S+)", r.stdout + r.stderr)
+                line(f"La necesita {m.group(1)}" if m else "pacman no pudo quitarla")
+                sys.exit(1)
+        mine.pop(o["id"], None)
+        opt_record(mine)
+    else:
+        sys.exit(2)
+    print("PROGRESO 100", flush=True)
+
+
+# los paquetes que instaló cada opcional (los que no estaban ya): /var/lib/blakzen/opcionales.json
+def opt_record(new=None):
+    path = "/var/lib/blakzen/opcionales.json"
+    if new is None:
+        try:
+            with open(path) as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "w") as f:
+        json.dump(new, f)
+    os.replace(path + ".tmp", path)
+
+
+def main():
+    a = sys.argv[1:]
+    cmds = {
+        ("discos",): cmd_discos, ("medir",): cmd_medir, ("limpieza",): cmd_limpieza, ("apps",): cmd_apps,
+        ("opcionales",): cmd_opcionales, ("auto",): cmd_auto, ("auto-sistema",): cmd_auto_sistema,
+    }
+    if tuple(a) in cmds:
+        cmds[tuple(a)]()
+    elif a == ["medir", "--cache"]:
+        cmd_medir(True)
+    elif len(a) == 2 and a[0] == "carpeta":
+        cmd_carpeta(a[1])
+    elif len(a) >= 2 and a[0] == "limpiar":
+        cmd_limpiar(a[1:])
+    elif len(a) >= 2 and a[0] == "limpiar-sistema":
+        cmd_limpiar_sistema(a[1:])
+    elif len(a) == 2 and a[0] == "quitar-datos":
+        cmd_quitar_datos(a[1])
+    elif len(a) == 3 and a[0] == "opcional" and a[1] in ("anadir", "quitar"):
+        cmd_opcional(a[1], a[2])
+    elif len(a) == 2 and a[0] == "sistema-auto":
+        cmd_sistema_auto(a[1])
+    else:
+        print(__doc__ if False else "uso: bzn-espacio discos | medir [--cache] | carpeta RUTA | limpieza | limpiar CLAVE… | "
+              "apps | quitar-datos ID | opcionales | auto | limpiar-sistema CLAVE… | opcional anadir|quitar ID | "
+              "sistema-auto on|off | auto-sistema", file=sys.stderr)
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()

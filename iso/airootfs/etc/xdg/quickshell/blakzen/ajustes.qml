@@ -12,13 +12,15 @@ ShellRoot {
             const [section, extra] = (arg || "").split("/");
             if (section) Ui.settingsSection = section;
             if (extra === "encuesta") settings.surveyOpen = true;
+            // apps/limpieza, apps/almacenamiento…: la pestaña de Apps y almacenamiento
+            else if (section === "apps" && extra) settings.appsTab = extra;
             Ui.settingsOpen = true;
         }
         onCloseRequested: Ui.settingsOpen = false
         // con la ventana cerrada sigue lo que haya a medias: actualizar (pacman), una copia, la prueba de
-        // rendimiento, registrar una huella, una orden con contraseña o un cambio de pantalla sin confirmar
+        // rendimiento, registrar una huella, desinstalar o limpiar (Espacio), una orden con contraseña o un cambio de pantalla sin confirmar
         // (se deshace solo si no se confirma)
-        canQuit: !Updates.job && !Backup.running && !Bench.running && !Huellas.enrolling && !settings.busy && !settings.pending
+        canQuit: !Updates.job && !Espacio.busy && !Backup.running && !Bench.running && !Huellas.enrolling && !settings.busy && !settings.pending
     }
     Settings { id: settings }
 }

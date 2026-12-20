@@ -1,0 +1,12 @@
+# Blakzen: limpieza automática de tu cuenta y aviso de poco espacio (bzn-espacio auto). Avisa si a un
+# disco le queda menos del 10 % libre (una vez al día como mucho) y, cada semana o cuando falta sitio,
+# vacía lo viejo de la papelera y la caché y los restos de apps quitadas, según Ajustes › Apps y
+# almacenamiento › Limpieza › Automática.
+[Unit]
+Description=Limpieza automática y aviso de poco espacio (Blakzen)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/bzn-espacio auto
+Nice=19
+IOSchedulingClass=idle

@@ -44,7 +44,7 @@ FloatingWindow {
         { key: "notificaciones", name: "Notificaciones", icon: "bell", group: "Personalizar", words: "avisos no molestar silenciar apps segundo plano bandeja sonidos" },
         { key: "accesibilidad", name: "Accesibilidad", icon: "accessibility", group: "Personalizar", words: "texto grande tamaño del texto contraste lupa zoom lector de pantalla orca animaciones movimiento" },
         { key: "fecha", name: "Idioma y hora", icon: "clock", group: "Sistema", words: "fecha zona horaria reloj idioma español inglés hora automática región" },
-        { key: "apps", name: "Apps por defecto", icon: "apps", group: "Sistema", words: "navegador correo enlaces carpetas archivos fotos vídeos música pdf abrir con predeterminadas" },
+        { key: "apps", name: "Apps y almacenamiento", icon: "apps", group: "Sistema", words: "apps instaladas desinstalar quitar programas opcionales características añadir espacio disco almacenamiento lleno ocupa liberar limpiar limpieza basura caché papelera temporales automática por defecto navegador correo enlaces carpetas archivos fotos vídeos música pdf abrir con predeterminadas" },
         { key: "copias", name: "Copias", icon: "backup", group: "Sistema", words: "copia de seguridad respaldo backup disco usb restaurar volver atrás instantáneas cifrar" },
         { key: "actualizaciones", name: "Actualizaciones", icon: "restart", group: "Sistema", words: "actualizar sistema apps firmware historial paquetes versión nueva reiniciar" },
         { key: "acerca", name: "Sistema", icon: "info", group: "Sistema", words: "acerca de información nombre del equipo versión procesador memoria disco gráfica informe de errores cierres cuelgues fallos encuesta de hardware estadísticas datos anónimos instalar blakzen linux hyprland rendimiento benchmark prueba puntuación velocidad potencia cuello de botella mejorar ampliar ranuras comparar xmp expo turbo pcie resizable bar hercios" }
@@ -108,6 +108,91 @@ FloatingWindow {
 
     // rojo de los errores y avisos, legible también sobre el tema claro
     readonly property color bad: Theme.light ? "#c4302b" : "#ff8a8a"
+    // naranja de lo que se puede liberar o quitar (Apps y almacenamiento)
+    readonly property color warnInk: Theme.accents[3]
+
+    // ── Apps y almacenamiento (Espacio.qml) ──
+    property string appsTab: "instaladas"        // instaladas | opcionales | almacenamiento | limpieza | defecto
+    property string appsSort: "tamano"           // tamano | nombre | uso
+    property string appsQuery: ""
+    property bool appsOld: false                 // solo las que no se abren desde hace meses
+    property string appsOpen: ""                 // la app desplegada
+    property bool appsDelData: true              // al desinstalar, también sus datos (de serie, sí)
+    property string appsAsk: ""                  // «reset:id» o «trash:ruta», a falta de confirmar
+    property string optFilter: "todas"
+    property string cleanTab: "ahora"
+    property bool folderHidden: true             // en Almacenamiento, las carpetas ocultas (con su nombre)
+    readonly property string home: Quickshell.env("HOME")
+    readonly property string appsView: win.shows("apps") ? appsTab : ""
+    onAppsViewChanged: {
+        win.appsAsk = "";
+        if (appsView === "instaladas") Espacio.readApps();
+        else if (appsView === "opcionales") Espacio.readOptional();
+        else if (appsView === "almacenamiento") { Espacio.readMeasure(false); Espacio.readClean(); }
+        else if (appsView === "limpieza") Espacio.readClean();
+    }
+    readonly property real appsTotal: Espacio.apps.reduce((a, x) => a + x.bytes + x.datos, 0)
+    // las que no se abren desde hace más de 3 meses (y se pueden quitar)
+    readonly property var appsStale: Espacio.apps.filter(x => x.quitable && x.ultimoUso && Espacio.now - x.ultimoUso > 90 * 86400)
+    readonly property var appsList: {
+        const q = norm(appsQuery).trim();
+        let l = (appsOld ? appsStale : Espacio.apps).filter(x => !q || norm(x.nombre + " " + x.id).indexOf(q) >= 0);
+        if (appsSort === "nombre") l = l.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+        else if (appsSort === "uso") l = l.slice().sort((a, b) => (b.ultimoUso || 0) - (a.ultimoUso || 0));
+        return l;
+    }
+    function appDetail(a) {
+        const when = a.instalada ? "Instalada el " + Espacio.date(a.instalada) : "Instalada";
+        let t = a.origen === "flatpak" ? when + ", de Flathub, " + (a.sistema ? "para todo el equipo." : "solo para tu cuenta.")
+              : a.origen === "fabricante" ? when + ", del fabricante, para todo el equipo."
+              : a.origen === "sistema" ? when + ", de los repositorios de Arch, para todo el equipo."
+              : "Viene con Blakzen: no se quita.";
+        if (a.origen === "sistema" && !a.quitable) t = when + ", del sistema. Se quita desde la terminal.";
+        if (a.runtime && a.runtimeCompartido > 0)
+            t += " Usa " + a.runtime.split("/")[0].split(".").slice(1, 2).join("") + " " + a.runtime.split("/").pop()
+               + ", que comparte con " + (a.runtimeCompartido === 1 ? "otra app" : "otras " + a.runtimeCompartido + " apps") + ": se queda.";
+        if (a.carpetas.length) t += " Sus datos: " + a.carpetas.map(c => c.replace(win.home, "~")).join(", ") + ".";
+        if (a.otras > 0) t += " Trae " + (a.otras === 1 ? "otra app" : a.otras + " apps más") + " en el mismo paquete.";
+        return t;
+    }
+    readonly property var optGroups: {
+        const gs = [];
+        for (const o of Espacio.optional) {
+            if (optFilter === "anadidas" && !o.anadida) continue;
+            if (optFilter === "sin" && o.anadida) continue;
+            let g = gs.find(x => x.name === o.grupo);
+            if (!g) { g = { name: o.grupo, items: [] }; gs.push(g); }
+            g.items.push(o);
+        }
+        return gs;
+    }
+    // categorías del disco del sistema: color e icono de cada grupo
+    function groupColor(g) {
+        return ({ apps: Theme.accent, archivos: Theme.accents[1], desarrollo: Theme.accents[2], liberable: win.warnInk,
+                  sistema: Theme.second })[g] || Theme.alpha(Theme.text, 0.25);
+    }
+    function catIcon(k) {
+        return ({ videos: "video", imagenes: "image", musica: "music", documentos: "document", descargas: "arrow-down",
+                  otrosArchivos: "folder", apps: "gamepad", datos: "apps", desarrollo: "code", cache: "sparkle",
+                  papelera: "trash", sistema: "chip", copias: "backup", paquetes: "archive", otros: "disk" })[k] || "folder";
+    }
+    readonly property var catGroups: [
+        { key: "apps", name: "Apps" }, { key: "archivos", name: "Tus archivos" }, { key: "desarrollo", name: "Desarrollo" },
+        { key: "sistema", name: "Sistema y copias" }, { key: "liberable", name: "Se puede liberar" }, { key: "otros", name: "Otros" }]
+    function groupBytes(g) { return Espacio.measure ? Espacio.measure.categorias.filter(c => c.grupo === g).reduce((a, c) => a + c.bytes, 0) : 0; }
+    // lo que se dibuja en la barra: lo medido, o lo usado si es más (Btrfs comprime: lo medido puede pasar de lo usado)
+    readonly property real catScale: Espacio.measure ? Math.max(Espacio.measure.total, Espacio.measure.libre + Espacio.measure.categorias.reduce((a, c) => a + c.bytes, 0), 1) : 1
+    function openCategory(c) {
+        if (c.key === "apps" || c.key === "datos") win.appsTab = "instaladas";
+        else if (c.key === "copias") win.open("copias");
+        else if (["paquetes", "cache", "papelera"].indexOf(c.key) >= 0 && !c.carpeta) win.appsTab = "limpieza";
+        else if (c.carpeta) Espacio.openFolder(c.carpeta, false);
+        else if (c.key === "paquetes") win.appsTab = "limpieza";
+    }
+    function prettyPath(p) {
+        if (p === win.home) return "Carpeta personal";
+        return p.startsWith(win.home + "/") ? "~/" + p.slice(win.home.length + 1) : p;
+    }
     // ancho de una miniatura de fondo: cuatro por fila
     readonly property int thumbW: Math.floor((page.width - 36) / 4)
 
@@ -729,6 +814,7 @@ FloatingWindow {
         id: btn
         property string text
         property bool primary: false
+        property bool warn: false           // lo que quita algo (desinstalar): naranja
         signal clicked()
         width: Math.max(96, btnText.implicitWidth + 30); height: 34; radius: 10
         activeFocusOnTab: visible && enabled
@@ -742,8 +828,9 @@ FloatingWindow {
         Keys.onSpacePressed: btn.clicked()
         Keys.onReturnPressed: btn.clicked()
         FocusRing {}
-        color: primary ? Theme.accent : btnArea.containsMouse ? Theme.alpha(Theme.text, 0.14) : Theme.alpha(Theme.text, 0.07)
-        Text { id: btnText; anchors.centerIn: parent; text: btn.text; color: btn.primary ? Theme.onAccent : Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.DemiBold } }
+        color: primary ? Theme.accent : warn ? Theme.alpha(win.warnInk, btnArea.containsMouse ? 0.26 : 0.16)
+             : btnArea.containsMouse ? Theme.alpha(Theme.text, 0.14) : Theme.alpha(Theme.text, 0.07)
+        Text { id: btnText; anchors.centerIn: parent; text: btn.text; color: btn.primary ? Theme.onAccent : btn.warn ? win.warnInk : Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.DemiBold } }
         MouseArea { id: btnArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: btn.clicked() }
     }
 
@@ -1579,7 +1666,8 @@ FloatingWindow {
 
             Column {
                 id: page
-                width: Math.min(664, flick.width - 56)
+                // Apps y almacenamiento, más ancha: listas con tamaños y dos columnas
+                width: Math.min(win.section === "apps" ? 860 : 664, flick.width - 56)
                 x: 28
                 y: 4
                 spacing: 12
@@ -3607,35 +3695,852 @@ FloatingWindow {
                     }
                 }
 
-                // ── apps por defecto ──
+                // ── apps y almacenamiento ──
                 Column {
                     visible: win.section === "apps"
-                    width: parent.width; spacing: 12
-                    Title { title: "Apps por defecto"; subtitle: "Con qué app se abre cada cosa: enlaces, carpetas, fotos, vídeos…" }
-                    Repeater {
-                        model: win.appKinds
+                    width: parent.width; spacing: 14
+                    Title { title: "Apps y almacenamiento"; subtitle: "Lo que tienes instalado, lo que ocupa cada cosa y la limpieza." }
+                    Segmented {
+                        options: [{ label: "Instaladas", value: "instaladas" }, { label: "Opcionales", value: "opcionales" },
+                                  { label: "Almacenamiento", value: "almacenamiento" }, { label: "Limpieza", value: "limpieza" },
+                                  { label: "Por defecto", value: "defecto" }]
+                        current: win.appsTab
+                        onPicked: value => { win.appsTab = value; flick.contentY = 0; }
+                    }
+                    // lo que se está haciendo, o cómo acabó lo último
+                    Rectangle {
+                        visible: win.appsTab !== "defecto" && (Espacio.busy || Espacio.jobError !== "" || Espacio.jobDone !== "")
+                        width: parent.width; height: 42; radius: 10
+                        color: Espacio.jobError ? Theme.alpha(win.bad, 0.12) : Theme.alpha(Espacio.busy ? Theme.text : Theme.accent, Espacio.busy ? 0.05 : 0.12)
+                        Text {
+                            anchors { left: parent.left; leftMargin: 14; right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                            elide: Text.ElideRight
+                            text: Espacio.busy ? Espacio.job.text : Espacio.jobError || Espacio.jobDone
+                            color: Espacio.jobError ? win.bad : Espacio.busy ? Theme.text : Theme.accent
+                            font { family: Theme.ui; pixelSize: Theme.px(13.5); weight: Font.Medium }
+                        }
+                    }
+
+                    // ── instaladas ──
+                    Column {
+                        visible: win.appsTab === "instaladas"
+                        width: parent.width; spacing: 12
+                        Item {
+                            width: parent.width; height: 36
+                            Field {
+                                id: appsSearch
+                                width: 240; anchors.verticalCenter: parent.verticalCenter
+                                placeholder: "Buscar apps…"
+                                onTextChanged: win.appsQuery = text
+                            }
+                            Segmented {
+                                anchors { left: appsSearch.right; leftMargin: 12; verticalCenter: parent.verticalCenter }
+                                options: [{ label: "Por tamaño", value: "tamano" }, { label: "Por nombre", value: "nombre" }, { label: "Por uso", value: "uso" }]
+                                current: win.appsSort
+                                onPicked: value => win.appsSort = value
+                            }
+                            Text {
+                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                text: Espacio.apps.length ? Espacio.apps.length + " apps · " + Espacio.size(win.appsTotal) : Espacio.appsLoading ? "Buscando…" : ""
+                                color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12.5) }
+                            }
+                        }
+                        Rectangle {
+                            visible: win.appsStale.length > 0 || win.appsOld
+                            width: parent.width; height: 44; radius: 10
+                            color: Theme.alpha(win.warnInk, 0.10)
+                            Icon { id: staleIcon; x: 14; anchors.verticalCenter: parent.verticalCenter; width: 16; height: 16; source: Qt.resolvedUrl("icons/clock.svg"); tint: win.warnInk }
+                            Text {
+                                anchors { left: staleIcon.right; leftMargin: 10; right: staleBtn.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                                elide: Text.ElideRight
+                                text: win.appsStale.length === 1 ? "1 app sin abrir en más de 3 meses ocupa " + Espacio.size(win.appsStale[0].bytes + win.appsStale[0].datos) + "."
+                                    : win.appsStale.length + " apps sin abrir en más de 3 meses ocupan " + Espacio.size(win.appsStale.reduce((a, x) => a + x.bytes + x.datos, 0)) + "."
+                                color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13) }
+                            }
+                            Button { id: staleBtn; anchors { right: parent.right; rightMargin: 5; verticalCenter: parent.verticalCenter } text: win.appsOld ? "Ver todas" : "Ver cuáles"; onClicked: win.appsOld = !win.appsOld }
+                        }
+                        Card {
+                            Setting {
+                                visible: Espacio.apps.length === 0 || win.appsList.length === 0
+                                first: true
+                                title: Espacio.appsLoading ? "Buscando las apps instaladas…" : Espacio.apps.length ? "Ninguna coincide" : "No hay apps instaladas"
+                                subtitle: Espacio.appsLoading ? "" : Espacio.apps.length ? "Prueba con otro nombre." : "Las que instales desde la Tienda aparecerán aquí."
+                            }
+                            Repeater {
+                                model: win.appsList
+                                Item {
+                                    id: ar
+                                    required property var modelData
+                                    required property int index
+                                    readonly property var a: modelData
+                                    readonly property bool open: win.appsOpen === a.id
+                                    readonly property bool here: Espacio.busy && (Espacio.job.key === "app:" + a.id || Espacio.job.key === "reset:" + a.id)
+                                    readonly property bool stale: a.ultimoUso > 0 && Espacio.now - a.ultimoUso > 90 * 86400
+                                    width: parent.width
+                                    height: 60 + (open ? arMore.implicitHeight + 16 : 0)
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        color: ar.open ? Theme.alpha(Theme.text, 0.035) : arArea.containsMouse ? Theme.hover : "transparent"
+                                        radius: 12
+                                    }
+                                    Divider { visible: ar.index > 0 && !ar.open }
+                                    Item {
+                                        width: parent.width; height: 60
+                                        activeFocusOnTab: true
+                                        Accessible.role: Accessible.Button
+                                        Accessible.name: ar.a.nombre + ", " + Espacio.size(ar.a.bytes + ar.a.datos) + (ar.a.ultimoUso ? ", usada " + Espacio.ago(ar.a.ultimoUso).toLowerCase() : "")
+                                        Accessible.onPressAction: arArea.clicked(null)
+                                        Keys.onSpacePressed: arArea.clicked(null)
+                                        Keys.onReturnPressed: arArea.clicked(null)
+                                        FocusRing { anchors.margins: 1 }
+                                        MouseArea {
+                                            id: arArea
+                                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                            onClicked: { win.appsOpen = ar.open ? "" : ar.a.id; win.appsDelData = true; win.appsAsk = ""; }
+                                        }
+                                        Rectangle {
+                                            id: arTile
+                                            x: 16; anchors.verticalCenter: parent.verticalCenter
+                                            width: 36; height: 36; radius: 10
+                                            color: arImg.status === Image.Ready ? "transparent" : Theme.alpha(Theme.accent, 0.16)
+                                            Text { visible: arImg.status !== Image.Ready; anchors.centerIn: parent; text: ar.a.nombre.slice(0, 1).toUpperCase(); color: Theme.accent; font { family: Theme.ui; pixelSize: Theme.px(15); weight: Font.Bold } }
+                                            Image { id: arImg; anchors.fill: parent; source: Espacio.iconOf(ar.a); sourceSize: Qt.size(72, 72); asynchronous: true; fillMode: Image.PreserveAspectFit }
+                                        }
+                                        Column {
+                                            anchors { left: arTile.right; leftMargin: 14; right: arSizes.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                                            spacing: 4
+                                            Text { width: parent.width; text: ar.a.nombre; elide: Text.ElideRight; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14); weight: ar.open ? Font.DemiBold : Font.Medium } }
+                                            Row {
+                                                spacing: 8
+                                                Rectangle {
+                                                    readonly property color ink: ({ flatpak: Theme.accents[1], sistema: Theme.accents[2], fabricante: win.warnInk })[ar.a.origen] || Theme.dim
+                                                    width: arOrigin.implicitWidth + 14; height: 20; radius: 6
+                                                    color: Theme.alpha(ink, 0.14)
+                                                    Text { id: arOrigin; anchors.centerIn: parent; text: Espacio.originLabel(ar.a); color: parent.ink; font { family: Theme.ui; pixelSize: Theme.px(11.5); weight: Font.DemiBold } }
+                                                }
+                                                Text { anchors.verticalCenter: parent.verticalCenter; text: ar.a.version; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) } }
+                                            }
+                                        }
+                                        Column {
+                                            id: arSizes
+                                            anchors { right: arUse.left; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                                            width: 230; spacing: 2
+                                            Text { width: parent.width; horizontalAlignment: Text.AlignRight; text: Espacio.size(ar.a.bytes + ar.a.datos); color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.DemiBold } }
+                                            Text { width: parent.width; horizontalAlignment: Text.AlignRight; text: ar.a.datos > 0 ? "app " + Espacio.size(ar.a.bytes) + " · datos " + Espacio.size(ar.a.datos) : "sin datos"; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) } }
+                                        }
+                                        Text {
+                                            id: arUse
+                                            anchors { right: arChev.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                                            width: 104; horizontalAlignment: Text.AlignRight
+                                            text: ar.a.ultimoUso ? Espacio.ago(ar.a.ultimoUso) : "—"
+                                            color: ar.stale ? win.warnInk : Theme.dim
+                                            font { family: Theme.ui; pixelSize: Theme.px(12.5) }
+                                        }
+                                        Icon { id: arChev; anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter } width: 14; height: 14; source: Qt.resolvedUrl("icons/chevron.svg"); rotation: ar.open ? -90 : 90; tint: Theme.dim }
+                                    }
+                                    Column {
+                                        id: arMore
+                                        visible: ar.open
+                                        x: 66; y: 60
+                                        width: parent.width - 66 - 16
+                                        spacing: 12
+                                        Text {
+                                            width: parent.width; wrapMode: Text.WordWrap
+                                            text: win.appDetail(ar.a) + (ar.a.usoDe === "datos" ? " El último uso sale de sus archivos: desde ahora lo apunta el lanzador." : "")
+                                            color: Theme.dim; lineHeight: 1.2; font { family: Theme.ui; pixelSize: Theme.px(12.5) }
+                                        }
+                                        Row {
+                                            spacing: 8
+                                            Button {
+                                                text: "Abrir"
+                                                onClicked: Espacio.launch(ar.a)
+                                            }
+                                            Button {
+                                                visible: ar.a.datos > 0 && win.appsAsk !== "reset:" + ar.a.id
+                                                enabled: !Espacio.busy
+                                                text: "Restablecer"
+                                                onClicked: win.appsAsk = "reset:" + ar.a.id
+                                            }
+                                            Button { visible: win.appsAsk === "reset:" + ar.a.id; text: "Cancelar"; onClicked: win.appsAsk = "" }
+                                            Button {
+                                                visible: win.appsAsk === "reset:" + ar.a.id
+                                                warn: true
+                                                text: "Borrar sus datos (" + Espacio.size(ar.a.datos) + ")"
+                                                onClicked: { win.appsAsk = ""; Espacio.reset(ar.a); }
+                                            }
+                                        }
+                                        Text {
+                                            visible: win.appsAsk === "reset:" + ar.a.id
+                                            width: parent.width; wrapMode: Text.WordWrap
+                                            text: "Se borran sus ajustes, sesiones y lo que guarda en su carpeta de datos: empieza como recién instalada. Ciérrala antes."
+                                            color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12.5) }
+                                        }
+                                        Rectangle {
+                                            visible: ar.a.quitable
+                                            width: parent.width; height: 64; radius: 10
+                                            color: Theme.alpha(Theme.text, 0.05)
+                                            Check {
+                                                id: arData
+                                                x: 14; anchors.verticalCenter: parent.verticalCenter
+                                                visible: ar.a.datos > 0
+                                                checked: win.appsDelData
+                                                label: "Borrar también sus datos"
+                                                onToggled: win.appsDelData = !win.appsDelData
+                                            }
+                                            Column {
+                                                anchors { left: arData.visible ? arData.right : parent.left; leftMargin: 14; right: arRemove.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                                                spacing: 2
+                                                Text { width: parent.width; elide: Text.ElideRight; text: ar.a.datos > 0 ? "Borrar también sus datos (" + Espacio.size(ar.a.datos) + ")" : "No guarda datos en tu carpeta"; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13.5); weight: Font.Medium } }
+                                                Text { width: parent.width; elide: Text.ElideRight; text: ar.a.datos > 0 ? "Ajustes, sesiones y caché. Tus documentos no se tocan." : "Al quitarla no queda nada suyo."; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) } }
+                                            }
+                                            Button {
+                                                id: arRemove
+                                                anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                                                warn: true
+                                                enabled: !Espacio.busy
+                                                text: ar.here ? "Quitando…" : "Desinstalar · libera " + Espacio.size(ar.a.bytes + (win.appsDelData ? ar.a.datos : 0))
+                                                onClicked: Espacio.uninstall(ar.a, win.appsDelData && ar.a.datos > 0)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // ── opcionales ──
+                    Column {
+                        visible: win.appsTab === "opcionales"
+                        width: parent.width; spacing: 14
+                        Item {
+                            width: parent.width; height: Math.max(optIntro.implicitHeight, 34)
+                            Text {
+                                id: optIntro
+                                anchors { left: parent.left; right: optSeg.left; rightMargin: 16; verticalCenter: parent.verticalCenter }
+                                wrapMode: Text.WordWrap
+                                text: "Piezas de Blakzen que no todo el mundo necesita. Vienen del repositorio de Blakzen y se actualizan con el sistema."
+                                color: Theme.dim; lineHeight: 1.2; font { family: Theme.ui; pixelSize: Theme.px(13) }
+                            }
+                            Segmented {
+                                id: optSeg
+                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                readonly property int added: Espacio.optional.filter(o => o.anadida).length
+                                options: [{ label: "Todas", value: "todas" }, { label: "Añadidas · " + added, value: "anadidas" },
+                                          { label: "Sin añadir · " + (Espacio.optional.length - added), value: "sin" }]
+                                current: win.optFilter
+                                onPicked: value => win.optFilter = value
+                            }
+                        }
+                        Text {
+                            visible: Espacio.optional.length === 0
+                            text: Espacio.optLoading ? "Buscando…" : "No hay piezas opcionales."
+                            color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
+                        }
+                        Repeater {
+                            model: win.optGroups
+                            Column {
+                                id: og
+                                required property var modelData
+                                width: parent.width; spacing: 8
+                                Label { text: og.modelData.name; topPadding: 0 }
+                                Grid {
+                                    columns: 2; columnSpacing: 10; rowSpacing: 10
+                                    width: parent.width
+                                    Repeater {
+                                        model: og.modelData.items
+                                        Rectangle {
+                                            id: ot
+                                            required property var modelData
+                                            readonly property var o: modelData
+                                            readonly property bool here: Espacio.busy && Espacio.job.key === "opt:" + o.id
+                                            width: (og.width - 10) / 2
+                                            height: Math.max(74, otText.implicitHeight + 24)
+                                            radius: 12
+                                            color: Theme.alpha(Theme.text, Theme.light ? 0.035 : 0.04)
+                                            Rectangle {
+                                                id: otIcon
+                                                x: 14; anchors.verticalCenter: parent.verticalCenter
+                                                width: 34; height: 34; radius: 10
+                                                color: Theme.alpha(Theme.text, 0.06)
+                                                Icon { anchors.centerIn: parent; width: 18; height: 18; source: Qt.resolvedUrl("icons/" + (ot.o.icono || "apps") + ".svg"); tint: Theme.text }
+                                            }
+                                            Column {
+                                                id: otText
+                                                anchors { left: otIcon.right; leftMargin: 12; right: otSide.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                                                spacing: 2
+                                                Text { width: parent.width; wrapMode: Text.WordWrap; text: ot.o.nombre; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13.5); weight: Font.DemiBold } }
+                                                Text { width: parent.width; wrapMode: Text.WordWrap; text: ot.o.desc; color: Theme.dim; lineHeight: 1.15; font { family: Theme.ui; pixelSize: Theme.px(12) } }
+                                            }
+                                            Row {
+                                                id: otSide
+                                                anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                                                spacing: 8
+                                                Text {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    visible: ot.here || ot.o.anadida || ot.o.descarga > 0
+                                                    text: ot.here ? "…" : ot.o.anadida ? "✓ Añadida" : Espacio.size(ot.o.descarga)
+                                                    color: ot.o.anadida && !ot.here ? Theme.accent : Theme.dim
+                                                    font { family: Theme.ui; pixelSize: Theme.px(12.5); weight: ot.o.anadida ? Font.DemiBold : Font.Normal }
+                                                }
+                                                Button {
+                                                    width: Math.max(76, implicitWidth)
+                                                    visible: !ot.here
+                                                    enabled: !Espacio.busy
+                                                    text: ot.o.seccion ? (ot.o.anadida ? "Ver" : "Instalar") : ot.o.anadida ? "Quitar" : "Añadir"
+                                                    onClicked: ot.o.seccion ? win.open(ot.o.seccion) : Espacio.setOptional(ot.o, !ot.o.anadida)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // ── almacenamiento: los discos y el del sistema por categorías ──
+                    Column {
+                        visible: win.appsTab === "almacenamiento" && Espacio.folder === ""
+                        width: parent.width; spacing: 16
+                        Row {
+                            spacing: 10
+                            Repeater {
+                                model: Espacio.disks
+                                Rectangle {
+                                    id: dk
+                                    required property var modelData
+                                    readonly property bool sys: modelData.tipo === "sistema"
+                                    width: Math.min(280, (page.width - 10 * (Espacio.disks.length - 1)) / Math.max(1, Espacio.disks.length))
+                                    height: 82; radius: 12
+                                    color: sys ? Theme.alpha(Theme.accent, 0.10) : dkArea.containsMouse ? Theme.hover : Theme.alpha(Theme.text, 0.04)
+                                    border { width: sys ? 1 : 0; color: Theme.alpha(Theme.accent, 0.35) }
+                                    activeFocusOnTab: !sys
+                                    Accessible.role: Accessible.Button
+                                    Accessible.name: modelData.nombre + ", " + Espacio.size(modelData.libre) + " libres de " + Espacio.size(modelData.total)
+                                    Accessible.onPressAction: dkArea.clicked(null)
+                                    Keys.onReturnPressed: dkArea.clicked(null)
+                                    FocusRing {}
+                                    Column {
+                                        anchors { fill: parent; margins: 14 }
+                                        spacing: 8
+                                        Row {
+                                            spacing: 8
+                                            Icon { width: 16; height: 16; source: Qt.resolvedUrl("icons/" + (dk.modelData.tipo === "usb" ? "usb" : "disk") + ".svg"); tint: dk.sys ? Theme.accent : Theme.text }
+                                            Text { text: dk.modelData.nombre; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13.5); weight: Font.DemiBold } }
+                                        }
+                                        Rectangle {
+                                            width: parent.width; height: 6; radius: 3; color: Theme.alpha(Theme.text, 0.1)
+                                            Rectangle { width: parent.width * Math.min(1, dk.modelData.usado / Math.max(1, dk.modelData.total)); height: parent.height; radius: 3
+                                                        color: dk.modelData.libre / Math.max(1, dk.modelData.total) < 0.1 ? win.bad : dk.sys ? Theme.accent : Theme.text }
+                                        }
+                                        Text {
+                                            width: parent.width; elide: Text.ElideRight
+                                            text: Espacio.size(dk.modelData.usado) + " de " + Espacio.size(dk.modelData.total) + (dk.modelData.modelo ? " · " + dk.modelData.modelo : "")
+                                            color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) }
+                                        }
+                                    }
+                                    MouseArea { id: dkArea; anchors.fill: parent; hoverEnabled: !dk.sys; cursorShape: dk.sys ? Qt.ArrowCursor : Qt.PointingHandCursor
+                                                onClicked: if (!dk.sys) Espacio.openFolder(dk.modelData.montaje, false) }
+                                }
+                            }
+                        }
+                        Text {
+                            visible: !Espacio.measure
+                            text: Espacio.measuring ? Espacio.phase + " La primera vez tarda un poco." : ""
+                            color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13.5) }
+                        }
                         Column {
-                            id: kind
-                            required property var modelData
-                            readonly property var choice: win.appChoices[modelData.key] || { current: "", apps: [] }
-                            width: parent.width; spacing: 8
-                            Label { text: kind.modelData.name }
+                            visible: !!Espacio.measure
+                            width: parent.width; spacing: 10
+                            Item {
+                                width: parent.width; height: freeText.implicitHeight
+                                Text {
+                                    id: freeText
+                                    text: Espacio.measure ? Espacio.size(Espacio.measure.libre) + " libres" : ""
+                                    color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(26); weight: Font.DemiBold }
+                                }
+                                Text {
+                                    anchors { left: freeText.right; leftMargin: 12; baseline: freeText.baseline }
+                                    text: Espacio.measure ? "de " + Espacio.size(Espacio.measure.total) + " en el disco del sistema" : ""
+                                    color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
+                                }
+                                Row {
+                                    anchors { right: parent.right; verticalCenter: freeText.verticalCenter }
+                                    spacing: 8
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: Espacio.measuring ? Espacio.phase : Espacio.measure ? "Medido " + Espacio.since(Espacio.measure.t) : ""
+                                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) }
+                                    }
+                                    Button { text: "Volver a medir"; enabled: !Espacio.measuring; onClicked: Espacio.readMeasure(true) }
+                                }
+                            }
+                            // la barra: cada grupo con su color, sobre el total del disco
+                            Rectangle {
+                                width: parent.width; height: 14; radius: 7
+                                color: Theme.alpha(Theme.text, 0.08)
+                                clip: true
+                                Row {
+                                    height: parent.height; spacing: 2
+                                    Repeater {
+                                        model: win.catGroups
+                                        Rectangle {
+                                            required property var modelData
+                                            readonly property real part: win.groupBytes(modelData.key) / win.catScale
+                                            visible: part > 0.002
+                                            width: Math.max(2, (page.width - 12) * part); height: parent.height
+                                            color: win.groupColor(modelData.key)
+                                        }
+                                    }
+                                }
+                            }
+                            Flow {
+                                width: parent.width; spacing: 16
+                                Repeater {
+                                    model: win.catGroups.filter(g => win.groupBytes(g.key) > 0)
+                                    Row {
+                                        required property var modelData
+                                        spacing: 6
+                                        Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 8; height: 8; radius: 4; color: win.groupColor(parent.modelData.key) }
+                                        Text { text: parent.modelData.name; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) } }
+                                    }
+                                }
+                            }
+                        }
+                        Rectangle {
+                            visible: Espacio.cleanable >= 1e8
+                            width: parent.width; height: 48; radius: 10
+                            color: Theme.alpha(win.warnInk, 0.10)
+                            Icon { id: freeIcon; x: 14; anchors.verticalCenter: parent.verticalCenter; width: 16; height: 16; source: Qt.resolvedUrl("icons/sparkle.svg"); tint: win.warnInk }
+                            Text {
+                                anchors { left: freeIcon.right; leftMargin: 10; right: freeBtn.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                                elide: Text.ElideRight; textFormat: Text.StyledText
+                                text: "<b>Puedes liberar " + Espacio.size(Espacio.cleanable) + "</b> en cachés, papelera, copias viejas y restos de apps."
+                                color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13.5) }
+                            }
+                            Button { id: freeBtn; anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } text: "Ir a Limpieza"; onClicked: win.appsTab = "limpieza" }
+                        }
+                        Row {
+                            visible: !!Espacio.measure
+                            width: parent.width; spacing: 10
+                            Repeater {
+                                model: {
+                                    const c = Espacio.measure ? Espacio.measure.categorias : [];
+                                    const h = Math.ceil(c.length / 2);
+                                    return [c.slice(0, h), c.slice(h)];
+                                }
+                                Card {
+                                    id: catCol
+                                    required property var modelData
+                                    width: (page.width - 10) / 2
+                                    Repeater {
+                                        model: catCol.modelData
+                                        Item {
+                                            id: cr
+                                            required property var modelData
+                                            required property int index
+                                            readonly property real max: Espacio.measure.categorias.length ? Espacio.measure.categorias[0].bytes : 1
+                                            width: parent.width; height: 54
+                                            activeFocusOnTab: true
+                                            Accessible.role: Accessible.Button
+                                            Accessible.name: modelData.nombre + ", " + Espacio.size(modelData.bytes)
+                                            Accessible.onPressAction: win.openCategory(modelData)
+                                            Keys.onReturnPressed: win.openCategory(modelData)
+                                            FocusRing { anchors.margins: 1 }
+                                            Rectangle { anchors.fill: parent; radius: 12; color: crArea.containsMouse ? Theme.hover : "transparent" }
+                                            Divider { visible: cr.index > 0 && !crArea.containsMouse }
+                                            Icon { id: crIcon; x: 14; anchors.verticalCenter: parent.verticalCenter; width: 16; height: 16; source: Qt.resolvedUrl("icons/" + win.catIcon(cr.modelData.key) + ".svg"); tint: win.groupColor(cr.modelData.grupo) }
+                                            Column {
+                                                anchors { left: crIcon.right; leftMargin: 12; right: crChev.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                                                spacing: 5
+                                                Item {
+                                                    width: parent.width; height: crName.implicitHeight
+                                                    Text { id: crName; text: cr.modelData.nombre; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13.5); weight: Font.Medium } }
+                                                    Text { anchors.right: parent.right; text: Espacio.size(cr.modelData.bytes); color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.DemiBold } }
+                                                }
+                                                Rectangle {
+                                                    width: parent.width; height: 4; radius: 2; color: Theme.alpha(Theme.text, 0.07)
+                                                    Rectangle { width: Math.max(3, parent.width * cr.modelData.bytes / Math.max(1, cr.max)); height: 4; radius: 2; color: win.groupColor(cr.modelData.grupo) }
+                                                }
+                                            }
+                                            Icon { id: crChev; anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } width: 13; height: 13; source: Qt.resolvedUrl("icons/chevron.svg"); tint: Theme.dim
+                                                   visible: cr.modelData.carpeta !== "" || ["apps", "datos", "copias", "paquetes"].indexOf(cr.modelData.key) >= 0 }
+                                            MouseArea { id: crArea; anchors.fill: parent; hoverEnabled: true; cursorShape: crChev.visible ? Qt.PointingHandCursor : Qt.ArrowCursor; onClicked: if (crChev.visible) win.openCategory(cr.modelData) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Text {
+                            visible: !!Espacio.measure
+                            width: parent.width; wrapMode: Text.WordWrap
+                            text: "Las cifras son lo que ocupan los archivos. El disco comprime parte de ellos, así que pueden sumar algo más que lo usado."
+                            color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) }
+                        }
+                    }
+
+                    // ── almacenamiento: dentro de una carpeta ──
+                    Column {
+                        visible: win.appsTab === "almacenamiento" && Espacio.folder !== ""
+                        width: parent.width; spacing: 14
+                        Item {
+                            width: parent.width; height: 34
+                            Rectangle {
+                                id: fBack
+                                width: 34; height: 34; radius: 9
+                                color: fBackArea.containsMouse ? Theme.alpha(Theme.text, 0.14) : Theme.alpha(Theme.text, 0.07)
+                                activeFocusOnTab: true
+                                Accessible.role: Accessible.Button
+                                Accessible.name: "Volver"
+                                Accessible.onPressAction: Espacio.folderBack()
+                                Keys.onReturnPressed: Espacio.folderBack()
+                                FocusRing {}
+                                Icon { anchors.centerIn: parent; width: 15; height: 15; source: Qt.resolvedUrl("icons/chevron.svg"); rotation: 180; tint: Theme.text }
+                                MouseArea { id: fBackArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Espacio.folderBack() }
+                            }
+                            Text {
+                                anchors { left: fBack.right; leftMargin: 12; right: fTools.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                                elide: Text.ElideMiddle; textFormat: Text.StyledText
+                                text: win.prettyPath(Espacio.folder) + (Espacio.folderData && !Espacio.folderData.error ? "  <font color=\"" + Theme.dim + "\">" + Espacio.size(Espacio.folderData.total) + "</font>" : "")
+                                color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.DemiBold }
+                            }
+                            Row {
+                                id: fTools
+                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                spacing: 10
+                                Text { anchors.verticalCenter: parent.verticalCenter; text: "Carpetas ocultas"; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12.5) } }
+                                Switch { anchors.verticalCenter: parent.verticalCenter; label: "Carpetas ocultas"; checked: win.folderHidden; onToggled: win.folderHidden = !win.folderHidden }
+                                Button { text: "Abrir en Archivos"; onClicked: Quickshell.execDetached(["gio", "open", Espacio.folder]) }
+                            }
+                        }
+                        Text {
+                            visible: !Espacio.folderData || !!Espacio.folderData.error
+                            text: !Espacio.folderData ? "Midiendo…" : Espacio.folderData.error === "Sin permiso" ? "No tienes permiso para ver lo que hay aquí." : "Esta carpeta ya no existe."
+                            color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13.5) }
+                        }
+                        Row {
+                            visible: !!Espacio.folderData && !Espacio.folderData.error
+                            width: parent.width; spacing: 14
+                            Card {
+                                id: fList
+                                width: parent.width - fSide.width - 14
+                                readonly property var kids: Espacio.folderData && Espacio.folderData.hijos ? Espacio.folderData.hijos.filter(k => win.folderHidden || !k.oculta) : []
+                                readonly property real max: kids.length ? kids[0].bytes : 1
+                                Repeater {
+                                    model: fList.kids
+                                    Item {
+                                        id: fr
+                                        required property var modelData
+                                        required property int index
+                                        readonly property bool asking: win.appsAsk === "trash:" + modelData.ruta
+                                        width: parent.width; height: 54
+                                        Rectangle { anchors.fill: parent; radius: 12; color: frArea.containsMouse || fr.asking ? Theme.hover : "transparent" }
+                                        Divider { visible: fr.index > 0 && !frArea.containsMouse && !fr.asking }
+                                        MouseArea {
+                                            id: frArea
+                                            anchors.fill: parent; hoverEnabled: true
+                                            cursorShape: fr.modelData.carpeta ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                            onClicked: if (fr.modelData.carpeta) Espacio.openFolder(fr.modelData.ruta, true)
+                                        }
+                                        Icon { id: frIcon; x: 14; anchors.verticalCenter: parent.verticalCenter; width: 17; height: 17; source: Qt.resolvedUrl("icons/" + (fr.modelData.carpeta ? "folder" : "document") + ".svg"); tint: fr.modelData.carpeta ? Theme.accents[1] : Theme.dim }
+                                        Column {
+                                            anchors { left: frIcon.right; leftMargin: 12; right: frTail.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                                            spacing: 5
+                                            Item {
+                                                width: parent.width; height: frName.implicitHeight
+                                                Text {
+                                                    id: frName
+                                                    width: Math.min(implicitWidth, parent.width - frSize.implicitWidth - 16)
+                                                    elide: Text.ElideRight
+                                                    text: fr.modelData.amigable || fr.modelData.nombre
+                                                    color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13.5); weight: Font.Medium }
+                                                }
+                                                Text {
+                                                    anchors { left: frName.right; leftMargin: 8; right: frSize.left; rightMargin: 8; baseline: frName.baseline }
+                                                    visible: fr.modelData.amigable !== ""
+                                                    elide: Text.ElideRight
+                                                    text: fr.modelData.nombre
+                                                    color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) }
+                                                }
+                                                Text { id: frSize; anchors.right: parent.right; text: Espacio.size(fr.modelData.bytes); color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.DemiBold } }
+                                            }
+                                            Rectangle {
+                                                width: parent.width; height: 4; radius: 2; color: Theme.alpha(Theme.text, 0.07)
+                                                Rectangle { width: Math.max(3, parent.width * fr.modelData.bytes / Math.max(1, fList.max)); height: 4; radius: 2; color: fr.modelData.carpeta ? Theme.accents[1] : Theme.dim }
+                                            }
+                                        }
+                                        // al pasar por encima: abrir y a la papelera (pide confirmarlo)
+                                        Row {
+                                            id: frTail
+                                            anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                                            spacing: 2
+                                            readonly property bool show: frArea.containsMouse || fr.asking || frOpenArea.containsMouse || frTrashArea.containsMouse
+                                            Rectangle {
+                                                visible: !fr.asking
+                                                width: 30; height: 30; radius: 8
+                                                opacity: frTail.show ? 1 : 0
+                                                color: frOpenArea.containsMouse ? Theme.alpha(Theme.text, 0.12) : "transparent"
+                                                Accessible.role: Accessible.Button
+                                                Accessible.name: "Abrir " + fr.modelData.nombre
+                                                Icon { anchors.centerIn: parent; width: 15; height: 15; source: Qt.resolvedUrl("icons/folder.svg"); tint: Theme.text }
+                                                MouseArea { id: frOpenArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                            onClicked: Quickshell.execDetached(["gio", "open", fr.modelData.carpeta ? fr.modelData.ruta : Espacio.folder]) }
+                                            }
+                                            Rectangle {
+                                                visible: !fr.asking
+                                                width: 30; height: 30; radius: 8
+                                                opacity: frTail.show ? 1 : 0
+                                                color: frTrashArea.containsMouse ? Theme.alpha(win.warnInk, 0.18) : "transparent"
+                                                Accessible.role: Accessible.Button
+                                                Accessible.name: "Mandar " + fr.modelData.nombre + " a la papelera"
+                                                Icon { anchors.centerIn: parent; width: 15; height: 15; source: Qt.resolvedUrl("icons/trash.svg"); tint: frTrashArea.containsMouse ? win.warnInk : Theme.text }
+                                                MouseArea { id: frTrashArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.appsAsk = "trash:" + fr.modelData.ruta }
+                                            }
+                                            Button { visible: fr.asking; text: "Cancelar"; onClicked: win.appsAsk = "" }
+                                            Button { visible: fr.asking; warn: true; text: "A la papelera"; enabled: !Espacio.busy; onClicked: { win.appsAsk = ""; Espacio.trash(fr.modelData.ruta); } }
+                                        }
+                                    }
+                                }
+                                Setting {
+                                    visible: !!Espacio.folderData && !!Espacio.folderData.sueltos && Espacio.folderData.sueltos.n > 0
+                                    first: fList.kids.length === 0
+                                    title: Espacio.folderData && Espacio.folderData.sueltos ? (Espacio.folderData.sueltos.n === 1 ? "Otro archivo" : "Otros " + Espacio.folderData.sueltos.n + " archivos más pequeños") : ""
+                                    Value { text: Espacio.folderData && Espacio.folderData.sueltos ? Espacio.size(Espacio.folderData.sueltos.bytes) : "" }
+                                }
+                            }
+                            Column {
+                                id: fSide
+                                width: 280; spacing: 10
+                                Label { text: "Archivos más grandes"; topPadding: 0; visible: fBig.count > 0 }
+                                Card {
+                                    visible: fBig.count > 0
+                                    Repeater {
+                                        id: fBig
+                                        model: Espacio.folderData && Espacio.folderData.grandes ? Espacio.folderData.grandes : []
+                                        Item {
+                                            id: fb
+                                            required property var modelData
+                                            required property int index
+                                            width: parent.width; height: 52
+                                            Rectangle { anchors.fill: parent; radius: 12; color: fbArea.containsMouse ? Theme.hover : "transparent" }
+                                            Divider { visible: fb.index > 0 && !fbArea.containsMouse }
+                                            Column {
+                                                anchors { left: parent.left; leftMargin: 14; right: fbSize.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                                                spacing: 1
+                                                Text { width: parent.width; elide: Text.ElideMiddle; text: fb.modelData.ruta.split("/").pop(); color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.Medium } }
+                                                Text { width: parent.width; elide: Text.ElideMiddle; text: win.prettyPath(fb.modelData.ruta.split("/").slice(0, -1).join("/")) + " · " + Espacio.ago(fb.modelData.mtime).toLowerCase(); color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(11.5) } }
+                                            }
+                                            Text { id: fbSize; anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } text: Espacio.size(fb.modelData.bytes); color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(12.5); weight: Font.DemiBold } }
+                                            MouseArea { id: fbArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                        onClicked: Quickshell.execDetached(["gio", "open", fb.modelData.ruta.split("/").slice(0, -1).join("/")]) }
+                                        }
+                                    }
+                                }
+                                Rectangle {
+                                    readonly property real old: Espacio.measure ? Espacio.measure.descargasViejas : 0
+                                    visible: old >= 1e9 && Espacio.folder === win.home
+                                    width: parent.width; height: oldCol.implicitHeight + 24; radius: 12
+                                    color: Theme.alpha(win.warnInk, 0.10)
+                                    Column {
+                                        id: oldCol
+                                        x: 14; y: 12; width: parent.width - 28; spacing: 8
+                                        Text { text: "Descargas olvidadas"; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.DemiBold } }
+                                        Text { width: parent.width; wrapMode: Text.WordWrap; text: Espacio.size(parent.parent.old) + " llevan más de 6 meses sin abrirse. Revísalas: no se borran solas."; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) } }
+                                        Button { text: "Revisar"; onClicked: { const d = (Espacio.measure.categorias.find(c => c.key === "descargas") || {}).carpeta; if (d) Espacio.openFolder(d, true); } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // ── limpieza ──
+                    Column {
+                        visible: win.appsTab === "limpieza"
+                        width: parent.width; spacing: 14
+                        Segmented {
+                            options: [{ label: "Ahora", value: "ahora" }, { label: "Automática", value: "auto" }]
+                            current: win.cleanTab
+                            onPicked: value => win.cleanTab = value
+                        }
+                        Column {
+                            visible: win.cleanTab === "ahora"
+                            width: parent.width; spacing: 12
+                            Rectangle {
+                                width: parent.width; height: 70; radius: 12
+                                color: Theme.alpha(Theme.text, Theme.light ? 0.035 : 0.04)
+                                Column {
+                                    anchors { left: parent.left; leftMargin: 16; right: cleanBtn.left; rightMargin: 16; verticalCenter: parent.verticalCenter }
+                                    spacing: 8
+                                    Text {
+                                        width: parent.width; elide: Text.ElideRight; textFormat: Text.StyledText
+                                        text: Espacio.cleanLoading && !Espacio.cleanItems.length ? "Mirando qué se puede limpiar…"
+                                            : "Elegido <b>" + Espacio.size(Espacio.cleanPicked) + "</b> de " + Espacio.size(Espacio.cleanable) + " que se pueden liberar"
+                                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13.5) }
+                                    }
+                                    Rectangle {
+                                        width: parent.width; height: 6; radius: 3; color: Theme.alpha(Theme.text, 0.08)
+                                        Rectangle { width: parent.width * (Espacio.cleanable ? Espacio.cleanPicked / Espacio.cleanable : 0); height: 6; radius: 3; color: win.warnInk }
+                                    }
+                                }
+                                Button {
+                                    id: cleanBtn
+                                    anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
+                                    primary: true
+                                    enabled: Espacio.cleanPicked > 0 && !Espacio.busy
+                                    text: Espacio.busy && Espacio.job.key === "limpieza" ? "Limpiando…" : "Liberar " + Espacio.size(Espacio.cleanPicked)
+                                    onClicked: Espacio.cleanNow()
+                                }
+                            }
+                            Card {
+                                Repeater {
+                                    model: Espacio.cleanItems
+                                    Item {
+                                        id: ci
+                                        required property var modelData
+                                        required property int index
+                                        readonly property bool none: modelData.bytes <= 0
+                                        width: parent.width; height: 56
+                                        opacity: none ? 0.55 : 1
+                                        Divider { visible: ci.index > 0 }
+                                        Check {
+                                            id: ciCheck
+                                            x: 16; anchors.verticalCenter: parent.verticalCenter
+                                            enabled: !ci.none
+                                            checked: Espacio.picked(ci.modelData)
+                                            label: ci.modelData.nombre + ", " + Espacio.size(ci.modelData.bytes)
+                                            onToggled: Espacio.pick(ci.modelData.key, !checked)
+                                        }
+                                        Column {
+                                            anchors { left: ciCheck.right; leftMargin: 14; right: ciLock.visible ? ciLock.left : ciSize.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                                            spacing: 2
+                                            Text { width: parent.width; elide: Text.ElideRight; text: ci.modelData.nombre; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13.5); weight: Font.Medium } }
+                                            Text { width: parent.width; elide: Text.ElideRight; text: ci.modelData.detalle; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) } }
+                                        }
+                                        Row {
+                                            id: ciLock
+                                            visible: !!ci.modelData.pide && !ci.none
+                                            anchors { right: ciSize.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                                            spacing: 4
+                                            Icon { anchors.verticalCenter: parent.verticalCenter; width: 13; height: 13; source: Qt.resolvedUrl("icons/lock.svg"); tint: Theme.dim }
+                                            Text { text: "Contraseña"; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(11.5) } }
+                                        }
+                                        Text {
+                                            id: ciSize
+                                            anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
+                                            width: 80; horizontalAlignment: Text.AlignRight
+                                            text: ci.modelData.key === "copias" && ci.modelData.medido === false ? "Sin medir" : Espacio.size(ci.modelData.bytes)
+                                            color: Espacio.picked(ci.modelData) ? Theme.text : Theme.dim
+                                            font { family: Theme.ui; pixelSize: Theme.px(13.5); weight: Font.DemiBold }
+                                        }
+                                        MouseArea { anchors { fill: parent; leftMargin: 50 } enabled: !ci.none; cursorShape: Qt.PointingHandCursor; onClicked: Espacio.pick(ci.modelData.key, !Espacio.picked(ci.modelData)) }
+                                    }
+                                }
+                            }
+                            Text {
+                                width: parent.width; wrapMode: Text.WordWrap
+                                text: "Lo de la caché que se haya usado en los últimos minutos se queda, para no estropear las apps abiertas. Las copias del sistema y los paquetes piden tu contraseña."
+                                color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) }
+                            }
+                        }
+                        Column {
+                            visible: win.cleanTab === "auto"
+                            width: parent.width; spacing: 12
                             Card {
                                 Setting {
-                                    visible: kind.choice.apps.length === 0
                                     first: true
-                                    title: "Ninguna app instalada"
-                                    subtitle: "Cuando instales una que sepa abrirlo, aparecerá aquí."
+                                    title: "Limpieza automática"
+                                    subtitle: !Prefs.data.limpiezaAuto ? "Apagada: el espacio solo se libera cuando lo hagas tú."
+                                        : Espacio.autoHistory.length ? "La última, " + Espacio.ago(Espacio.autoHistory[0].t).toLowerCase() + ": liberó " + Espacio.size(Espacio.autoHistory[0].bytes) + "."
+                                          + (Espacio.autoHistory.length > 1 ? " Antes, " + Espacio.autoHistory.slice(1, 3).map(h => Espacio.size(h.bytes) + " " + Espacio.ago(h.t).toLowerCase()).join(" y ") + "." : "")
+                                        : "Cada semana, o antes si falta sitio. Con prioridad baja y solo con el equipo enchufado."
+                                    Switch { checked: Prefs.data.limpiezaAuto; onToggled: Espacio.setAuto(!Prefs.data.limpiezaAuto) }
                                 }
-                                Repeater {
-                                    model: kind.choice.apps
-                                    Option {
-                                        required property string modelData
-                                        required property int index
-                                        first: index === 0
-                                        title: win.appName(modelData)
-                                        selected: modelData === kind.choice.current
-                                        onPicked: win.setDefault(kind.modelData, modelData)
+                            }
+                            Card {
+                                enabled: Prefs.data.limpiezaAuto
+                                opacity: enabled ? 1 : 0.5
+                                Setting {
+                                    first: true
+                                    title: "Papelera"
+                                    subtitle: "Lo que lleve en ella más de ese tiempo."
+                                    Segmented {
+                                        options: [{ label: "15 días", value: 15 }, { label: "30 días", value: 30 }, { label: "60 días", value: 60 }, { label: "Nunca", value: 0 }]
+                                        current: Prefs.data.limpiezaPapelera
+                                        onPicked: value => Prefs.data.limpiezaPapelera = value
+                                    }
+                                }
+                                Setting {
+                                    title: "Caché de apps"
+                                    subtitle: "Lo que las apps no usen en ese tiempo."
+                                    Segmented {
+                                        options: [{ label: "30 días", value: 30 }, { label: "60 días", value: 60 }, { label: "90 días", value: 90 }, { label: "Nunca", value: 0 }]
+                                        current: Prefs.data.limpiezaCache
+                                        onPicked: value => Prefs.data.limpiezaCache = value
+                                    }
+                                }
+                                Setting {
+                                    title: "Descargas"
+                                    subtitle: "Lo que no hayas abierto en ese tiempo. Se borra del todo, sin pasar por la papelera."
+                                    Segmented {
+                                        options: [{ label: "Nunca", value: 0 }, { label: "90 días", value: 90 }, { label: "180 días", value: 180 }]
+                                        current: Prefs.data.limpiezaDescargas
+                                        onPicked: value => Prefs.data.limpiezaDescargas = value
+                                    }
+                                }
+                                Setting {
+                                    title: "Restos de apps desinstaladas"
+                                    subtitle: "Los datos que dejan las apps Flatpak que quitas."
+                                    Segmented {
+                                        options: [{ label: "Al mes", value: 30 }, { label: "Nunca", value: 0 }]
+                                        current: Prefs.data.limpiezaRestos
+                                        onPicked: value => Prefs.data.limpiezaRestos = value
+                                    }
+                                }
+                                Setting {
+                                    title: "Del sistema"
+                                    subtitle: "Cada semana: la caché de paquetes (deja la última versión de cada uno), los registros de más de un mes y los informes de fallos viejos. Las copias del sistema siguen su regla: se guardan las 8 últimas automáticas."
+                                }
+                            }
+                            Card {
+                                Setting {
+                                    first: true
+                                    title: "Avisar con poco espacio"
+                                    subtitle: "Cuando a un disco le quede menos del 10 % libre. Como mucho, una vez al día."
+                                    Switch { checked: Prefs.data.avisoEspacio; onToggled: Prefs.data.avisoEspacio = !Prefs.data.avisoEspacio }
+                                }
+                            }
+                        }
+                    }
+
+                    // ── apps por defecto ──
+                    Column {
+                        visible: win.appsTab === "defecto"
+                        width: parent.width; spacing: 12
+                        Text { text: "Con qué app se abre cada cosa: enlaces, carpetas, fotos, vídeos…"; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) } }
+                        Repeater {
+                            model: win.appKinds
+                            Column {
+                                id: kind
+                                required property var modelData
+                                readonly property var choice: win.appChoices[modelData.key] || { current: "", apps: [] }
+                                width: parent.width; spacing: 8
+                                Label { text: kind.modelData.name }
+                                Card {
+                                    Setting {
+                                        visible: kind.choice.apps.length === 0
+                                        first: true
+                                        title: "Ninguna app instalada"
+                                        subtitle: "Cuando instales una que sepa abrirlo, aparecerá aquí."
+                                    }
+                                    Repeater {
+                                        model: kind.choice.apps
+                                        Option {
+                                            required property string modelData
+                                            required property int index
+                                            first: index === 0
+                                            title: win.appName(modelData)
+                                            selected: modelData === kind.choice.current
+                                            onPicked: win.setDefault(kind.modelData, modelData)
+                                        }
                                     }
                                 }
                             }

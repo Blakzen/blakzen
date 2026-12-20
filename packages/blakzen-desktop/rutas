@@ -39,3 +39,12 @@ usr/lib/systemd/system/multi-user.target.wants/bzn-energia.service
 usr/lib/systemd/system/bluetooth.service.d/blakzen.conf
 # carpeta donde cada sesión deja su aspecto (fondo, modo, acento) a la vista de la pantalla de inicio
 usr/lib/tmpfiles.d/blakzen-aspecto.conf
+# limpieza automática (bzn-espacio): la del sistema, a diario, y la de cada cuenta con el aviso de poco espacio
+usr/lib/systemd/system/bzn-limpieza.service
+usr/lib/systemd/system/bzn-limpieza.timer
+usr/lib/systemd/system/timers.target.wants/bzn-limpieza.timer
+usr/lib/systemd/user/bzn-limpieza.service
+usr/lib/systemd/user/bzn-limpieza.timer
+usr/lib/systemd/user/timers.target.wants/bzn-limpieza.timer
+# limpiar cachés y registros desde Ajustes sin pedir la contraseña (lo demás la pide)
+usr/share/polkit-1/rules.d/50-blakzen-espacio.rules

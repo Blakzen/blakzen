@@ -121,6 +121,13 @@ Singleton {
             property bool updatesAuto: true
             property real updatesPausedUntil: 0
             property string updatesNotified: ""
+            // limpieza automática (bzn-espacio auto, que lee este archivo): días que se deja cada cosa, 0 = nunca
+            property bool limpiezaAuto: true
+            property int limpiezaPapelera: 30
+            property int limpiezaCache: 60
+            property int limpiezaDescargas: 0
+            property int limpiezaRestos: 30
+            property bool avisoEspacio: true
             // encuesta de hardware (Ajustes › Sistema): último envío (ms), si recordarla cada 6 meses
             // y cuándo se recordó por última vez
             property real surveyLast: 0

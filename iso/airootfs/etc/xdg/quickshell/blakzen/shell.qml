@@ -32,6 +32,9 @@ ShellRoot {
         Proc.app("start", "bloqueo");
         Proc.app("start", "menu");
         Quickshell.execDetached(["sh", "-c", "command -v bzn-escritorio >/dev/null && exec bzn-escritorio"]);
+        // la limpieza automática y el aviso de poco espacio: ya va activada en el paquete, pero tras una
+        // actualización empezaría solo al volver a entrar
+        Quickshell.execDetached(["systemctl", "--user", "start", "bzn-limpieza.timer"]);
     }
     Connections { target: A11y; function onNotice(icon, value, label) { osd.show(icon, value, label); } }
     Auth {}

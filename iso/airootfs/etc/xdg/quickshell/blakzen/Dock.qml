@@ -141,6 +141,33 @@ Singleton {
         u[id] = (u[id] || 0) + 1;
         uses = u;
         usesFile.setText(JSON.stringify(u));
+        // cuándo se abrió por última vez (Ajustes › Apps y almacenamiento; no sale del equipo)
+        let l = {};
+        try { l = JSON.parse(lastFile.text()) || {}; } catch (e) {}
+        l[id] = Math.round(Date.now() / 1000);
+        lastFile.setText(JSON.stringify(l));
+    }
+    // y las apps con ventana abierta, una vez por minuto (solo el escritorio): así cuenta también
+    // lo que se abre desde un enlace, la terminal o Archivos
+    Timer {
+        running: Proc.core; interval: 60000; repeat: true; triggeredOnStart: true
+        onTriggered: {
+            const ids = Object.keys(dock.windows).filter(id => !/^(blakzen-|bzn-)/.test(id));
+            if (!ids.length) return;
+            let l = {};
+            try { l = JSON.parse(lastFile.text()) || {}; } catch (e) {}
+            const t = Math.round(Date.now() / 1000);
+            for (const id of ids) { const e = dock.entry(id); l[e ? e.id : id] = t; }
+            lastFile.setText(JSON.stringify(l));
+        }
+    }
+    FileView {
+        id: lastFile
+        path: Prefs.dir + "/ultimo-uso.json"
+        printErrors: false
+        watchChanges: true
+        onFileChanged: reload()
+        blockLoading: true
     }
     // las seis que más se abren; hasta que haya costumbre, las ancladas y las de casa
     readonly property var suggested: {
