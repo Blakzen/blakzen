@@ -6,7 +6,7 @@ pkgname=blakzen-hyprbars
 _hyprland=0.57.2
 _commit=2e03a09a92ba8b0adcd2840a69d84ffc2174b886
 pkgver=$_hyprland
-pkgrel=6
+pkgrel=7
 pkgdesc='Barras de título para las ventanas de Blakzen (hyprbars)'
 arch=(x86_64)
 url='https://github.com/hyprwm/hyprland-plugins'
@@ -27,6 +27,7 @@ prepare() {
 	# el título se redibuje al cambiar su color (modo claro/oscuro), y
 	# el mosaico de Blakzen coloque la ventana igual que al arrastrarla con Super
 	# clear_buttons(): quita los botones para volver a ponerlos con los colores del modo (windows.lua)
+	# hyprbars:force_bar: barra también en las apps sin decoración que no dibujan botones (TailRemote)
 	git -C hp apply "$srcdir/blakzen.patch"
 }
 

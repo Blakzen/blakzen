@@ -969,7 +969,7 @@ FloatingWindow {
     property string backupConfirm: ""      // disco que se va a borrar, pendiente de confirmar
     property string backupNote: ""
     // iconos de segundo plano para Ajustes › Apariencia: las apps de la bandeja abiertas, las que
-    // se dejaron de mostrar alguna vez y Tailscale. Primero las de la barra, en su orden (el mismo
+    // se dejaron de mostrar alguna vez, Tailscale y TailRemote. Primero las de la barra, en su orden (el mismo
     // que en la barra), luego las de ^ y al final las que no se muestran
     readonly property var trayApps: {
         const out = {}, hidden = Prefs.data.trayHidden || {};
@@ -979,6 +979,7 @@ FloatingWindow {
             if (!out[k]) out[k] = { key: k, name: i.title || i.tooltipTitle || i.id || "App", open: true, n: n++ };
         }
         if (Tailscale.installed) out.tailscale = { key: "tailscale", name: "Tailscale", open: true, n: n++ };
+        if (TailRemote.installed) out.tailremote = { key: "tailremote", name: "TailRemote", open: true, n: n++ };
         for (const k in hidden) if (!out[k]) out[k] = { key: k, name: hidden[k], open: false, n: n++ };
         const rank = { bar: 0, menu: 1, off: 2 };
         return Object.values(out).map(a => Object.assign(a, { place: Prefs.trayPlaceOf(a.key) }))

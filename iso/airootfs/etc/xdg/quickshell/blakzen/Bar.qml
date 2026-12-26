@@ -18,17 +18,21 @@ PanelWindow {
     IdleInhibitor { window: bar; enabled: Ui.keepAwake }
 
     property bool hovering: false
-    readonly property bool revealed: !Ui.barHidden || hovering || Ui.panelOpen && Ui.panelScreen === bar.screen.name || Ui.agendaOpen && Ui.agendaScreen === bar.screen.name || Ui.launcherOpen || menu.visible || trayPop.visible || tsPop.visible
+    readonly property bool revealed: !Ui.barHidden || hovering || Ui.panelOpen && Ui.panelScreen === bar.screen.name || Ui.agendaOpen && Ui.agendaScreen === bar.screen.name || Ui.launcherOpen || menu.visible || trayPop.visible || tsPop.visible || trPop.visible
 
-    // iconos de segundo plano: las apps de la bandeja y Tailscale. Cada uno va en la barra, con su
+    // iconos de segundo plano: las apps de la bandeja, Tailscale y TailRemote. Cada uno va en la barra, con su
     // icono, o dentro de ^ (Ajustes › Apariencia › Iconos de la barra); los que piden atención, primero
     readonly property bool tsShown: Tailscale.installed && Prefs.data.barTailscale
+    // TailRemote (de la Tienda) no trae icono de bandeja: Blakzen pone el suyo, que se oculta o se
+    // mueve a ^ como el de cualquier app (clave «tailremote»)
+    readonly property bool trShown: TailRemote.installed && Prefs.trayPlaceOf("tailremote") !== "off"
     function trayKeyOf(i) { return Prefs.trayKey(i) || "app"; }
     readonly property var trayEntries: {
         const out = SystemTray.items.values
             .filter(i => i.status !== Status.Passive && Prefs.trayPlaceOf(bar.trayKeyOf(i)) !== "off")
-            .map(i => ({ key: bar.trayKeyOf(i), item: i, ts: false, attention: i.status === Status.NeedsAttention }));
-        if (tsShown) out.push({ key: "tailscale", item: null, ts: true, attention: false });
+            .map(i => ({ key: bar.trayKeyOf(i), item: i, ts: false, tr: false, attention: i.status === Status.NeedsAttention }));
+        if (tsShown) out.push({ key: "tailscale", item: null, ts: true, tr: false, attention: false });
+        if (trShown) out.push({ key: "tailremote", item: null, ts: false, tr: true, attention: false });
         return out;
     }
     readonly property var barEntries: trayEntries.map((e, n) => ({ e: e, n: n }))
@@ -40,17 +44,17 @@ PanelWindow {
         .sort((a, b) => b.e.attention - a.e.attention || a.n - b.n)
         .map(o => o.e)
     readonly property bool menuAttention: menuEntries.some(e => e.attention)
-    function entryName(e) { return e.ts ? "Tailscale" : trayName(e.item); }
-    function entryNote(e) { return e.ts ? Tailscale.summary : trayNote(e.item); }
+    function entryName(e) { return e.ts ? "Tailscale" : e.tr ? "TailRemote" : trayName(e.item); }
+    function entryNote(e) { return e.ts ? Tailscale.summary : e.tr ? TailRemote.summary : trayNote(e.item); }
     // clic en un icono (de la barra o de la rejilla de ^): el izquierdo abre su menú si la app solo
     // tiene menú (Claude) o su ventana si no; el derecho, su menú con «Ocultar en ^ / Fijar en la
     // barra»; el central, la acción secundaria de la app
     function trayClick(e, source, button, fromGrid) {
         if (button === Qt.RightButton) { trayPop.showMenu(e, source, fromGrid, true); return; }
-        if (e.ts) {
-            const was = tsPop.visible;
+        if (e.ts || e.tr) {
+            const pop = e.ts ? tsPop : trPop, was = pop.visible;
             trayPop.visible = false;
-            if (was) tsPop.visible = false; else tsPop.show(fromGrid ? moreButton : source);
+            if (was) pop.visible = false; else pop.show(fromGrid ? moreButton : source);
             return;
         }
         if (button === Qt.MiddleButton) { e.item.secondaryActivate(); trayPop.visible = false; return; }
@@ -63,15 +67,16 @@ PanelWindow {
         const w = Hyprland.workspaces.values.find(w => w.id === n);
         return !!w && w.toplevels.values.length > 0;
     }
-    function trayName(i) { return i.title || i.tooltipTitle || i.id || "App"; }
+    function trayName(i) { if (!i) return ""; return i.title || i.tooltipTitle || i.id || "App"; }
     function trayNote(i) {
+        if (!i) return "";
         const t = (i.tooltipDescription || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
         if (t && t !== trayName(i)) return t;
         return i.status === Status.NeedsAttention ? "Pide atención" : "";
     }
     // icono del tema que no existe: "" (se pone la inicial en su lugar, no el cuadro magenta)
     function trayIcon(i) {
-        const u = i.icon || "";
+        const u = i ? i.icon || "" : "";   // Tailscale y TailRemote no son de la bandeja
         if (u.startsWith("image://icon/") && u.indexOf("?path=") < 0) return Quickshell.iconPath(u.slice(13).split("?")[0], true);
         return u;
     }
@@ -246,8 +251,9 @@ PanelWindow {
                             Item {
                                 anchors.centerIn: parent
                                 width: 20; height: 20
-                                TrayIcon { visible: !cell.modelData.ts; anchors.fill: parent; item: cell.modelData.item; size: 20; tinted: true; tint: Theme.text }
+                                TrayIcon { visible: !cell.modelData.ts && !cell.modelData.tr; anchors.fill: parent; item: cell.modelData.item; size: 20; tinted: true; tint: Theme.text }
                                 TailscaleLogo { visible: cell.modelData.ts; anchors.centerIn: parent; size: 17; on: Tailscale.connected; tint: Theme.text }
+                                TailRemoteLogo { visible: cell.modelData.tr; anchors.centerIn: parent; size: 19; on: TailRemote.running; tint: Theme.text }
                             }
                             Rectangle {
                                 visible: cell.modelData.attention
@@ -377,6 +383,8 @@ PanelWindow {
     anchors { bottom: true; left: true; right: true }
     // menú del botón de Tailscale
     TailscalePop { id: tsPop }
+    // menú del botón de TailRemote
+    TailRemotePop { id: trPop }
     // desde la Tienda: se abre en su icono de la barra o, si está dentro de ^, en el botón ^
     function tsWanted() {
         if (Ui.tailscaleWanted === "" || Ui.tailscaleWanted !== bar.screen.name || !bar.tsShown) return;
@@ -827,6 +835,7 @@ PanelWindow {
                     required property var modelData
                     width: 40
                     active: trayPop.visible && !trayPop.fromGrid && trayPop.source === trayButton || modelData.ts && tsPop.visible && tsPop.source === trayButton
+                            || modelData.tr && trPop.visible && trPop.source === trayButton
                     label: bar.entryName(modelData) + (bar.entryNote(modelData) ? ": " + bar.entryNote(modelData) : "")
                     onClicked: bar.trayClick(modelData, trayButton, Qt.LeftButton, false)
                     Component.onCompleted: if (modelData.ts) Qt.callLater(bar.tsWanted)
@@ -836,7 +845,7 @@ PanelWindow {
                         onClicked: mouse => bar.trayClick(trayButton.modelData, trayButton, mouse.button, false)
                     }
                     TrayIcon {
-                        visible: !trayButton.modelData.ts
+                        visible: !trayButton.modelData.ts && !trayButton.modelData.tr
                         anchors.centerIn: parent
                         item: trayButton.modelData.item; size: 18; tinted: true; tint: Theme.text
                     }
@@ -844,6 +853,26 @@ PanelWindow {
                         visible: trayButton.modelData.ts
                         anchors.centerIn: parent; size: 17
                         on: Tailscale.connected; tint: Tailscale.connected ? Theme.text : Theme.dim
+                    }
+                    TailRemoteLogo {
+                        visible: trayButton.modelData.tr
+                        anchors.centerIn: parent; size: 18
+                        on: TailRemote.running; tint: TailRemote.running ? Theme.text : Theme.dim
+                    }
+                    // TailRemote: alguien está viendo este escritorio (el número de conectados)
+                    Rectangle {
+                        visible: trayButton.modelData.tr && TailRemote.connections > 0
+                        x: parent.width - width - 4; y: 4
+                        width: Math.max(14, trCount.implicitWidth + 6); height: 14; radius: 7
+                        color: Theme.accent
+                        border { width: 1.5; color: Theme.window }
+                        Text {
+                            id: trCount
+                            anchors.centerIn: parent
+                            text: TailRemote.connections
+                            color: Theme.onAccent
+                            font { family: Theme.ui; pixelSize: 9; weight: Font.Bold }
+                        }
                     }
                     // pide atención (o Tailscale necesita que hagas algo): punto de acento
                     Rectangle {
@@ -855,7 +884,7 @@ PanelWindow {
                         border { width: 1.5; color: Theme.window }
                     }
                     ToolTipText {
-                        target: trayButton; shown: trayButton.hovered && !trayPop.visible && !tsPop.visible
+                        target: trayButton; shown: trayButton.hovered && !trayPop.visible && !tsPop.visible && !trPop.visible
                         text: bar.entryName(trayButton.modelData) + (bar.entryNote(trayButton.modelData) ? " · " + bar.entryNote(trayButton.modelData) : "")
                     }
                 }

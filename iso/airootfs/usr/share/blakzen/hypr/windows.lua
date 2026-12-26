@@ -677,6 +677,14 @@ end
 -- pierden solas en el plugin.
 if hl.plugin and hl.plugin.hyprbars then
     O.ownChromeRule = O.ownChromeRule or hl.window_rule({ name = "blakzen-own-chrome", match = { class = "^org\\.quickshell$" }, ["hyprbars:no_bar"] = true })
+    -- Apps que no piden decoración pero tampoco dibujan botones (el panel de TailRemote): el
+    -- plugin creería que la barra es suya y la ventana se quedaría sin cerrar, maximizar ni
+    -- minimizar. Un blakzen-hyprbars anterior a 0.57.2-7 no conoce la regla: pcall para que el
+    -- resto del archivo siga cargando.
+    if not O.forceBarRule then
+        local ok, r = pcall(hl.window_rule, { name = "blakzen-force-bar", match = { class = "^tailremote$" }, ["hyprbars:force_bar"] = true })
+        if ok then O.forceBarRule = r else log(r) end
+    end
 end
 
 -- Arrastre por la barra de título (hyprbars): el plugin se queda el clic, así que avisa él

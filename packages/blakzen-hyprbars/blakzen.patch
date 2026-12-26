@@ -1,5 +1,5 @@
 diff --git a/hyprbars/barDeco.cpp b/hyprbars/barDeco.cpp
-index 218b809..9cf448a 100644
+index 218b809..ad54dff 100644
 --- a/hyprbars/barDeco.cpp
 +++ b/hyprbars/barDeco.cpp
 @@ -26,10 +26,20 @@
@@ -116,12 +116,15 @@ index 218b809..9cf448a 100644
  void CHyprBar::updateRules() {
      const auto PWINDOW              = m_pWindow.lock();
      auto       prevHidden           = m_hidden;
-@@ -741,6 +807,10 @@ void CHyprBar::updateRules() {
+@@ -741,6 +807,13 @@ void CHyprBar::updateRules() {
      if (PWINDOW->m_ruleApplicator->m_otherProps.props.contains(g_pGlobalState->titleColorRuleIdx))
          m_bForcedTitleColor = CHyprColor(Config::ParserUtils::parseColor(PWINDOW->m_ruleApplicator->m_otherProps.props.at(g_pGlobalState->titleColorRuleIdx)->effect).value_or(0));
  
-+    // Blakzen: sin barra si la app ya dibuja la suya (GTK 4, libadwaita, Firefox, Chromium...)
-+    if (!m_hidden && clientDrawsOwnBar(PWINDOW))
++    // Blakzen: sin barra si la app ya dibuja la suya (GTK 4, libadwaita, Firefox, Chromium...),
++    // salvo que una regla la pida (hyprbars:force_bar): apps sin decoración que no dibujan botones
++    const bool FORCED = PWINDOW->m_ruleApplicator->m_otherProps.props.contains(g_pGlobalState->forcebarRuleIdx) &&
++        truthy(PWINDOW->m_ruleApplicator->m_otherProps.props.at(g_pGlobalState->forcebarRuleIdx)->effect);
++    if (!m_hidden && !FORCED && clientDrawsOwnBar(PWINDOW))
 +        m_hidden = true;
 +
      if (prevHidden != m_hidden)
@@ -142,10 +145,18 @@ index 5b6a35e..07279dc 100644
      int                 m_touchId        = 0;
  
 diff --git a/hyprbars/globals.hpp b/hyprbars/globals.hpp
-index 2911644..70565f6 100644
+index 2911644..0a1c75f 100644
 --- a/hyprbars/globals.hpp
 +++ b/hyprbars/globals.hpp
-@@ -40,7 +40,7 @@ struct SGlobalState {
+@@ -31,6 +31,7 @@ struct SGlobalState {
+     uint32_t                  nobarRuleIdx      = 0;
+     uint32_t                  barColorRuleIdx   = 0;
+     uint32_t                  titleColorRuleIdx = 0;
++    uint32_t                  forcebarRuleIdx   = 0;
+ 
+     struct {
+         SP<Config::Values::CColorValue>      barColor, textColor, inactiveButtonColor;
+@@ -40,7 +41,7 @@ struct SGlobalState {
          SP<Config::Values::CIntValue>        barPadding;
          SP<Config::Values::CIntValue>        barButtonPadding;
          SP<Config::Values::CBoolValue>       barBlur, barTitleEnabled, barPartOfWindow, barPrecedenceOverBorder, enabled, iconOnHover, buttonsOnHover;
@@ -155,7 +166,7 @@ index 2911644..70565f6 100644
  };
  
 diff --git a/hyprbars/main.cpp b/hyprbars/main.cpp
-index 3d88b57..94e4e7e 100644
+index 3d88b57..e5ae037 100644
 --- a/hyprbars/main.cpp
 +++ b/hyprbars/main.cpp
 @@ -38,7 +38,11 @@ static void onNewWindow(PHLWINDOW window) {
@@ -193,7 +204,15 @@ index 3d88b57..94e4e7e 100644
  int setLuaTitle(lua_State* L) {
      const auto WINDOW = Config::Lua::Bindings::Internal::windowFromLuaSelectorOrObject(L, 1, "hl.plugin.hyprbars.set_title");
      if (!WINDOW)
-@@ -197,6 +217,10 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
+@@ -169,6 +189,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
+     g_pGlobalState->nobarRuleIdx      = Desktop::Rule::windowEffects()->registerEffect("hyprbars:no_bar");
+     g_pGlobalState->barColorRuleIdx   = Desktop::Rule::windowEffects()->registerEffect("hyprbars:bar_color");
+     g_pGlobalState->titleColorRuleIdx = Desktop::Rule::windowEffects()->registerEffect("hyprbars:title_color");
++    g_pGlobalState->forcebarRuleIdx   = Desktop::Rule::windowEffects()->registerEffect("hyprbars:force_bar");
+ 
+     static auto P  = Event::bus()->m_events.window.open.listen([&](PHLWINDOW w) { onNewWindow(w); });
+     static auto P3 = Event::bus()->m_events.window.updateRules.listen([&](PHLWINDOW w) { onUpdateWindowRules(w); });
+@@ -197,6 +218,10 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
          "plugin:hyprbars:buttons_on_hover", "Whether the buttons are only drawn while the cursor is over the bar", false);
      g_pGlobalState->config.onDoubleClick       = makeShared<Config::Values::CStringValue>("plugin:hyprbars:on_double_click", "Action to execute on double click of the bar", "");
  
@@ -204,7 +223,7 @@ index 3d88b57..94e4e7e 100644
      HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.barColor);
      HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.textColor);
      HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.inactiveButtonColor);
-@@ -219,6 +243,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
+@@ -219,6 +244,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
  
      HyprlandAPI::addLuaFunction(PHANDLE, "hyprbars", "add_button", ::newLuaButton);
      HyprlandAPI::addLuaFunction(PHANDLE, "hyprbars", "set_title", ::setLuaTitle);
@@ -212,3 +231,9 @@ index 3d88b57..94e4e7e 100644
  
      static auto P4 = Event::bus()->m_events.config.preReload.listen([&] { onPreConfigReload(); });
      static auto P5 = Event::bus()->m_events.config.reloaded.listen([&] { onConfigReloaded(); });
+@@ -245,4 +271,5 @@ APICALL EXPORT void PLUGIN_EXIT() {
+     Desktop::Rule::windowEffects()->unregisterEffect(g_pGlobalState->barColorRuleIdx);
+     Desktop::Rule::windowEffects()->unregisterEffect(g_pGlobalState->titleColorRuleIdx);
+     Desktop::Rule::windowEffects()->unregisterEffect(g_pGlobalState->nobarRuleIdx);
++    Desktop::Rule::windowEffects()->unregisterEffect(g_pGlobalState->forcebarRuleIdx);
+ }
