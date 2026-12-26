@@ -7,6 +7,8 @@ import QtQuick
 // Monitores externos que aceptan DDC/CI: su brillo y su contraste de verdad (los del propio monitor),
 // con bzn-ddc (ddcutil). Hablar con un monitor tarda: se busca una vez al empezar, se vuelve a leer al
 // abrir el panel o Ajustes, y los cambios se mandan con un pequeño retraso y de uno en uno.
+// Con el HDR puesto el brillo es otra cosa: el monitor va al máximo (casi todos lo fijan) y la barra mueve
+// el blanco de lo que no es HDR, en Hyprland (Prefs.whiteNits). Lo que sí es HDR trae su propio brillo.
 Singleton {
     id: ddc
 
@@ -17,6 +19,7 @@ Singleton {
 
     function find(output) { return monitors.find(m => m.output === output) || null; }
     function percent(m, what) {
+        if (what === "brightness" && hdr(m.output)) return white(m.output);
         const max = what === "contrast" ? m.contrastMax : m.brightnessMax;
         const v = what === "contrast" ? m.contrast : m.brightness;
         return max > 0 && v >= 0 ? v / max : -1;
@@ -50,6 +53,7 @@ Singleton {
                 }
                 ddc.monitors = out;
                 ddc.searched = true;
+                ddc.follow();
             }
         }
     }
@@ -57,6 +61,7 @@ Singleton {
     // what: "brightness" o "contrast"; p de 0 a 1
     function set(m, what, p) {
         if (!m) return;
+        if (what === "brightness" && hdr(m.output)) { setWhite(m.output, p); return; }
         const max = what === "contrast" ? m.contrastMax : m.brightnessMax;
         if (max <= 0) return;
         const v = Math.round(Math.max(0, Math.min(1, p)) * max);
@@ -74,6 +79,56 @@ Singleton {
         pending = q;
         send.restart();
     }
+    // ── con HDR ───────────────────────────────────────────────
+    function hdr(output) { return !!Prefs.monitorOf(output).hdr; }
+    property var moving: ({})       // salida → 0-1 mientras se mueve la barra, todavía sin guardar
+    function white(output) { return moving[output] ?? Prefs.monitorOf(output).white ?? 1; }
+    function setWhite(output, p) {
+        const w = Object.assign({}, moving);
+        w[output] = Math.round(Math.max(0, Math.min(1, p)) * 100) / 100;
+        moving = w;
+        if (!whiteNow.running) whiteNow.start();
+        whiteSave.restart();
+    }
+    // mientras se mueve, solo el dato que cambia (Hyprland conserva el resto de la regla); al parar, se guarda
+    Timer {
+        id: whiteNow
+        interval: 60
+        onTriggered: Quickshell.execDetached(["hyprctl", "eval", Object.keys(ddc.moving).map(o =>
+            "hl.monitor({ output = " + Prefs.q(o) + ", sdr_max_luminance = " + Prefs.whiteNits(o, ddc.moving[o]) + " })").join("\n")])
+    }
+    Timer {
+        id: whiteSave
+        interval: 400
+        onTriggered: {
+            const w = ddc.moving;
+            for (const o in w) if (ddc.hdr(o)) Prefs.setMonitor(o, Object.assign({}, Prefs.monitorOf(o), { white: w[o] }));
+            ddc.moving = {};
+        }
+    }
+    // al poner el HDR, el monitor al máximo; al quitarlo, a lo que marque la barra. Al monitor se lo
+    // manda solo el escritorio, y con calma: al cambiar de señal el monitor tarda unos segundos en volver a contestar
+    property var hdrWas: ({})       // salida → { on, white }
+    function follow() {
+        for (const m of monitors) {
+            if (m.brightnessMax <= 0) continue;
+            const on = hdr(m.output), was = hdrWas[m.output];
+            if (was && was.on !== on) {
+                const v = on ? m.brightnessMax : Math.round(was.white * m.brightnessMax);
+                monitors = monitors.map(x => x.bus === m.bus ? Object.assign({}, x, { brightness: v }) : x);
+                if (Proc.core) {
+                    const q = Object.assign({}, pending);
+                    q[m.bus] = Object.assign({}, q[m.bus] || {}, { "10": v });
+                    pending = q;
+                    sendLater.restart();
+                }
+            }
+            hdrWas[m.output] = { on: on, white: on ? white(m.output) : 1 };
+        }
+    }
+    Connections { target: Prefs.data; function onMonitorsChanged() { ddc.follow(); } }
+    Timer { id: sendLater; interval: 4000; onTriggered: ddc.flush() }
+
     function setAll(what, p) { for (const m of monitors) set(m, what, p); }
 
     property var pending: ({})      // bus → { vcp: valor } por mandar

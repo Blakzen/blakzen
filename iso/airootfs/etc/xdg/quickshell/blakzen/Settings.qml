@@ -1123,6 +1123,44 @@ FloatingWindow {
         command: ["hyprctl", "monitors", "-j"]
         stdout: StdioCollector { onStreamFinished: { try { win.monitors = JSON.parse(text).filter(m => !m.disabled); } catch (e) {} } }
     }
+    // los nits que dice dar cada pantalla con HDR (EDID, bloque «HDR Static Metadata»): hasta ahí llega la barra
+    // de brillo con HDR. El menor entre el máximo y el sostenido a pantalla completa, que es lo que da un blanco
+    property var peaks: ({})
+    Process {
+        running: win.shows("pantalla")
+        command: ["sh", "-c", "for d in /sys/class/drm/card*-*; do echo ${d##*/} $(od -An -v -tu1 $d/edid 2>/dev/null); done"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const out = {};
+                for (const line of text.split("\n")) {
+                    const [con, ...b] = line.trim().split(/\s+/), nits = win.edidPeak(b.map(Number));
+                    if (nits) out[con.replace(/^card\d+-/, "")] = nits;
+                }
+                win.peaks = out;
+                // con el HDR puesto desde antes de que se guardara este dato
+                for (const o in out) {
+                    const v = Prefs.monitorOf(o);
+                    if (v.hdr && !v.peak) Prefs.setMonitor(o, Object.assign({}, v, { peak: out[o] }));
+                }
+            }
+        }
+    }
+    function edidPeak(b) {
+        for (let e = 128; e + 127 < b.length; e += 128) {
+            if (b[e] !== 2) continue;
+            for (let i = e + 4; i < e + b[e + 2]; i += (b[i] & 31) + 1) {
+                if (b[i] >> 5 !== 7 || b[i + 1] !== 6) continue;
+                const len = b[i] & 31, nits = [len >= 4 ? b[i + 4] : 0, len >= 5 ? b[i + 5] : 0].filter(v => v).map(v => 50 * Math.pow(2, v / 32));
+                return nits.length ? Math.round(Math.max(200, Math.min(600, ...nits))) : 0;
+            }
+        }
+        return 0;
+    }
+    // poner o quitar el HDR de una pantalla: al ponerlo, con el brillo que ya tenía
+    function toggleHdr(m, on) {
+        const d = Ddc.find(m.name), p = d ? Ddc.percent(d, "brightness") : -1;
+        changeMonitor(m, modeOf(m), m.scale, on ? { hdr: true, white: p >= 0 ? p : 1, peak: peaks[m.name] || 400 } : { hdr: false });
+    }
     Timer { id: monRefresh; interval: 900; onTriggered: monRead.running = true }
     function modeOf(m) { return m.width + "x" + m.height + "@" + Number(m.refreshRate).toFixed(2); }
     // modos de una salida, uno por tamaño y frecuencia redondeada (60,00 y 59,94 son «60 Hz»: se queda
@@ -2391,19 +2429,8 @@ FloatingWindow {
                                     readonly property bool now: !!Prefs.monitorOf(mon.m.name).hdr
                                     visible: can || now
                                     title: "HDR (experimental)"
-                                    subtitle: "Más brillo y color en los vídeos y juegos hechos para HDR. Lo demás puede verse distinto."
-                                    Switch { checked: hdrRow.now; onToggled: win.changeMonitor(mon.m, win.modeOf(mon.m), mon.m.scale, { hdr: !hdrRow.now }) }
-                                }
-                                Setting {
-                                    visible: hdrRow.now
-                                    title: "Brillo de lo que no es HDR"
-                                    subtitle: "Súbelo si el escritorio se ve apagado con el HDR puesto."
-                                    Segmented {
-                                        options: [{ label: "100 %", value: 1 }, { label: "125 %", value: 1.25 }, { label: "150 %", value: 1.5 }, { label: "200 %", value: 2 }]
-                                        current: Prefs.monitorOf(mon.m.name).sdr || 1
-                                        // no puede dejar la pantalla en negro: se aplica sin pedir confirmación
-                                        onPicked: value => Prefs.setMonitor(mon.m.name, Object.assign({}, Prefs.monitorOf(mon.m.name), { sdr: value }))
-                                    }
+                                    subtitle: "Más brillo y color en los vídeos y juegos hechos para HDR. Lo demás sigue la barra de brillo."
+                                    Switch { checked: hdrRow.now; onToggled: win.toggleHdr(mon.m, !hdrRow.now) }
                                 }
                             }
                         }
@@ -2447,7 +2474,8 @@ FloatingWindow {
                                     visible: ddcMon.m && ddcMon.m.brightnessMax > 0
                                     first: ddcMon.index === 0 && Brightness.mode !== "backlight"
                                     title: "Brillo" + ddcMon.suffix
-                                    subtitle: ddcMon.index === 0 ? "El del propio monitor, como con sus botones." : ""
+                                    subtitle: ddcMon.m && Ddc.hdr(ddcMon.m.output) ? "Con el HDR puesto, el de todo lo que no es HDR."
+                                            : ddcMon.index === 0 ? "El del propio monitor, como con sus botones." : ""
                                     icon: "sun"
                                     tail: ddcMon.m ? Math.round(Ddc.percent(ddcMon.m, "brightness") * 100) + " %" : ""
                                     tailWidest: "100 %"

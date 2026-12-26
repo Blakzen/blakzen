@@ -51,8 +51,8 @@ Singleton {
             property bool touchpadNatural: true
             property bool tapToClick: true
             property var numLock: null              // Bloq Num al empezar: null = de serie (encendido en sobremesa)
-            property var monitors: ({})             // salida → { mode, scale, vrr, hdr, sdr }
-            // vrr: 0 no, 2 a pantalla completa, 1 siempre, -1 como misc:vrr; hdr: sí o no; sdr: brillo de lo que no es HDR (1-2)
+            property var monitors: ({})             // salida → { mode, scale, vrr, hdr, white, peak }
+            // vrr: 0 no, 2 a pantalla completa, 1 siempre, -1 como misc:vrr; hdr: sí o no; white: la barra de brillo con HDR (0-1); peak: nits que da la pantalla
             // notificaciones (no van a Hyprland)
             property bool dnd: false
             property var mutedApps: []
@@ -167,6 +167,16 @@ Singleton {
     property var pending: ({})       // cambiado aquí y todavía sin mandar
     property var inflight: ({})      // mandado, todavía no está en el archivo
     property bool commitPending: false
+    // JSON con las claves en orden: el archivo las guarda ordenadas, y sin esto lo mandado (en el orden en que se
+    // escribió) nunca parecía igual a lo guardado y se volvía a poner encima de lo que cambiara otro proceso
+    function text(v) {
+        return JSON.stringify(v, (key, x) => {
+            if (Object.prototype.toString.call(x) !== "[object Object]") return x;
+            const o = {};
+            for (const k of Object.keys(x).sort()) o[k] = x[k];
+            return o;
+        });
+    }
     function loadedCopy() {
         const b = readBase();
         base = b;
@@ -174,7 +184,7 @@ Singleton {
         // saltaría atrás un momento)
         const f = Object.assign({}, inflight);
         for (const k in f) {
-            if (b[k] === f[k]) delete f[k];
+            if (b[k] === f[k] || text(adapter[k]) === f[k]) delete f[k];
             else adapter[k] = JSON.parse(f[k]);
         }
         inflight = f;
@@ -183,7 +193,7 @@ Singleton {
         let j = {};
         try { j = JSON.parse(raw.text()); } catch (e) {}
         const b = {};
-        for (const k in j) b[k] = JSON.stringify(j[k]);
+        for (const k in j) b[k] = text(j[k]);
         return b;
     }
     // las claves de data (sin funciones ni señales) y sus valores de serie, antes de leer el archivo
@@ -195,7 +205,7 @@ Singleton {
     property var defaults: ({})
     Component.onCompleted: {
         const d = {};
-        for (const k of adapterKeys()) d[k] = JSON.stringify(adapter[k]);
+        for (const k of adapterKeys()) d[k] = text(adapter[k]);
         defaults = d;
     }
     // el escritorio, al empezar: lo que trae una actualización y el archivo aún no tiene se guarda ya con
@@ -213,7 +223,7 @@ Singleton {
         const keys = Object.keys(base);
         for (const k of adapterKeys()) if (keys.indexOf(k) < 0) keys.push(k);
         for (const k of keys) {
-            const v = JSON.stringify(adapter[k]);
+            const v = text(adapter[k]);
             const known = k in p ? p[k] : k in inflight ? inflight[k] : k in base ? base[k] : defaults[k];
             if (v !== known) { p[k] = v; any = true; }
         }
@@ -307,8 +317,8 @@ Singleton {
                 // cada vrr hace que lo note sin cambiar nada más
                 + ([-1, 0, 1, 2].includes(m[name].vrr) ? ", vrr = " + m[name].vrr + ", min_luminance = " + (-2 - m[name].vrr) : "")
                 // sin 10 bits, los degradados en HDR salen a franjas
-                + (m[name].hdr ? ", bitdepth = 10, cm = \"hdr\", sdrbrightness = " + (Number(m[name].sdr) || 1).toFixed(2)
-                   : m[name].hdr === false ? ", bitdepth = 8, cm = \"srgb\", sdrbrightness = 1.00" : "") + " })");
+                + (m[name].hdr ? ", bitdepth = 10, cm = \"hdr\", sdrbrightness = 1.00, sdr_min_luminance = 0.005, sdr_max_luminance = " + whiteNits(name)
+                   : m[name].hdr === false ? ", bitdepth = 8, cm = \"srgb\", sdrbrightness = 1.00, sdr_min_luminance = 0.2, sdr_max_luminance = 80" : "") + " })");
         // con una pantalla fija en HDR, el cambio automático la sacaría de él con apps a pantalla completa
         // que no son HDR (y cada cambio de señal puede dejarla en negro un momento)
         if (Object.values(m).some(x => x.hdr)) out.push("hl.config({ render = { cm_auto_hdr = 0 } })");
@@ -431,7 +441,13 @@ Singleton {
     }
     function setLayout(l) { adapter.kbLayout = l.layout; adapter.kbVariant = l.variant; commit(); }
     function monitorOf(name) { return (adapter.monitors || {})[name] || {}; }
-    // value: todo lo de esa pantalla ({ mode, scale, vrr, hdr, sdr }); sustituye a lo que hubiera
+    // con HDR, los nits del blanco en todo lo que no es HDR (Hyprland, de serie, 80: se ve apagado). p: barra
+    // de brillo, 0-1 (la guardada si no se dice); nunca a cero, que dejaría la pantalla en negro
+    function whiteNits(name, p) {
+        const m = monitorOf(name), v = p ?? m.white ?? 1;
+        return Math.round(30 + ((m.peak || 400) - 30) * Math.max(0, Math.min(1, v)));
+    }
+    // value: todo lo de esa pantalla ({ mode, scale, vrr, hdr, white, peak }); sustituye a lo que hubiera
     function setMonitor(name, value) {
         const m = Object.assign({}, adapter.monitors || {});
         m[name] = value;
