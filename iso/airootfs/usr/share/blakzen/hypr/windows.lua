@@ -213,6 +213,10 @@ end
 
 hl.config({ input = { numlock_by_default = sobremesa() } })
 
+-- Sin HDR automático: Hyprland pasa el monitor a HDR con un vídeo HDR a pantalla completa y lo
+-- devuelve a SDR al salir; con ese cambio de señal algunos monitores se quedan en negro (NVIDIA).
+hl.config({ render = { cm_auto_hdr = 0 } })
+
 hl.config({
     general = { gaps_in = GAP_IN, gaps_out = GAP_OUT },
     -- color.frag: un poco más de intensidad de color (+10 %); Ajustes › Pantalla lo cambia en hypr.lua
