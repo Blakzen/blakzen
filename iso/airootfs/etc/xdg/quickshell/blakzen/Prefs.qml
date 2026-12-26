@@ -302,7 +302,10 @@ Singleton {
                 + ", position = \"auto\", scale = " + (Number(m[name].scale) || 1)
                 // Hyprland mezcla cada regla con la que ya tenía esa pantalla: lo que no se nombra se queda como
                 // estaba. Lo que nunca se ha tocado no se escribe, pero lo que se quita hay que decirlo
-                + ([-1, 0, 1, 2].includes(m[name].vrr) ? ", vrr = " + m[name].vrr : "")
+                // min_luminance: Hyprland (0.57) no mira el vrr al comparar reglas y no aplicaría el cambio hasta
+                // volver a entrar. Cualquier valor negativo es «el de la pantalla», así que uno distinto por
+                // cada vrr hace que lo note sin cambiar nada más
+                + ([-1, 0, 1, 2].includes(m[name].vrr) ? ", vrr = " + m[name].vrr + ", min_luminance = " + (-2 - m[name].vrr) : "")
                 // sin 10 bits, los degradados en HDR salen a franjas
                 + (m[name].hdr ? ", bitdepth = 10, cm = \"hdr\", sdrbrightness = " + (Number(m[name].sdr) || 1).toFixed(2)
                    : m[name].hdr === false ? ", bitdepth = 8, cm = \"srgb\", sdrbrightness = 1.00" : "") + " })");
@@ -324,6 +327,20 @@ Singleton {
         // sin la línea de comentario: hyprctl tomaría el «--» inicial por una opción
         // el Bloq Num solo al empezar: aplicarlo ahora lo volvería a encender si se ha apagado con la tecla
         Quickshell.execDetached(["hyprctl", "eval", text.split("\n").filter(l => !l.startsWith("--") && !l.includes("numlock_by_default")).join("\n")]);
+        const m = adapter.monitors || {}, vrr = Object.keys(m).filter(n => m[n].vrr !== undefined).map(n => n + "=" + m[n].vrr).join();
+        if (vrr !== vrrSent) { vrrSent = vrr; vrrAgain.restart(); }
+    }
+    // Hyprland decide el VRR antes de dar por buena la regla nueva (la aplica al dibujar): repetir la regla
+    // de cada pantalla, sin cambiar nada, hace que lo decida otra vez, ya con el valor bueno
+    property string vrrSent: ""
+    Timer {
+        id: vrrAgain
+        interval: 500
+        onTriggered: {
+            const m = adapter.monitors || {};
+            Quickshell.execDetached(["hyprctl", "eval", Object.keys(m).filter(n => m[n].vrr !== undefined)
+                .map(n => "hl.monitor({ output = " + prefs.q(n) + " })").join("\n")]);
+        }
     }
 
     // ── panel rápido ──────────────────────────────────────────
