@@ -52,7 +52,7 @@ Singleton {
             property bool tapToClick: true
             property var numLock: null              // Bloq Num al empezar: null = de serie (encendido en sobremesa)
             property var monitors: ({})             // salida → { mode, scale, vrr, hdr, sdr }
-            // vrr: 0 no, 2 a pantalla completa, 1 siempre; hdr: sí o no; sdr: brillo de lo que no es HDR (1-2)
+            // vrr: 0 no, 2 a pantalla completa, 1 siempre, -1 como misc:vrr; hdr: sí o no; sdr: brillo de lo que no es HDR (1-2)
             // notificaciones (no van a Hyprland)
             property bool dnd: false
             property var mutedApps: []
@@ -300,10 +300,12 @@ Singleton {
         for (const name in m)
             out.push("hl.monitor({ output = " + q(name) + ", mode = " + q(m[name].mode || "highrr")
                 + ", position = \"auto\", scale = " + (Number(m[name].scale) || 1)
-                // sin elegir, manda misc:vrr de Hyprland (de serie, apagado)
-                + ([0, 1, 2].includes(m[name].vrr) ? ", vrr = " + m[name].vrr : "")
+                // Hyprland mezcla cada regla con la que ya tenía esa pantalla: lo que no se nombra se queda como
+                // estaba. Lo que nunca se ha tocado no se escribe, pero lo que se quita hay que decirlo
+                + ([-1, 0, 1, 2].includes(m[name].vrr) ? ", vrr = " + m[name].vrr : "")
                 // sin 10 bits, los degradados en HDR salen a franjas
-                + (m[name].hdr ? ", bitdepth = 10, cm = \"hdr\", sdrbrightness = " + (Number(m[name].sdr) || 1).toFixed(2) : "") + " })");
+                + (m[name].hdr ? ", bitdepth = 10, cm = \"hdr\", sdrbrightness = " + (Number(m[name].sdr) || 1).toFixed(2)
+                   : m[name].hdr === false ? ", bitdepth = 8, cm = \"srgb\", sdrbrightness = 1.00" : "") + " })");
         // con una pantalla fija en HDR, el cambio automático la sacaría de él con apps a pantalla completa
         // que no son HDR (y cada cambio de señal puede dejarla en negro un momento)
         if (Object.values(m).some(x => x.hdr)) out.push("hl.config({ render = { cm_auto_hdr = 0 } })");

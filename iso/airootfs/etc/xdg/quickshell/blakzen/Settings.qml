@@ -1155,7 +1155,10 @@ FloatingWindow {
     // more: lo demás que cambia ({ vrr } o { hdr }); lo que no se diga se queda como está
     function changeMonitor(m, mode, scale, more) {
         const now = Prefs.monitorOf(m.name);
-        if (!pending) pending = { name: m.name, value: Object.assign({}, now, { mode: modeOf(m), scale: m.scale }) };
+        const before = pending ? pending.value : Object.assign({}, now, { mode: modeOf(m), scale: m.scale });
+        // para deshacer algo que no se había tocado nunca hay que decir su valor de serie (ver Prefs.lua)
+        for (const k in more || {}) if (before[k] === undefined) before[k] = { vrr: -1, hdr: false }[k];
+        pending = { name: pending ? pending.name : m.name, value: before };
         Prefs.setMonitor(m.name, Object.assign({}, now, { mode: mode, scale: scale }, more || {}));
         pendingLeft = 15; revertTimer.restart();
         monRefresh.restart();
@@ -2367,7 +2370,7 @@ FloatingWindow {
                                 Setting {
                                     id: vrrRow
                                     readonly property bool can: !mon.m.hardwareDetails || mon.m.hardwareDetails.vrrCapable !== false
-                                    readonly property int now: Prefs.monitorOf(mon.m.name).vrr || 0
+                                    readonly property int now: Math.max(0, Prefs.monitorOf(mon.m.name).vrr || 0)
                                     title: "Refresco variable"
                                     subtitle: can ? "La pantalla sigue el ritmo del juego: menos tirones y cortes. Si parpadea, déjalo en pantalla completa."
                                                   : "El controlador dice que esta pantalla no lo admite. Mira si se activa en su menú (FreeSync, G-Sync o Adaptive Sync) o prueba con DisplayPort."
