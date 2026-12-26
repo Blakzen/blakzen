@@ -51,7 +51,8 @@ Singleton {
             property bool touchpadNatural: true
             property bool tapToClick: true
             property var numLock: null              // Bloq Num al empezar: null = de serie (encendido en sobremesa)
-            property var monitors: ({})             // salida → { mode, scale, vrr }; vrr: 0 no, 2 a pantalla completa, 1 siempre
+            property var monitors: ({})             // salida → { mode, scale, vrr, hdr, sdr }
+            // vrr: 0 no, 2 a pantalla completa, 1 siempre; hdr: sí o no; sdr: brillo de lo que no es HDR (1-2)
             // notificaciones (no van a Hyprland)
             property bool dnd: false
             property var mutedApps: []
@@ -300,7 +301,12 @@ Singleton {
             out.push("hl.monitor({ output = " + q(name) + ", mode = " + q(m[name].mode || "highrr")
                 + ", position = \"auto\", scale = " + (Number(m[name].scale) || 1)
                 // sin elegir, manda misc:vrr de Hyprland (de serie, apagado)
-                + ([0, 1, 2].includes(m[name].vrr) ? ", vrr = " + m[name].vrr : "") + " })");
+                + ([0, 1, 2].includes(m[name].vrr) ? ", vrr = " + m[name].vrr : "")
+                // sin 10 bits, los degradados en HDR salen a franjas
+                + (m[name].hdr ? ", bitdepth = 10, cm = \"hdr\", sdrbrightness = " + (Number(m[name].sdr) || 1).toFixed(2) : "") + " })");
+        // con una pantalla fija en HDR, el cambio automático la sacaría de él con apps a pantalla completa
+        // que no son HDR (y cada cambio de señal puede dejarla en negro un momento)
+        if (Object.values(m).some(x => x.hdr)) out.push("hl.config({ render = { cm_auto_hdr = 0 } })");
         return out.join("\n") + "\n";
     }
 
@@ -405,11 +411,11 @@ Singleton {
         adapter.trayOrder = o.concat((adapter.trayOrder || []).filter(k => o.indexOf(k) < 0));
     }
     function setLayout(l) { adapter.kbLayout = l.layout; adapter.kbVariant = l.variant; commit(); }
-    function monitorVrr(name) { return ((adapter.monitors || {})[name] || {}).vrr; }
-    function setMonitor(name, mode, scale, vrr) {
+    function monitorOf(name) { return (adapter.monitors || {})[name] || {}; }
+    // value: todo lo de esa pantalla ({ mode, scale, vrr, hdr, sdr }); sustituye a lo que hubiera
+    function setMonitor(name, value) {
         const m = Object.assign({}, adapter.monitors || {});
-        m[name] = { mode: mode, scale: scale };
-        if (vrr !== undefined) m[name].vrr = vrr;
+        m[name] = value;
         adapter.monitors = m;
         commit();
     }
