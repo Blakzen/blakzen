@@ -31,6 +31,7 @@ PanelWindow {
     property string icon: "volume"
     property real value: 0
     property string label: ""
+    readonly property bool hasBar: value >= 0   // < 0: aviso sin barra (modo avión, touchpad)
     function show(i, v, l) {
         icon = i; value = v; label = l; shown = true; hide.restart();
         // lector de pantalla: lo mismo, dicho (el lector ya anuncia él mismo que se activa)
@@ -140,7 +141,7 @@ PanelWindow {
         }
         Rectangle {
             id: track
-            visible: osd.value >= 0       // < 0: aviso sin barra (modo avión, touchpad)
+            visible: osd.hasBar
             anchors { left: ic.right; leftMargin: 14; right: pct.left; rightMargin: 14; verticalCenter: parent.verticalCenter }
             height: 6; radius: 3
             color: Theme.line
@@ -154,14 +155,14 @@ PanelWindow {
         Text {
             id: pct
             anchors { right: parent.right; rightMargin: 20; verticalCenter: parent.verticalCenter }
-            anchors.left: track.visible ? undefined : ic.right
-            anchors.leftMargin: 14
-            width: track.visible ? Math.max(Theme.px(34), implicitWidth) : undefined
-            horizontalAlignment: track.visible ? Text.AlignRight : Text.AlignLeft
+            // ancho calculado y no un anclaje que se pone y se quita: al cambiarlo, la cifra se salía de la
+            // tarjeta. Tampoco vale track.visible, que es falso mientras la ventana está oculta
+            width: osd.hasBar ? Math.max(Theme.px(34), implicitWidth) : parent.width - 20 - ic.width - 14 - 20
+            horizontalAlignment: osd.hasBar ? Text.AlignRight : Text.AlignLeft
             text: osd.label
             elide: Text.ElideRight
             color: Theme.text
-            font { family: Theme.ui; pixelSize: Theme.px(track.visible ? 13 : 14); weight: Font.Medium; features: { "tnum": 1 } }
+            font { family: Theme.ui; pixelSize: Theme.px(osd.hasBar ? 13 : 14); weight: Font.Medium; features: { "tnum": 1 } }
         }
     }
 }
