@@ -33,7 +33,7 @@ FloatingWindow {
         { key: "red", name: "Red", icon: "wifi-3", group: "Conexiones", words: "wifi wi-fi internet cable ethernet vpn wireguard openvpn red oculta redes conexión contraseña del wifi" },
         { key: "bluetooth", name: "Bluetooth", icon: "bluetooth", group: "Conexiones", words: "auriculares altavoz mando ratón teclado inalámbrico emparejar dispositivos cerca" },
         { key: "impresoras", name: "Impresoras", icon: "printer", group: "Conexiones", words: "imprimir impresora cola usb dirección ip escáner página de prueba" },
-        { key: "pantalla", name: "Pantalla", icon: "display", group: "Equipo", words: "resolución escala tamaño hercios hz frecuencia monitor brillo contraste saturación intensidad colores vibrance ddc luz nocturna filtro azul noche temperatura de color" },
+        { key: "pantalla", name: "Pantalla", icon: "display", group: "Equipo", words: "resolución escala tamaño hercios hz frecuencia monitor brillo contraste saturación intensidad colores vibrance ddc luz nocturna filtro azul noche temperatura de color refresco variable vrr freesync g-sync adaptive sync" },
         { key: "sonido", name: "Sonido", icon: "volume", group: "Equipo", words: "volumen altavoces auriculares micrófono salida entrada audio silencio" },
         { key: "energia", name: "Energía", icon: "bolt", group: "Equipo", words: "batería suspender apagar pantalla reposo ahorro tapa botón de encendido rendimiento hibernar" },
         { key: "teclado", name: "Teclado y ratón", icon: "keyboard", group: "Equipo", words: "distribución idioma del teclado bloq num bloqueo numérico teclado numérico panel táctil touchpad velocidad del puntero aceleración desplazamiento natural tocar para pulsar" },
@@ -1144,7 +1144,7 @@ FloatingWindow {
     function resLabel(w, h) { return w + " × " + h; }
     function hzLabel(hz) { return Math.round(hz) + " Hz"; }
 
-    // un cambio de resolución o escala se deshace solo si no se confirma (por si la pantalla queda en negro)
+    // un cambio de resolución, escala o refresco variable se deshace solo si no se confirma (por si la pantalla queda en negro)
     property var pending: null
     property int pendingLeft: 0
     Timer {
@@ -1152,15 +1152,16 @@ FloatingWindow {
         interval: 1000; repeat: true
         onTriggered: if (--win.pendingLeft <= 0) win.revertMonitor()
     }
-    function changeMonitor(m, mode, scale) {
-        if (!pending) pending = { name: m.name, mode: modeOf(m), scale: m.scale };
-        Prefs.setMonitor(m.name, mode, scale);
+    function changeMonitor(m, mode, scale, vrr) {
+        const now = Prefs.monitorVrr(m.name);
+        if (!pending) pending = { name: m.name, mode: modeOf(m), scale: m.scale, vrr: now };
+        Prefs.setMonitor(m.name, mode, scale, vrr === undefined ? now : vrr);
         pendingLeft = 15; revertTimer.restart();
         monRefresh.restart();
     }
     function revertMonitor() {
         revertTimer.stop();
-        if (pending) Prefs.setMonitor(pending.name, pending.mode, pending.scale);
+        if (pending) Prefs.setMonitor(pending.name, pending.mode, pending.scale, pending.vrr);
         pending = null;
         monRefresh.restart();
     }
@@ -2358,6 +2359,22 @@ FloatingWindow {
                                         options: [{ label: "100 %", value: 1 }, { label: "125 %", value: 1.25 }, { label: "150 %", value: 1.5 }, { label: "200 %", value: 2 }]
                                         current: Math.round(mon.m.scale * 100) / 100
                                         onPicked: value => win.changeMonitor(mon.m, win.modeOf(mon.m), value)
+                                    }
+                                }
+                                // refresco variable (VRR). Lo que admite la pantalla lo dice el controlador; si ya
+                                // no lo admite (otro cable, otro kernel), se puede seguir apagando
+                                Setting {
+                                    id: vrrRow
+                                    readonly property bool can: !mon.m.hardwareDetails || mon.m.hardwareDetails.vrrCapable !== false
+                                    readonly property int now: Prefs.monitorVrr(mon.m.name) || 0
+                                    title: "Refresco variable"
+                                    subtitle: can ? "La pantalla sigue el ritmo del juego: menos tirones y cortes. Si parpadea, déjalo en pantalla completa."
+                                                  : "El controlador dice que esta pantalla no lo admite. Mira si se activa en su menú (FreeSync, G-Sync o Adaptive Sync) o prueba con DisplayPort."
+                                    Segmented {
+                                        visible: vrrRow.can || vrrRow.now !== 0
+                                        options: [{ label: "No", value: 0 }, { label: "Pantalla completa", value: 2 }, { label: "Siempre", value: 1 }]
+                                        current: vrrRow.now
+                                        onPicked: value => win.changeMonitor(mon.m, win.modeOf(mon.m), mon.m.scale, value)
                                     }
                                 }
                             }

@@ -51,7 +51,7 @@ Singleton {
             property bool touchpadNatural: true
             property bool tapToClick: true
             property var numLock: null              // Bloq Num al empezar: null = de serie (encendido en sobremesa)
-            property var monitors: ({})             // salida → { mode, scale }
+            property var monitors: ({})             // salida → { mode, scale, vrr }; vrr: 0 no, 2 a pantalla completa, 1 siempre
             // notificaciones (no van a Hyprland)
             property bool dnd: false
             property var mutedApps: []
@@ -298,7 +298,9 @@ Singleton {
         const m = a.monitors || {};
         for (const name in m)
             out.push("hl.monitor({ output = " + q(name) + ", mode = " + q(m[name].mode || "highrr")
-                + ", position = \"auto\", scale = " + (Number(m[name].scale) || 1) + " })");
+                + ", position = \"auto\", scale = " + (Number(m[name].scale) || 1)
+                // sin elegir, manda misc:vrr de Hyprland (de serie, apagado)
+                + ([0, 1, 2].includes(m[name].vrr) ? ", vrr = " + m[name].vrr : "") + " })");
         return out.join("\n") + "\n";
     }
 
@@ -403,9 +405,11 @@ Singleton {
         adapter.trayOrder = o.concat((adapter.trayOrder || []).filter(k => o.indexOf(k) < 0));
     }
     function setLayout(l) { adapter.kbLayout = l.layout; adapter.kbVariant = l.variant; commit(); }
-    function setMonitor(name, mode, scale) {
+    function monitorVrr(name) { return ((adapter.monitors || {})[name] || {}).vrr; }
+    function setMonitor(name, mode, scale, vrr) {
         const m = Object.assign({}, adapter.monitors || {});
         m[name] = { mode: mode, scale: scale };
+        if (vrr !== undefined) m[name].vrr = vrr;
         adapter.monitors = m;
         commit();
     }
