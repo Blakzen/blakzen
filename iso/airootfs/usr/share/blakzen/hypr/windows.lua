@@ -295,6 +295,9 @@ local function sobremesa()
 end
 
 hl.config({ input = { numlock_by_default = sobremesa() } })
+-- La pantalla la apaga y la enciende el escritorio (Idle.qml). Si no contesta, que se encienda igual al
+-- mover el ratón o pulsar una tecla: si no, el equipo parece colgado
+hl.config({ misc = { mouse_move_enables_dpms = true, key_press_enables_dpms = true } })
 
 -- Sin HDR automático: Hyprland pasa el monitor a HDR con un vídeo HDR a pantalla completa y lo
 -- devuelve a SDR al salir; con ese cambio de señal algunos monitores se quedan en negro (NVIDIA).

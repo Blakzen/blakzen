@@ -8,6 +8,10 @@ import QtQuick
 // el propio valor, así que al cambiarlo (o al cargarse las preferencias) el monitor se crea de nuevo.
 // Las apps que piden que no se apague nada (vídeo, videollamadas) se respetan (respectInhibitors).
 Scope {
+    // Si el escritorio se reinicia o se recarga con la pantalla apagada, estos vigilantes empiezan de cero y no
+    // sabrían que hay que encenderla al volver. (Si ya está encendida, Hyprland no hace nada.)
+    Component.onCompleted: Power.dpms(true)
+
     // 20 s antes de apagar la pantalla, se oscurece (Dim.qml): cualquier movimiento lo deshace
     Variants {
         model: Power.screenOff > 0 ? [Power.screenOff] : []
