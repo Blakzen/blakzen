@@ -64,5 +64,11 @@ _limpieza() {
     systemctl start bzn-limpieza.timer >/dev/null 2>&1
     return 0
 }
-post_install() { _plymouth; _llavero; _boot; _aspecto; _energia; _portales; _limpieza; }
-post_upgrade() { _plymouth; _llavero; _boot; _aspecto; _energia; _portales; _limpieza; }
+# Opciones con las que se abren Claude y VS Code (bzn-deb): a los ya instalados, sin esperar a su próxima versión
+_opciones() {
+    local a
+    for a in claude vscode; do /usr/local/bin/bzn-deb "$a" opciones; done
+    return 0
+}
+post_install() { _plymouth; _llavero; _boot; _aspecto; _energia; _portales; _limpieza; _opciones; }
+post_upgrade() { _plymouth; _llavero; _boot; _aspecto; _energia; _portales; _limpieza; _opciones; }

@@ -14,6 +14,7 @@
 #   bzn-deb <app> instalar   (administrador) instala o actualiza a la última, con «LINEA texto» y
 #                            «PROGRESO n» para la barra de la Tienda y de Ajustes
 #   bzn-deb <app> quitar     (administrador) la desinstala (lo tuyo se queda en tu carpeta)
+#   bzn-deb <app> opciones [CARPETA]  pone a sus lanzadores las OPCIONES del .conf (en CARPETA, o en el sistema)
 #   bzn-deb --actualizar <app>…  (administrador) instalar de varias seguidas (una sola contraseña)
 set -uo pipefail
 export LC_ALL=C.UTF-8
@@ -25,7 +26,7 @@ if [ "${1:-}" = --actualizar ]; then
 fi
 app=${1:-}
 conf=/usr/share/blakzen/deb/$app.conf
-[[ "$app" =~ ^[a-z0-9-]+$ ]] && [ -f "$conf" ] || { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+[[ "$app" =~ ^[a-z0-9-]+$ ]] && [ -f "$conf" ] || { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 # NOMBRE FABRICANTE BASE DIST COMP DEB PKG KEY URL LICENCIA DESC DEPENDS=() CONFLICTS=() SANDBOX
 # ENLACES=("destino:origen"…): lo que el .deb crea en su script de instalación (que no se ejecuta)
 # FUENTE=github: REPO=autor/proyecto, y solo NOMBRE FABRICANTE PKG; con DEB (el .deb «<DEB>_<versión>_amd64»
@@ -33,7 +34,8 @@ conf=/usr/share/blakzen/deb/$app.conf
 # RESPALDO=(etc/…): configuración que pacman conserva si la cambias. SERVICIO: el de systemd que se activa
 # al instalar (y se reinicia al actualizar) y se para al quitarla. OPERADOR=1 (Tailscale): quien la
 # instala la maneja sin contraseña (tailscale set --operator)
-DIST=stable COMP=main SANDBOX="" DEB="" FUENTE=apt REPO="" PROCESO="" SERVICIO="" OPERADOR=""
+# BINARIO=usr/lib/… y OPCIONES="--…": con qué opciones se abre siempre ese programa
+DIST=stable COMP=main BINARIO="" OPCIONES="" SANDBOX="" DEB="" FUENTE=apt REPO="" PROCESO="" SERVICIO="" OPERADOR=""
 ENLACES=() RESPALDO=()
 # shellcheck source=/dev/null
 . "$conf"
@@ -96,7 +98,26 @@ ultima_github() {
         }' | sort -t'|' -k1,1V | tail -1 | grep . || return 3
 }
 
+# Los enlaces de /usr/bin que van a BINARIO pasan a ser un script que lo abre con OPCIONES, y se añaden a los
+# .desktop que lo llaman por su ruta. Se puede repetir: lo que ya las lleva no se toca
+opciones() {
+    local root=${1%/} f
+    [ -n "$OPCIONES" ] && [ -n "$BINARIO" ] && [ -x "$root/$BINARIO" ] || return 0
+    for f in "$root"/usr/bin/*; do
+        [ -L "$f" ] && [ "$(realpath -m "$f")" = "$(realpath -m "$root/$BINARIO")" ] || continue
+        printf '#!/bin/sh\n# Lo pone bzn-deb (OPCIONES de %s.conf)\nexec /%s %s "$@"\n' "$app" "$BINARIO" "$OPCIONES" > "$f.bzn" \
+            && chmod 755 "$f.bzn" && mv -f "$f.bzn" "$f"
+    done
+    for f in "$root"/usr/share/applications/*.desktop; do
+        [ -f "$f" ] && grep -qE "^Exec=/$BINARIO( |\$)" "$f" || continue
+        grep -qF -- "/$BINARIO $OPCIONES" "$f" || sed -i -E "s#^Exec=/$BINARIO( |\$)#Exec=/$BINARIO $OPCIONES\1#" "$f"
+    done
+    return 0
+}
+
 case "${2:-}" in
+opciones)
+    opciones "${3:-}" ;;
 version)
     pacman -Q "$PKG" 2>/dev/null | awk '{ sub(/-[0-9]+$/, "", $2); print $2 }' ;;
 ultima)
@@ -164,6 +185,7 @@ package() {
     # el sandbox de Chromium/Electron: setuid, como en el .deb
     ${SANDBOX:+chmod 4755 "\$pkgdir/$SANDBOX"}
 $(for e in "${ENLACES[@]}"; do d=${e%%:*}; printf '    mkdir -p "$pkgdir/%s"; ln -sf "%s" "$pkgdir/%s"\n' "${d%/*}" "${e#*:}" "$d"; done)
+    ${OPCIONES:+/usr/local/bin/bzn-deb "$app" opciones "\$pkgdir"}
 }
 PKG
     chown nobody: "$work/PKGBUILD" "$work/app.deb"
@@ -206,5 +228,5 @@ quitar)
     [ "$rc" = 0 ] && [ -n "$PROCESO" ] && pkill -x "$PROCESO"
     exit "$rc" ;;
 *)
-    sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+    sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
