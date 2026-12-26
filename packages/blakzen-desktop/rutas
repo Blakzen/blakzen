@@ -39,6 +39,8 @@ usr/lib/systemd/system/multi-user.target.wants/bzn-energia.service
 usr/lib/systemd/system/bluetooth.service.d/blakzen.conf
 # carpeta donde cada sesión deja su aspecto (fondo, modo, acento) a la vista de la pantalla de inicio
 usr/lib/tmpfiles.d/blakzen-aspecto.conf
+# permisos de los mandos de juego: giroscopio y Steam Input
+usr/lib/udev/rules.d/70-blakzen-mandos.rules
 # limpieza automática (bzn-espacio): la del sistema, a diario, y la de cada cuenta con el aviso de poco espacio
 usr/lib/systemd/system/bzn-limpieza.service
 usr/lib/systemd/system/bzn-limpieza.timer

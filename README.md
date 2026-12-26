@@ -72,6 +72,8 @@ recargar el shell desde `shell/` sin reconstruir nada. La ayuda está al princip
   CC BY-SA). Sus autores están en
   [CREDITOS.txt](iso/airootfs/usr/share/backgrounds/blakzen/naturaleza/CREDITOS.txt) y en Ajustes →
   Apariencia.
+- Las reglas de permisos de los **mandos de juego** son de Valve
+  ([steam-devices](https://github.com/ValveSoftware/steam-devices)), con licencia MIT.
 - Los programas de terceros (Arch Linux, Hyprland, Quickshell, Firefox…) conservan las suyas.
   Blakzen está **basado en Arch Linux**, pero no es un proyecto de Arch Linux.
 
