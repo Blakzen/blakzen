@@ -1,0 +1,35 @@
+# Cristal «Líquido» de Blakzen (Ajustes › Apariencia): el plugin hyprglass, compilado para la versión
+# de Hyprland de la ISO. windows.lua lo carga solo si se ha elegido ese nivel.
+# Si Hyprland cambia de versión hay que actualizar _hyprland (y _commit, a la rama hyprland-X.Y del
+# plugin) y recompilar. Con otra versión el plugin se queda en pausa, sin dibujar nada, y windows.lua
+# pone el desenfoque de Hyprland («Esmerilado») en su lugar.
+pkgname=blakzen-hyprglass
+_hyprland=0.57.2
+_version=1.3.0
+_commit=11c0dd6a3f8ce7ecfb22471a67931244b24ce367   # v1.3.0, rama hyprland-0.57
+pkgver=$_hyprland
+pkgrel=1
+pkgdesc='Efecto de cristal con refracción para la barra, los paneles y las ventanas de Blakzen (hyprglass)'
+arch=(x86_64)
+url='https://github.com/hyprnux/hyprglass'
+license=(BSD-3-Clause)
+options=(!debug)
+depends=(hyprland)
+makedepends=(git pkgconf pixman libdrm wayland)
+source=("hg::git+https://github.com/hyprnux/hyprglass.git#commit=$_commit")
+sha256sums=('SKIP')
+
+prepare() {
+	local have
+	have=$(pacman -Q hyprland | cut -d' ' -f2 | cut -d- -f1)
+	[[ $have == "$_hyprland" ]] || { echo "Hyprland $have instalado; este paquete es para $_hyprland" >&2; return 1; }
+}
+
+build() {
+	make -C hg HYPRGLASS_VERSION="$_version"
+}
+
+package() {
+	install -Dm755 hg/hyprglass.so "$pkgdir/usr/lib/blakzen/hyprglass.so"
+	install -Dm644 hg/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

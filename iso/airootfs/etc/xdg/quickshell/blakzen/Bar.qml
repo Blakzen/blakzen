@@ -194,11 +194,10 @@ PanelWindow {
             id: trayMenu
             menu: !trayPop.entry || !trayPop.entry.item ? null : trayPop.path.length ? trayPop.path[trayPop.path.length - 1] : trayPop.entry.item.menu
         }
-        Rectangle {
+        Glass {
             anchors.fill: parent
             radius: 12
-            color: Theme.surfaceSolid
-            border { width: 1; color: Theme.border }
+            solid: Theme.surfaceSolid
             Column {
                 id: trayCol
                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: 6 }
@@ -423,11 +422,10 @@ PanelWindow {
         // se cierra al pinchar fuera
         HyprlandFocusGrab { active: menu.visible; windows: [menu]; onCleared: menu.visible = false }
         Connections { target: Ui; function onDesktopClicked() { menu.visible = false } }
-        Rectangle {
+        Glass {
             anchors.fill: parent
             radius: 12
-            color: Theme.surfaceSolid
-            border { width: 1; color: Theme.border }
+            solid: Theme.surfaceSolid
             Column {
                 id: menuCol
                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: 6 }
@@ -478,10 +476,9 @@ PanelWindow {
         implicitWidth: tipText.implicitWidth + 20
         implicitHeight: 28
         color: "transparent"
-        Rectangle {
+        Glass {
             anchors.fill: parent; radius: 8
-            color: Theme.surfaceSolid
-            border { width: 1; color: Theme.border }
+            solid: Theme.surfaceSolid
             Text { id: tipText; anchors.centerIn: parent; text: tip.text; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.Medium } }
         }
     }
@@ -588,14 +585,14 @@ PanelWindow {
         onClicked: mouse => menu.showBar(body, mouse.x - body.x)
     }
 
-    Rectangle {
+    Glass {
         id: body
         anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: Theme.gap; rightMargin: Theme.gap }
         height: Theme.barHeight
         radius: 16
-        // oscura de verdad (o clara casi opaca): el fondo de pantalla ya no la tiñe
-        color: Theme.alpha(Theme.window, Theme.contrast ? 1 : Theme.light ? 0.88 : 0.9)
-        border { width: 1; color: Theme.contrast ? Theme.line : Theme.light ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.1) }
+        // sin cristal, oscura de verdad (o clara casi opaca): el fondo de pantalla no la tiñe
+        solid: Theme.alpha(Theme.window, Theme.contrast ? 1 : Theme.light ? 0.88 : 0.9)
+        solidBorder: Theme.contrast ? Theme.line : Theme.light ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.1)
         visible: bar.revealed
         opacity: bar.revealed ? 1 : 0
         transform: Translate { y: bar.revealed ? 0 : 14; Behavior on y { NumberAnimation { duration: Theme.dur(180); easing.type: Easing.OutCubic } } }
@@ -611,7 +608,7 @@ PanelWindow {
                 // con «Solo el logo» (Ajustes › Barra y menú) queda un botón cuadrado
                 readonly property bool withText: Prefs.data.barButtonText !== false
                 width: withText ? label.implicitWidth + 18 : height
-                rest: Theme.alpha(Theme.text, Theme.light ? 0.05 : 0.06)
+                rest: Theme.glass ? Theme.tile : Theme.alpha(Theme.text, Theme.light ? 0.05 : 0.06)
                 lit: Theme.alpha(Theme.text, 0.12)
                 active: Ui.launcherOpen
                 reachLeft: 6 + Theme.gap
@@ -737,7 +734,7 @@ PanelWindow {
                     Rectangle {
                         anchors.centerIn: parent
                         width: 34; height: 34; radius: 10
-                        color: Theme.alpha(Theme.text, appButton.focused ? (Theme.light ? 0.12 : 0.15) : appButton.hovered ? 0.11 : Theme.light ? 0.06 : 0.07)
+                        color: Theme.glass ? (appButton.focused || appButton.hovered ? Theme.tileOn : Theme.tile) : Theme.alpha(Theme.text, appButton.focused ? (Theme.light ? 0.12 : 0.15) : appButton.hovered ? 0.11 : Theme.light ? 0.06 : 0.07)
                         Behavior on color { ColorAnimation { duration: Theme.dur(150) } }
                         // el icono de la app, a color, igual para todas (los de Blakzen y los de marca)
                         Image {

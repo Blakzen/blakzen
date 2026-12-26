@@ -5,7 +5,7 @@
 # 1. Comprueba que la copia existe y es posterior a la aprobada.
 # 2. Prueba los paquetes propios (repo/) sobre esa fecha, en un contenedor: que se instalan, que no les
 #    falta ninguna biblioteca (quickshell contra Qt, blakzen-hyprbars contra Hyprland) y que
-#    blakzen-hyprbars está compilado para la Hyprland de esa fecha. Si algo falla, no aprueba.
+#    blakzen-hyprbars y blakzen-hyprglass están compilados para la Hyprland de esa fecha. Si algo falla, no aprueba.
 # 3. Si le dices que sí: escribe la fecha en distribucion.conf y en el Caddyfile de Blakzen/repo, y
 #    hace los dos commits. Si publicar/repo trae paquetes nuevos (p. ej. blakzen-hyprbars recompilado
 #    para una Hyprland nueva), van en el mismo commit que la fecha, para que lleguen a la vez.
@@ -65,6 +65,13 @@ if [[ $hypr != "$hypr_bars" ]]; then
 título no cargarían. Recompílalo para $hypr (cabecera de este script) y vuelve a probar."
 fi
 echo "Hyprland $hypr: blakzen-hyprbars casa."
+# el cristal «Líquido»: con otra versión no carga y queda el esmerilado, pero blakzen-desktop lo trae
+hypr_glass=$(ls "$paquetes"/blakzen-hyprglass-[0-9]*.pkg.tar.zst 2>/dev/null | sed -E 's/.*blakzen-hyprglass-([^-]+)-.*/\1/' | head -1)
+if [[ $hypr != "$hypr_glass" ]]; then
+    die "La fecha trae Hyprland $hypr y blakzen-hyprglass es para ${hypr_glass:-?}: el cristal «Líquido» no
+funcionaría. Recompílalo para $hypr (packages/blakzen-hyprglass/PKGBUILD) y vuelve a probar."
+fi
+echo "Hyprland $hypr: blakzen-hyprglass casa."
 
 read -rp "¿Aprobar el $nueva? Cambia distribucion.conf y el Caddyfile de Blakzen/repo [s/N] " r
 [[ $r == [sS] ]] || { echo "No se ha cambiado nada."; exit 0; }

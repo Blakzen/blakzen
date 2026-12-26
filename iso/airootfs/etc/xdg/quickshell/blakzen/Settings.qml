@@ -16,7 +16,8 @@ FloatingWindow {
     implicitHeight: 780
     // por debajo de esto la barra lateral no deja sitio al contenido
     minimumSize: Qt.size(720, 480)
-    color: Theme.window
+    surfaceFormat.opaque: false      // para poder poner y quitar el cristal con la ventana abierta
+    color: Theme.winGlass ? "transparent" : Theme.window
     onVisibleChanged: if (!visible) Ui.settingsOpen = false; else { query = ""; Qt.callLater(() => focusRail(true)); Updates.readHistory(); }
     // al abrir, el teclado empieza en la sección actual de la barra lateral
     function focusRail(quiet) {
@@ -38,7 +39,7 @@ FloatingWindow {
         { key: "energia", name: "Energía", icon: "bolt", group: "Equipo", words: "batería suspender apagar pantalla reposo ahorro tapa botón de encendido rendimiento hibernar" },
         { key: "teclado", name: "Teclado y ratón", icon: "keyboard", group: "Equipo", words: "distribución idioma del teclado bloq num bloqueo numérico teclado numérico panel táctil touchpad velocidad del puntero aceleración desplazamiento natural tocar para pulsar" },
         { key: "dispositivos", name: "Dispositivos", icon: "chip", group: "Equipo", words: "controladores drivers nvidia gráfica firmware hardware componentes tarjeta" },
-        { key: "apariencia", name: "Apariencia", icon: "palette", group: "Personalizar", words: "modo claro oscuro automático tema color de acento fondo de pantalla foto wallpaper" },
+        { key: "apariencia", name: "Apariencia", icon: "palette", group: "Personalizar", words: "modo claro oscuro automático tema color de acento fondo de pantalla foto wallpaper cristal transparencia transparente desenfoque esmerilado líquido blur glass" },
         { key: "barra", name: "Barra y menú", icon: "apps", group: "Personalizar", words: "barra ocultar la barra menú de inicio inicio estilo windows clásico ancladas todas las apps categorías pantalla completa lanzador buscador tecla super botón logo recientes iconos bandeja segundo plano" },
         { key: "panel", name: "Panel rápido", icon: "toggles", group: "Personalizar", words: "casillas barras orden interruptores accesos panel de la hora" },
         { key: "ventanas", name: "Ventanas", icon: "windows", group: "Personalizar", words: "mosaico libres ordenar atajos de teclado teclas escritorios colocar" },
@@ -1545,6 +1546,8 @@ FloatingWindow {
     }
 
     // ── ventana ──────────────────────────────────────────────
+    WinGlass { side: rail }
+
     Item {
         anchors.fill: parent
         focus: true
@@ -1564,20 +1567,21 @@ FloatingWindow {
         Rectangle {
             id: rail
             // panel redondeado dentro de la ventana, sin barra de título encima (WinChrome)
-            anchors { left: parent.left; top: parent.top; bottom: parent.bottom; margins: 8 }
-            width: 250
+            // (con cristal, franja entera hasta el borde de la ventana: WinGlass)
+            anchors { left: parent.left; top: parent.top; bottom: parent.bottom; margins: Theme.winGlass ? 0 : 8 }
+            width: Theme.winGlass ? 236 : 250
             radius: 12
-            color: Theme.sidebar
+            color: Theme.winGlass ? "transparent" : Theme.sidebar
             border { width: Theme.contrast ? 1 : 0; color: Theme.sidebarEdge }
 
             // buscador: filtra por el nombre de la sección y por lo que contiene; Intro abre la primera
             Rectangle {
                 id: searchBox
-                x: 10; y: 10
-                width: parent.width - 20; height: 34; radius: 9
-                color: Theme.alpha(Theme.text, Theme.light ? 0.055 : 0.06)
+                x: 10; y: Theme.winGlass ? 14 : 10
+                width: parent.width - 20; height: 36; radius: 10
+                color: Theme.sideTile
                 border { width: searchInput.activeFocus ? 2 : Theme.contrast ? 1 : 0; color: searchInput.activeFocus ? Theme.accent : Theme.border }
-                Icon { id: searchIcon; x: 10; anchors.verticalCenter: parent.verticalCenter; width: 16; height: 16; source: Qt.resolvedUrl("icons/search.svg"); tint: Theme.dim }
+                Icon { id: searchIcon; x: 11; anchors.verticalCenter: parent.verticalCenter; width: 16; height: 16; source: Qt.resolvedUrl("icons/search.svg"); tint: Theme.sideDim }
                 TextInput {
                     id: searchInput
                     anchors { left: searchIcon.right; leftMargin: 9; right: searchClear.visible ? searchClear.left : parent.right; rightMargin: 8; top: parent.top; bottom: parent.bottom }
@@ -1595,7 +1599,7 @@ FloatingWindow {
                     onAccepted: if (win.query !== "" && win.railModel.length) { win.open(win.railModel[0].key); win.query = ""; Qt.callLater(() => win.focusRail()); }
                     Keys.onDownPressed: { const it = railList.itemAt(0); if (it) it.take(); }
                     Keys.onEscapePressed: event => { if (win.query !== "") win.query = ""; else event.accepted = false; }
-                    Text { visible: !parent.text; anchors.verticalCenter: parent.verticalCenter; text: "Buscar en Ajustes…"; color: Theme.dim; font: parent.font }
+                    Text { visible: !parent.text; anchors.verticalCenter: parent.verticalCenter; text: "Buscar en Ajustes…"; color: Theme.sideDim; font: parent.font }
                 }
                 Rectangle {
                     id: searchClear
@@ -1606,7 +1610,7 @@ FloatingWindow {
                     Accessible.role: Accessible.Button
                     Accessible.name: "Borrar la búsqueda"
                     Accessible.onPressAction: win.query = ""
-                    Icon { anchors.centerIn: parent; width: 12; height: 12; source: Qt.resolvedUrl("icons/x.svg"); tint: Theme.dim }
+                    Icon { anchors.centerIn: parent; width: 12; height: 12; source: Qt.resolvedUrl("icons/x.svg"); tint: Theme.sideDim }
                     MouseArea { id: clearArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { win.query = ""; searchInput.forceActiveFocus(); } }
                 }
             }
@@ -1618,7 +1622,7 @@ FloatingWindow {
                 readonly property string who: win.fullName || win.login
                 anchors { left: searchBox.left; right: searchBox.right; top: searchBox.bottom; topMargin: 8 }
                 height: 44; radius: 9
-                color: on ? Theme.alpha(Theme.accent, Theme.contrast ? 0.28 : 0.13) : accountArea.containsMouse ? Theme.hover : "transparent"
+                color: on ? (Theme.contrast ? Theme.alpha(Theme.accent, 0.28) : Theme.sideTileOn) : accountArea.containsMouse ? Theme.hover : "transparent"
                 activeFocusOnTab: true
                 Accessible.role: Accessible.PageTab
                 Accessible.name: "Cuenta: " + who
@@ -1641,7 +1645,7 @@ FloatingWindow {
                 Column {
                     anchors { left: accountDot.right; leftMargin: 10; right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
                     Text { width: parent.width; elide: Text.ElideRight; text: accountRow.who; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13.5); weight: Font.DemiBold } }
-                    Text { text: "Cuenta"; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) } }
+                    Text { text: "Cuenta"; color: Theme.sideDim; font { family: Theme.ui; pixelSize: Theme.px(12) } }
                 }
                 MouseArea { id: accountArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.open("cuenta") }
             }
@@ -1663,7 +1667,7 @@ FloatingWindow {
                         width: parent.width; topPadding: 14; leftPadding: 10; rightPadding: 10
                         wrapMode: Text.WordWrap
                         text: "Nada con «" + win.query.trim() + "»."
-                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
+                        color: Theme.sideDim; font { family: Theme.ui; pixelSize: Theme.px(13) }
                     }
                     Item { visible: win.query !== "" && win.railModel.length > 0; width: 1; height: 8 }
                     Repeater {
@@ -1675,25 +1679,25 @@ FloatingWindow {
                             required property int index
                             readonly property bool on: win.section === modelData.key
                             readonly property bool focused: railItem.focus
-                            readonly property int headH: modelData.head ? Math.max(26, railHead.implicitHeight) : 0
-                            width: railCol.width; height: headH + railItem.height
+                            readonly property int headH: modelData.head ? Math.max(32, railHead.implicitHeight + 4) : 0
+                            width: railCol.width; height: headH + railItem.height + 2
                             function pick() { win.open(modelData.key); }
                             function take() { railItem.forceActiveFocus(); }
                             // etiqueta del grupo («Conexiones», «Equipo»…)
                             Text {
                                 id: railHead
                                 visible: railEntry.modelData.head !== ""
-                                x: 10; topPadding: 9
+                                x: 12; y: railEntry.headH - height - 4
                                 text: railEntry.modelData.head
-                                color: Theme.dim
+                                color: Theme.sideDim
                                 Accessible.role: Accessible.Heading
                                 Accessible.name: text
-                                font { family: Theme.ui; pixelSize: Theme.px(11.5); weight: Font.DemiBold }
+                                font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.DemiBold }
                             }
                             Rectangle {
                                 id: railItem
                                 y: railEntry.headH
-                                width: parent.width; height: Math.max(30, railName.implicitHeight + 10); radius: 8
+                                width: parent.width; height: Math.max(36, railName.implicitHeight + 14); radius: 9
                                 // flechas: sección anterior o siguiente (y la abre); Tab: a su contenido.
                                 // Con una búsqueda en marcha las flechas solo recorren los resultados, e Intro abre.
                                 activeFocusOnTab: railEntry.on || (win.query !== "" && railEntry.index === 0)
@@ -1721,18 +1725,18 @@ FloatingWindow {
                                     }
                                 }
                                 FocusRing { anchors.margins: -1 }
-                                // la elegida: fondo teñido de acento, sin contorno
-                                color: railEntry.on ? Theme.alpha(Theme.accent, Theme.contrast ? 0.28 : 0.13) : railArea.containsMouse ? Theme.hover : "transparent"
+                                // la elegida: casilla más marcada, sin tinte de acento (salvo con alto contraste)
+                                color: railEntry.on ? (Theme.contrast ? Theme.alpha(Theme.accent, 0.28) : Theme.sideTileOn) : railArea.containsMouse ? Theme.hover : "transparent"
                                 Icon {
                                     id: railIcon
-                                    x: 10; anchors.verticalCenter: parent.verticalCenter
+                                    x: 12; anchors.verticalCenter: parent.verticalCenter
                                     source: Qt.resolvedUrl("icons/" + railEntry.modelData.icon + ".svg")
-                                    tint: railEntry.on ? Theme.accent : Theme.dim
-                                    width: 16; height: 16
+                                    tint: Theme.text
+                                    width: 17; height: 17
                                 }
                                 Text {
                                     id: railName
-                                    anchors { left: railIcon.right; leftMargin: 10; right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                                    anchors { left: railIcon.right; leftMargin: 11; right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
                                     elide: Text.ElideRight
                                     text: railEntry.modelData.name
                                     color: Theme.text
@@ -3618,6 +3622,121 @@ FloatingWindow {
                             }
                             Item { width: 1; height: 1 }      // sitio para el anillo del último
                         }
+                    }
+
+                    // cristal: la barra, el panel rápido, el buscador, los avisos y, si se quiere, las barras laterales
+                    Label { text: "Cristal" }
+                    Row {
+                        id: glassRow
+                        readonly property int cardW: Math.min(200, Math.floor((page.width - 28) / 3))
+                        spacing: 14
+                        Repeater {
+                            model: [{ key: "solido", name: "Sin cristal", note: "Superficies opacas" }, { key: "esmerilado", name: "Esmerilado", note: "Deja pasar el color" }, { key: "liquido", name: "Líquido", note: "Con bordes que refractan" }]
+                            Column {
+                                id: glassOpt
+                                required property var modelData
+                                readonly property bool on: Theme.glassLevel === modelData.key
+                                readonly property bool usable: !Theme.contrast || modelData.key === "solido"
+                                function pick() { if (!Theme.contrast) Prefs.data.glass = modelData.key; }
+                                spacing: 8
+                                opacity: usable ? 1 : 0.45
+                                Rectangle {
+                                    id: glassCard
+                                    width: glassRow.cardW; height: 112; radius: 12
+                                    color: Theme.bg
+                                    activeFocusOnTab: glassOpt.usable
+                                    Accessible.role: Accessible.RadioButton
+                                    Accessible.name: glassOpt.modelData.name
+                                    Accessible.description: "Cristal. " + glassOpt.modelData.note
+                                    Accessible.checkable: true
+                                    Accessible.checked: glassOpt.on
+                                    Accessible.focusable: true
+                                    Accessible.onPressAction: glassOpt.pick()
+                                    Keys.onSpacePressed: glassOpt.pick()
+                                    Keys.onReturnPressed: glassOpt.pick()
+                                    FocusRing {}
+                                    // dibujo: el fondo elegido con un panel y una barra encima
+                                    component GlassSketch: Item {
+                                        id: gs
+                                        property real r: 9
+                                        readonly property string level: glassOpt.modelData.key
+                                        readonly property bool clear: level !== "solido"
+                                        ShaderEffectSource {
+                                            id: behind
+                                            anchors.fill: parent
+                                            visible: false
+                                            sourceItem: wallPic
+                                            // «Líquido»: el canto toma la imagen un poco más ancha
+                                            sourceRect: gs.level === "liquido" ? Qt.rect(gs.x - 4, gs.y - 4, gs.width + 8, gs.height + 8) : Qt.rect(gs.x, gs.y, gs.width, gs.height)
+                                        }
+                                        Rectangle { id: gsMask; anchors.fill: parent; radius: gs.r; visible: false; layer.enabled: true }
+                                        MultiEffect {
+                                            visible: gs.clear
+                                            anchors.fill: parent
+                                            source: behind
+                                            blurEnabled: true; blurMax: 24; blur: gs.level === "liquido" ? 0.25 : 1
+                                            autoPaddingEnabled: false
+                                            maskEnabled: true; maskSource: gsMask
+                                        }
+                                        Rectangle {
+                                            anchors.fill: parent; radius: gs.r
+                                            color: !gs.clear ? Theme.window : Theme.light ? Qt.rgba(1, 1, 1, gs.level === "liquido" ? 0.4 : 0.6) : Qt.rgba(0.04, 0.05, 0.07, gs.level === "liquido" ? 0.38 : 0.55)
+                                            border { width: 1; color: !gs.clear ? Theme.border : Theme.light ? Qt.rgba(1, 1, 1, 0.8) : Qt.rgba(1, 1, 1, gs.level === "liquido" ? 0.55 : 0.22) }
+                                        }
+                                    }
+                                    Image {
+                                        id: wallPic
+                                        anchors.fill: parent
+                                        source: Fondos.thumb(Fondos.resolve(Prefs.data.wallpaper), Theme.light)
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
+                                        layer.enabled: true
+                                        layer.effect: MultiEffect { maskEnabled: true; maskSource: wallMask }
+                                    }
+                                    Rectangle { id: wallMask; anchors.fill: parent; radius: 12; visible: false; layer.enabled: true }
+                                    GlassSketch {
+                                        x: parent.width - width - 12; y: 14; width: 88; height: 56
+                                        Rectangle { x: 11; y: 12; width: 40; height: 6; radius: 3; color: Theme.text }
+                                        Rectangle { x: 11; y: 25; width: 62; height: 6; radius: 3; color: Theme.alpha(Theme.text, 0.55) }
+                                    }
+                                    GlassSketch { x: 10; y: 82; width: parent.width - 20; height: 20; r: 8 }
+                                    Rectangle { anchors.fill: parent; radius: 12; color: "transparent"; border { width: 1; color: Theme.contrast ? Theme.border : Theme.alpha(Theme.text, 0.12) } }
+                                    Chosen { visible: glassOpt.on; anchors { top: parent.top; left: parent.left; margins: 8 } }
+                                    MouseArea { anchors.fill: parent; enabled: glassOpt.usable; cursorShape: Qt.PointingHandCursor; onClicked: glassOpt.pick() }
+                                }
+                                Column {
+                                    spacing: 1
+                                    Text { leftPadding: 1; text: glassOpt.modelData.name; color: glassOpt.on ? Theme.text : Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13); weight: glassOpt.on ? Font.DemiBold : Font.Medium } }
+                                    Text { width: glassRow.cardW; wrapMode: Text.WordWrap; leftPadding: 1; text: glassOpt.modelData.note; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) } }
+                                }
+                            }
+                        }
+                    }
+                    Card {
+                        visible: Theme.glass
+                        Setting {
+                            first: true
+                            title: "Transparencia"
+                            subtitle: "Por encima del 60 % cuesta más leer sobre fondos claros."
+                            Slider { from: 0; to: 100; value: Prefs.data.glassAmount; onMoved: v => Prefs.data.glassAmount = Math.round(v) }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: Theme.px(40); horizontalAlignment: Text.AlignRight
+                                text: Prefs.data.glassAmount + " %"
+                                color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13); features: { "tnum": 1 } }
+                            }
+                        }
+                        Setting {
+                            title: "También en las ventanas de Blakzen"
+                            subtitle: "La barra lateral de Ajustes, Tienda y Monitor. El contenido sigue opaco."
+                            Switch { checked: Prefs.data.glassWindows; onToggled: Prefs.data.glassWindows = !Prefs.data.glassWindows }
+                        }
+                    }
+                    Text {
+                        visible: Theme.contrast
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "Con el alto contraste activado no hay cristal: las superficies son opacas."
+                        color: Theme.dim; lineHeight: 1.25; font { family: Theme.ui; pixelSize: Theme.px(12.5) }
                     }
 
                     Label { text: "Fondo de pantalla" }

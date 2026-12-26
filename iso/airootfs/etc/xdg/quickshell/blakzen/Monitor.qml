@@ -16,7 +16,8 @@ FloatingWindow {
     implicitHeight: 720
     // por debajo de esto la lista lateral no deja sitio al contenido
     minimumSize: Qt.size(760, 480)
-    color: Theme.window
+    surfaceFormat.opaque: false      // para poder poner y quitar el cristal con la ventana abierta
+    color: Theme.winGlass ? "transparent" : Theme.window
     onVisibleChanged: if (!visible) Ui.monitorOpen = false
 
     // ── datos ────────────────────────────────────────────────
@@ -298,9 +299,9 @@ FloatingWindow {
         Accessible.onPressAction: { win.section = key; win.tab = "perf"; }
         Column {
             anchors { left: parent.left; leftMargin: 12; right: mini.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
-            Text { text: res.label; color: res.selected ? Theme.accent : Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.DemiBold } }
+            Text { text: res.label; color: res.selected ? Theme.accent : Theme.sideDim; font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.DemiBold } }
             Text { width: parent.width; elide: Text.ElideRight; text: res.value; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(16); weight: Font.DemiBold; features: { "tnum": 1 } } }
-            Text { width: parent.width; elide: Text.ElideRight; text: res.sub; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12); features: { "tnum": 1 } } }
+            Text { width: parent.width; elide: Text.ElideRight; text: res.sub; color: Theme.sideDim; font { family: Theme.ui; pixelSize: Theme.px(12); features: { "tnum": 1 } } }
         }
         Graph {
             id: mini
@@ -375,6 +376,8 @@ FloatingWindow {
         focus: true
         Keys.onEscapePressed: { if (procView.asking) procView.asking = null; else Ui.monitorOpen = false; }
 
+        WinGlass { side: side; strip: false }
+
         // el contenido no se estira con la ventana: columna centrada de ancho cómodo
         readonly property real bodyW: Math.min(width, 1240)
         readonly property real bodyX: Math.round((width - bodyW) / 2)
@@ -425,8 +428,8 @@ FloatingWindow {
                 anchors { left: parent.left; top: parent.top; bottom: parent.bottom; leftMargin: 8; bottomMargin: 8 }
                 width: win.width < 900 ? 220 : 250
                 radius: 12
-                color: Theme.sidebar
-                border { width: 1; color: Theme.sidebarEdge }
+                color: Theme.winGlass ? "transparent" : Theme.sidebar
+                border { width: 1; color: Theme.winGlass ? Theme.glassEdge : Theme.sidebarEdge }
                 Flickable {
                     anchors { fill: parent; margins: 8 }
                     contentHeight: sideCol.height

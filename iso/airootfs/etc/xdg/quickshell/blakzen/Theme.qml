@@ -76,9 +76,47 @@ Singleton {
     readonly property color border: light ? Qt.rgba(0, 0, 0, contrast ? 0.7 : 0.12) : Qt.rgba(1, 1, 1, contrast ? 0.75 : 0.16)
     readonly property color veil: light ? Qt.rgba(0.05, 0.06, 0.09, 0.16) : Qt.rgba(0, 0, 0, 0.3)
     readonly property color text: contrast ? (light ? "#000000" : "#ffffff") : (light ? "#14161d" : "#e9ebf1")
-    readonly property color dim: contrast ? (light ? "#23262e" : "#dde0e8") : (light ? "#5c6271" : "#9ba1b1")
+    // en los procesos con superficies de cristal (escritorio y menú) el texto secundario se marca más
+    readonly property color dim: contrast ? (light ? "#23262e" : "#dde0e8") : glass && (Proc.core || Proc.name === "menu") ? glassDim : (light ? "#5c6271" : "#9ba1b1")
     // segundo color de las gráficas (subida de red, escritura de disco)
     readonly property color second: light ? "#8a90a0" : "#6f7689"
+
+    // ── cristal (Ajustes › Apariencia) ───────────────────────
+    // «solido» (sin cristal), «esmerilado» (desenfoque de Hyprland) o «liquido» (además, refracción en el
+    // canto con el plugin hyprglass). Con alto contraste y en la pantalla de inicio, siempre sin cristal.
+    readonly property string glassLevel: contrast || greeter || ["esmerilado", "liquido"].indexOf(Prefs.data.glass) < 0 ? "solido" : Prefs.data.glass
+    readonly property bool glass: glassLevel !== "solido"
+    readonly property bool liquid: glassLevel === "liquido"
+    readonly property bool winGlass: glass && Prefs.data.glassWindows
+    // opacidad del tinte según la transparencia elegida (0-100): al 60 % (de serie) el texto secundario
+    // llega a 4,5:1 también sobre un fondo blanco (o negro, en claro)
+    readonly property real glassAlpha: {
+        const t = Math.max(0, Math.min(100, Prefs.data.glassAmount)) / 100;
+        return light ? 0.88 - 0.36 * t : 0.88 - 0.38 * t;
+    }
+    readonly property color glassFull: light ? Qt.rgba(1, 1, 1, glassAlpha) : Qt.rgba(0.043, 0.047, 0.067, glassAlpha)
+    readonly property color glassEdge: light ? Qt.rgba(1, 1, 1, liquid ? 0.75 : 0.6) : Qt.rgba(1, 1, 1, liquid ? 0.3 : 0.2)
+    readonly property color sideDim: winGlass ? glassDim : dim      // en las barras laterales de cristal
+    // casillas y botones sobre el cristal: blanco translúcido (en gris, las superficies pierden la luz)
+    readonly property color tile: glass ? Qt.rgba(1, 1, 1, light ? 0.38 : 0.10) : hover
+    readonly property color tileOn: glass ? Qt.rgba(1, 1, 1, light ? 0.6 : 0.17) : alpha(text, 0.10)
+    // en claro, un contorno muy fino: sobre una ventana blanca las casillas blancas no se distinguirían
+    readonly property color tileEdge: glass && light ? Qt.rgba(0, 0, 0, 0.08) : "transparent"
+    // casillas de la barra lateral de Ajustes: el buscador y la sección elegida
+    readonly property color sideTile: winGlass ? Qt.rgba(1, 1, 1, light ? 0.38 : 0.10) : light ? Qt.rgba(0, 0, 0, 0.055) : Qt.rgba(1, 1, 1, 0.07)
+    readonly property color sideTileOn: winGlass ? Qt.rgba(1, 1, 1, light ? 0.6 : 0.17) : light ? Qt.rgba(0, 0, 0, 0.09) : Qt.rgba(1, 1, 1, 0.12)
+    readonly property color glassDim: light ? "#2b2f3a" : "#dde0e9"
+
+    // las reglas del compositor (qué se desenfoca o se refracta) las pone windows.lua
+    onGlassLevelChanged: glassLater.restart()
+    onWinGlassChanged: glassLater.restart()
+    onLoadedChanged: glassLater.restart()
+    Timer {
+        id: glassLater
+        interval: 250
+        onTriggered: if (theme.loaded && !theme.greeter && Proc.core)
+            Quickshell.execDetached(["hyprctl", "eval", "if blakzen and blakzen.set_glass then blakzen.set_glass(\"" + theme.glassLevel + "\", " + theme.winGlass + ") end"])
+    }
 
     readonly property string ui: "Inter"
     readonly property string mono: "JetBrains Mono"

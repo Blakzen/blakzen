@@ -336,7 +336,8 @@ Scope {
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
         exclusionMode: ExclusionMode.Ignore
         anchors { top: true; bottom: true; left: true; right: true }
-        color: Theme.veil
+        // con cristal, sin velo ni sombra: contarían como superficie y se desenfocaría toda la pantalla
+        color: Theme.glass ? "transparent" : Theme.veil
 
         property int selected: 0
         readonly property string q: input.text.trim()
@@ -449,20 +450,20 @@ Scope {
         MouseArea { anchors.fill: parent; onClicked: Ui.launcherOpen = false }
 
         RectangularShadow {
+            visible: !Theme.glass
             anchors.fill: card
             offset.y: 24
             radius: card.radius; blur: 60; spread: 0
             color: Qt.rgba(0, 0, 0, Theme.light ? 0.22 : 0.5)
         }
-        Rectangle {
+        GlassLift { anchors.fill: card; radius: card.radius }
+        Glass {
             id: card
             width: Math.min(660, parent.width - 32)
             height: column.implicitHeight
             x: (parent.width - width) / 2
             y: parent.height * 0.18
             radius: 18
-            color: Theme.window
-            border { width: 1; color: Theme.border }
             MouseArea { anchors.fill: parent }
 
             Column {

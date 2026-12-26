@@ -119,12 +119,10 @@ PanelWindow {
         }
     }
 
-    Rectangle {
+    Glass {
         id: card
         anchors.fill: parent
-        radius: height / 2
-        color: Theme.window        // opaca: se lee igual sobre cualquier fondo
-        border { width: 1; color: Theme.border }
+        radius: height / 2        // sin cristal, opaca: se lee igual sobre cualquier fondo
         opacity: osd.shown ? 1 : 0
         scale: osd.shown ? 1 : 0.94
         Behavior on opacity { NumberAnimation { duration: Theme.dur(160); easing.type: Easing.OutCubic } }

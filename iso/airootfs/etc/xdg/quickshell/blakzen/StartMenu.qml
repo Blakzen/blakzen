@@ -316,18 +316,25 @@ Scope {
         MouseArea { anchors.fill: parent; onClicked: { if (ctx.visible) ctx.visible = false; else Ui.launcherOpen = false; } }
 
         RectangularShadow {
-            visible: !sm.full
+            visible: !sm.full && !Theme.glass      // con cristal la sombra contaría como superficie
             anchors.fill: card
             offset.y: 24
             radius: card.radius; blur: 60; spread: 0
             color: Qt.rgba(0, 0, 0, Theme.light ? 0.22 : 0.5)
         }
+        GlassLift {
+            anchors.fill: card
+            visible: !sm.full && Theme.glass
+            radius: card.radius
+            transform: Translate { y: lift.y }      // sube con la tarjeta al abrirse
+        }
         // junto al botón de la barra (abajo a la izquierda); a pantalla completa, todo menos la barra
         readonly property int barSpace: Theme.barHeight + Theme.gap * 2
         readonly property int wantW: sm.style === "clasico" ? 780 : sm.style === "tipo" ? 720 : 680
         readonly property int wantH: sm.style === "clasico" ? 720 : sm.style === "tipo" ? 760 : 860
-        Rectangle {
+        Glass {
             id: card
+            active: !sm.full
             x: sm.full ? 0 : Theme.gap
             width: sm.full ? win.width : Math.min(win.wantW, win.width - Theme.gap * 2)
             // el clásico, siempre igual; los otros, a la medida de lo que llevan (sin pasarse de wantH)
@@ -335,8 +342,8 @@ Scope {
             height: sm.full ? win.height - win.barSpace : Math.min(sm.style === "clasico" ? win.wantH : Math.min(win.wantH, fits), win.height - win.barSpace - Theme.gap * 2)
             y: sm.full ? 0 : win.height - win.barSpace - height
             radius: sm.full ? 0 : 18
-            color: sm.full ? "transparent" : Theme.window
-            border { width: sm.full ? 0 : 1; color: Theme.border }
+            solid: sm.full ? "transparent" : Theme.window
+            edge: sm.full ? 0 : 1
             clip: true
             MouseArea { anchors.fill: parent; onClicked: ctx.visible = false }
             // entra subiendo un poco
@@ -760,7 +767,7 @@ Scope {
             Rectangle {     // la lista sigue más abajo
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
                 height: 40
-                visible: colFlick.contentY + colFlick.height < colFlick.contentHeight - 4
+                visible: !Theme.glass && colFlick.contentY + colFlick.height < colFlick.contentHeight - 4
                 gradient: Gradient {
                     GradientStop { position: 0; color: Theme.alpha(Theme.window, 0) }
                     GradientStop { position: 1; color: Theme.window }

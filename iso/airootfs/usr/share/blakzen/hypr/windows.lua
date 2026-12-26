@@ -168,6 +168,7 @@ function O.style(mode)
         },
         misc = { background_color = k.bg },
     })
+    if O.glass then O.glass(mode) end
     if not bars then return end
     hl.config({ plugin = { hyprbars = { bar_color = k.bar, ["col.text"] = k.title } } })
     -- Los botones llevan el color puesto al crearlos: para cambiarlos hay que quitarlos y volver a
@@ -183,6 +184,88 @@ function O.style(mode)
     bars.add_button({ bg_color = k.button, fg_color = k.sign, size = BUTTON, icon = "−",
         action = [[hyprctl dispatch 'hl.dsp.window.move({ workspace = "special:minimizadas", follow = false })']] })
 end
+
+-- ── cristal (Ajustes › Apariencia) ────────────────────────
+-- «solido» (sin cristal), «esmerilado» (el desenfoque de Hyprland detrás de la barra, los paneles y los
+-- avisos) o «liquido» (además, refracción en el canto con el plugin hyprglass, paquete
+-- blakzen-hyprglass). El plugin solo se carga con «liquido»; si no está o es de otra versión de
+-- Hyprland, queda el esmerilado. El shell pinta el tinte (Theme.qml, Glass.qml) y llama a
+-- blakzen.set_glass al cambiarlo; lo elegido se guarda para el siguiente arranque.
+local GLASS_FILE = CONFIG_DIR .. "/cristal"
+local GLASS_SO = "/usr/lib/blakzen/hyprglass.so"
+local GLASS_LAYERS = { "blakzen-bar", "blakzen-panel", "blakzen-agenda", "blakzen-launcher", "blakzen-notifs", "blakzen-osd" }
+
+local function readGlass()
+    local f = io.open(GLASS_FILE, "r")
+    if not f then return "solido", false end
+    local level, windows = (f:read("l") or ""):match("^(%a+)%s*(%a*)")
+    f:close()
+    if level ~= "esmerilado" and level ~= "liquido" then level = "solido" end
+    return level, windows == "true"
+end
+
+local function exists(path)
+    local f = io.open(path, "r")
+    if f then f:close() end
+    return f ~= nil
+end
+
+-- superficies del shell. El umbral deja fuera lo casi transparente (las sombras y los bordes suavizados)
+O.glassRule = O.glassRule or hl.layer_rule({ name = "blakzen-glass",
+    match = { namespace = "^blakzen-(bar|panel|agenda|launcher|notifs|osd)$" }, blur = true, blur_popups = true, ignore_alpha = 0.1 })
+
+-- con cristal, estas ventanas dibujan su propio borde (WinGlass.qml): sin esto habría dos
+O.glassBorderRule = O.glassBorderRule or hl.window_rule({ name = "blakzen-glass-border",
+    match = { class = "^org\\.quickshell$", title = "^(Ajustes|Tienda|Monitor del sistema)$" }, border_size = 0 })
+
+local function glassPlugin(on, mode)
+    local hg = hl.plugin and hl.plugin.hyprglass
+    if not hg then return end
+    -- (sin default_preset: el plugin lo comprueba antes de tener los presets y avisa de que no existe)
+    hg.preset("blakzen", {
+        blur_strength = 0.9, blur_iterations = 3, noise_strength = 0,
+        edge_thickness_px = 22, edge_height = 42, refraction_strength = 0.9, chromatic_aberration = 0.1,
+        -- el brillo del borde lo dibuja el shell (GlassRim.qml): el del plugin haría un segundo borde
+        fresnel_strength = 0, specular_strength = 0, bevel_strength = 0, lens_distortion = 0, tint_color = 0xffffff00,
+        dark = { brightness = 0.95, contrast = 1, saturation = 1.3, vibrancy = 0.3, adaptive_dim = 0.1 },
+        light = { brightness = 1.1, contrast = 1, saturation = 1.35, vibrancy = 0.3, adaptive_boost = 0.15 },
+    })
+    hg.config({
+        -- en las ventanas no: el plugin procesa la ventana entera aunque solo sea transparente la barra
+        -- lateral, y en una gráfica integrada baja a 30 fps. Ahí desenfoca Hyprland, como en «esmerilado»
+        enabled = false,
+        default_theme = mode,
+        layers = { enabled = on, preset = "blakzen", mask_mode = "contour", mask_threshold = 0.1, popups = { enabled = on } },
+    })
+    if not on then return end
+    for _, ns in ipairs(GLASS_LAYERS) do hg.layer(ns, { preset = "blakzen" }) end
+end
+
+-- las reglas del nivel guardado; mode: «dark» o «light»
+function O.glass(mode)
+    local level, windows = readGlass()
+    local liquid = level == "liquido"
+    O.glassRule:set_enabled(level ~= "solido")
+    O.glassBorderRule:set_enabled(level ~= "solido" and windows)
+    local ok, e = pcall(glassPlugin, liquid, mode or readMode())
+    if not ok then log(e) end
+end
+
+function O.set_glass(level, windows)
+    local was, wasWin = readGlass()
+    if was == level and wasWin == windows then return end
+    os.execute("mkdir -p '" .. CONFIG_DIR .. "'")
+    local f = io.open(GLASS_FILE, "w")
+    if f then f:write(level .. " " .. tostring(windows) .. "\n"); f:close() end
+    -- el plugin se carga (o se deja de cargar) al leer la configuración
+    if (was == "liquido") ~= (level == "liquido") then
+        hl.exec_cmd("hyprctl reload")
+    else
+        O.glass()
+    end
+end
+
+if readGlass() == "liquido" and exists(GLASS_SO) then pcall(hl.plugin.load, GLASS_SO) end
 
 -- ── minimizar ─────────────────────────────────────────────
 -- Hyprland no minimiza: la ventana pasa a un escritorio especial que nunca se enseña y vuelve al

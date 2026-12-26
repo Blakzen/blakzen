@@ -16,7 +16,8 @@ FloatingWindow {
     implicitHeight: 760
     // por debajo de esto la barra lateral no deja sitio al contenido
     minimumSize: Qt.size(760, 480)
-    color: Theme.window
+    surfaceFormat.opaque: false      // para poder poner y quitar el cristal con la ventana abierta
+    color: Theme.winGlass ? "transparent" : Theme.window
     onVisibleChanged: {
         if (!visible) { Ui.storeOpen = false; return; }
         refreshInstalled();
@@ -629,6 +630,7 @@ FloatingWindow {
 
     // ── ventana ─────────────────────────────────────────────
     // marco (debajo de todo: la cabecera es la barra de la ventana y se arrastra por los huecos)
+    WinGlass { side: side }
     WinChrome {
         id: chrome
         window: store
@@ -638,21 +640,22 @@ FloatingWindow {
 
     Rectangle {
         id: side
-        // panel redondeado dentro de la ventana, sin barra de título encima (WinChrome)
-        width: 222
-        anchors { top: parent.top; bottom: parent.bottom; left: parent.left; margins: 8 }
+        // panel redondeado dentro de la ventana, sin barra de título encima (WinChrome); con cristal,
+        // franja entera hasta el borde (WinGlass). Mismas casillas que la de Ajustes
+        width: 236
+        anchors { top: parent.top; bottom: parent.bottom; left: parent.left; margins: Theme.winGlass ? 0 : 8 }
         radius: 12
-        color: Theme.sidebar
-        border { width: 1; color: Theme.sidebarEdge }
+        color: Theme.winGlass ? "transparent" : Theme.sidebar
+        border { width: Theme.contrast ? 1 : 0; color: Theme.sidebarEdge }
 
         // búsqueda
         Rectangle {
             id: searchBox
-            anchors { top: parent.top; left: parent.left; right: parent.right; margins: 10 }
-            height: 34; radius: 9
-            color: Theme.alpha(Theme.text, 0.06)
-            border { width: searchField.activeFocus || Theme.contrast ? 1 : 0; color: searchField.activeFocus ? Theme.accent : Theme.border }
-            Glyph { id: lens; x: 10; anchors.verticalCenter: parent.verticalCenter; name: "search"; color: Theme.dim }
+            x: 10; y: Theme.winGlass ? 14 : 10
+            width: parent.width - 20; height: 36; radius: 10
+            color: Theme.sideTile
+            border { width: searchField.activeFocus ? 2 : Theme.contrast ? 1 : 0; color: searchField.activeFocus ? Theme.accent : Theme.border }
+            Glyph { id: lens; x: 11; anchors.verticalCenter: parent.verticalCenter; name: "search"; size: 16; color: Theme.sideDim }
             TextInput {
                 id: searchField
                 anchors { left: lens.right; leftMargin: 9; right: clearBtn.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
@@ -664,7 +667,7 @@ FloatingWindow {
                 onTextEdited: searchLater.restart()
                 onAccepted: { searchLater.stop(); store.search(text); }
                 Keys.onEscapePressed: { text = ""; store.search(""); }
-                Text { visible: !parent.text; anchors.verticalCenter: parent.verticalCenter; text: "Buscar apps…"; color: Theme.dim; font: parent.font }
+                Text { visible: !parent.text; anchors.verticalCenter: parent.verticalCenter; text: "Buscar apps…"; color: Theme.sideDim; font: parent.font }
             }
             Item {
                 id: clearBtn
@@ -674,7 +677,7 @@ FloatingWindow {
                 Accessible.role: Accessible.Button
                 Accessible.name: "Borrar la búsqueda"
                 Accessible.onPressAction: { searchField.text = ""; store.search(""); }
-                Glyph { anchors.centerIn: parent; name: "x"; size: 14; color: Theme.dim }
+                Glyph { anchors.centerIn: parent; name: "x"; size: 14; color: Theme.sideDim }
                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { searchField.text = ""; store.search(""); } }
             }
         }
@@ -686,7 +689,7 @@ FloatingWindow {
             boundsBehavior: Flickable.StopAtBounds
             Column {
                 id: sideCol
-                x: 10; width: parent.width - 20
+                x: 10; width: parent.width - 20; spacing: 2
                 Repeater {
                     model: store.sections.concat([{ key: "", name: "Categorías", header: true }]).concat(store.categories)
                     Rectangle {
@@ -695,21 +698,24 @@ FloatingWindow {
                         readonly property bool head: !!modelData.header
                         readonly property bool on: !head && store.section === modelData.key && store.query === "" && !store.detail
                         readonly property bool badge: modelData.key === "actualizaciones" && store.updates.length > 0
-                        width: sideCol.width; height: head ? 26 : 30; radius: 8
-                        color: head ? "transparent" : on ? Theme.alpha(Theme.accent, 0.13) : itemArea.containsMouse ? Theme.hover : "transparent"
+                        width: sideCol.width; height: head ? Math.max(32, headText.implicitHeight + 4) : Math.max(36, navName.implicitHeight + 14); radius: 9
+                        // la elegida: casilla más marcada, sin tinte de acento (salvo con alto contraste)
+                        color: head ? "transparent" : on ? (Theme.contrast ? Theme.alpha(Theme.accent, 0.28) : Theme.sideTileOn) : itemArea.containsMouse ? Theme.hover : "transparent"
                         Accessible.role: head ? Accessible.StaticText : Accessible.Button
                         Accessible.name: modelData.name + (badge ? ", " + store.updates.length + " pendientes" : "")
                         Accessible.onPressAction: if (!head) store.go(modelData.key)
                         Text {
+                            id: headText
                             visible: nav.head
-                            x: 10; y: 9
-                            text: nav.modelData.name; color: Theme.dim
-                            font { family: Theme.ui; pixelSize: Theme.px(11.5); weight: Font.DemiBold }
+                            x: 12; y: nav.height - height - 4
+                            text: nav.modelData.name; color: Theme.sideDim
+                            font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.DemiBold }
                         }
-                        Glyph { id: navIcon; visible: !nav.head; x: 10; anchors.verticalCenter: parent.verticalCenter; name: nav.modelData.icon || ""; color: nav.on ? Theme.accent : Theme.dim }
+                        Glyph { id: navIcon; visible: !nav.head; x: 12; size: 17; anchors.verticalCenter: parent.verticalCenter; name: nav.modelData.icon || ""; color: Theme.text }
                         Text {
+                            id: navName
                             visible: !nav.head
-                            anchors { left: navIcon.right; leftMargin: 10; right: pill.visible ? pill.left : parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                            anchors { left: navIcon.right; leftMargin: 11; right: pill.visible ? pill.left : parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
                             text: nav.modelData.name; color: Theme.text; elide: Text.ElideRight
                             font { family: Theme.ui; pixelSize: Theme.px(13.5); weight: nav.on ? Font.DemiBold : Font.Normal }
                         }
@@ -755,7 +761,7 @@ FloatingWindow {
                         id: jobPct
                         anchors.right: parent.right
                         text: store.current && store.progress >= 0 ? store.progress + " %" : ""
-                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12.5); features: { "tnum": 1 } }
+                        color: Theme.sideDim; font { family: Theme.ui; pixelSize: Theme.px(12.5); features: { "tnum": 1 } }
                     }
                 }
                 Rectangle {
@@ -791,7 +797,7 @@ FloatingWindow {
                     visible: rest.length > 0
                     width: parent.width; elide: Text.ElideRight
                     text: rest.length ? "Después: " + (rest[0].id === "*" ? "actualizar las apps" : rest[0].name) + (rest.length > 1 ? " y " + (rest.length - 1) + " más" : "") : ""
-                    color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) }
+                    color: Theme.sideDim; font { family: Theme.ui; pixelSize: Theme.px(12) }
                 }
             }
         }

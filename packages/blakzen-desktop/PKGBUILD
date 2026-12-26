@@ -8,7 +8,7 @@ pkgdesc="Escritorio de Blakzen OS"
 arch=(any)
 url="https://blakzen.com"
 license=(GPL-3.0-or-later)
-depends=(quickshell hyprland ddcutil blakzen-hyprbars btrfs-progs flatpak cliphist wl-clipboard slurp grim libnotify
+depends=(quickshell hyprland ddcutil blakzen-hyprbars blakzen-hyprglass btrfs-progs flatpak cliphist wl-clipboard slurp grim libnotify
          gst-libav gst-plugins-bad gst-plugins-ugly fwupd pacman-contrib
          python-gobject xdg-desktop-portal-gtk greetd gnome-keyring blakzen-bench archlinux-appstream-data)
 # archlinux-appstream-data: qué apps de Flathub están también en los repositorios de Arch (Tienda, bzn-paquete)

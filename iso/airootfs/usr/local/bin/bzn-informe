@@ -40,7 +40,7 @@ sistema() {
     [ -d /run/archiso ] && echo "Sistema en vivo (USB)"
     uname -r
     echo "Hyprland: $(hyprctl version 2>/dev/null | head -1)"
-    pacman -Q quickshell blakzen-desktop blakzen-hyprbars mesa qt6-base nvidia-open nvidia nvidia-utils 2>/dev/null
+    pacman -Q quickshell blakzen-desktop blakzen-hyprbars blakzen-hyprglass mesa qt6-base nvidia-open nvidia nvidia-utils 2>/dev/null
     echo "Raíz: $(findmnt -nro FSTYPE /)  ·  Memoria: $(awk '/MemTotal/{printf "%.1f GB", $2/1048576}' /proc/meminfo)"
     section "Hardware"
     grep -m1 'model name' /proc/cpuinfo | cut -d: -f2-

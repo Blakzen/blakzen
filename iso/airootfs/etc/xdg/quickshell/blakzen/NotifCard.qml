@@ -6,7 +6,7 @@ import QtQuick.Effects
 // Ficha de un aviso: la misma en el aviso emergente (popup) y en el panel de avisos y calendario.
 // Emergente: superficie opaca con su filo; en el panel, un fondo tenue sin contorno. Solo los urgentes
 // llevan contorno (rojo). Las acciones de la app son botones: la primera, de acento.
-Rectangle {
+Glass {
     id: card
     required property var n
     property bool popup: false
@@ -23,8 +23,10 @@ Rectangle {
     width: parent ? parent.width : 380
     height: content.implicitHeight + pad * 2
     radius: popup ? 16 : 12
-    color: popup ? Theme.window : (area.containsMouse ? Theme.alpha(Theme.text, 0.08) : Theme.alpha(Theme.text, 0.05))
-    border { width: critical ? 1.5 : popup ? 1 : 0; color: critical ? Theme.alpha(danger, 0.8) : popup ? Theme.border : "transparent" }
+    active: popup
+    solid: popup ? Theme.window : (area.containsMouse ? Theme.alpha(Theme.text, 0.08) : Theme.alpha(Theme.text, 0.05))
+    rim: !critical
+    border { width: critical ? 1.5 : popup && !on ? 1 : 0; color: critical ? Theme.alpha(danger, 0.8) : popup ? Theme.border : "transparent" }
 
     Accessible.role: Accessible.Notification
     Accessible.name: n ? (n.appName || "Aviso") + ": " + (n.summary || "") : ""

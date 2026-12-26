@@ -126,6 +126,11 @@ Singleton {
             property bool themeAuto: false
             // automático: «sol» (salida y puesta) u «horario» (oscuro de themeDarkFrom a themeDarkTo)
             property string themeWhen: "sol"
+            // cristal de la barra, los paneles y los avisos (Theme): solido | esmerilado | liquido; su
+            // transparencia (0-100) y si va también en la barra lateral de Ajustes, Tienda y Monitor
+            property string glass: "solido"
+            property int glassAmount: 60
+            property bool glassWindows: true
             property int themeDarkFrom: 1200
             property int themeDarkTo: 480
             // actualizaciones: buscar solas, en pausa hasta (ms) y lo último que se avisó

@@ -77,7 +77,8 @@ PanelWindow {
         signal clicked()
         width: 34; height: 34; radius: width / 2
         color: held ? Theme.alpha(Theme.text, 0.20) : ibArea.containsMouse ? Theme.alpha(Theme.text, 0.14)
-             : flat ? "transparent" : Theme.hover
+             : flat ? "transparent" : Theme.tile
+        border { width: 1; color: ib.flat ? "transparent" : Theme.tileEdge }
         Icon { anchors.centerIn: parent; name: ib.icon; size: ib.iconSize; tint: ib.tint }
         MouseArea { id: ibArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ib.clicked() }
         Accessible.role: Accessible.Button
@@ -137,8 +138,9 @@ PanelWindow {
         readonly property bool on: !!info.on
         readonly property string list: info.list || ""
         readonly property string sub: panel.cap(info.subtitle !== undefined ? info.subtitle : (on ? "Encendido" : "Apagado"))
-        readonly property color ink: on ? Theme.accent : Theme.dim
-        readonly property color bg: on ? Theme.alpha(Theme.accent, 0.16) : Theme.alpha(Theme.text, 0.07)
+        // sobre el cristal, el encendido va en acento macizo
+        readonly property color ink: on ? (Theme.glass ? Theme.onAccent : Theme.accent) : Theme.dim
+        readonly property color bg: on ? (Theme.glass ? Theme.accent : Theme.alpha(Theme.accent, 0.16)) : Theme.glass ? Theme.tileOn : Theme.alpha(Theme.text, 0.07)
         function toggle() { panel.toggleTile(modelData); }
         function toggleList() { panel.list = panel.list === list ? "" : list; }
     }
@@ -150,7 +152,8 @@ PanelWindow {
         Rectangle {
             anchors.fill: parent
             radius: 14
-            color: bodyArea.containsMouse || panel.list !== "" && panel.list === tile.list ? Theme.alpha(Theme.text, 0.10) : Theme.hover
+            color: bodyArea.containsMouse || panel.list !== "" && panel.list === tile.list ? Theme.tileOn : Theme.tile
+            border { width: 1; color: Theme.tileEdge }
         }
         // el cuerpo despliega la lista (wifi, bluetooth); sin lista, enciende y apaga como el círculo
         MouseArea {
@@ -162,7 +165,8 @@ PanelWindow {
             id: knob
             anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
             width: 38; height: 38; radius: 19
-            color: knobArea.containsMouse ? Theme.alpha(tile.on ? Theme.accent : Theme.text, tile.on ? 0.26 : 0.14) : tile.bg
+            color: knobArea.containsMouse ? Theme.alpha(tile.on ? Theme.accent : Theme.text, tile.on ? (Theme.glass ? 0.85 : 0.26) : 0.14) : tile.bg
+            border { width: 1; color: tile.on ? "transparent" : Theme.tileEdge }
             Icon { anchors.centerIn: parent; name: tile.info.icon || ""; tint: tile.ink }
             MouseArea { id: knobArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tile.toggle() }
             Accessible.role: Accessible.Button
@@ -192,7 +196,8 @@ PanelWindow {
             id: circle
             anchors.horizontalCenter: parent.horizontalCenter
             width: 44; height: 44; radius: 22
-            color: rtArea.containsMouse ? Theme.alpha(rt.on ? Theme.accent : Theme.text, rt.on ? 0.26 : 0.14) : rt.bg
+            color: rtArea.containsMouse ? Theme.alpha(rt.on ? Theme.accent : Theme.text, rt.on ? (Theme.glass ? 0.85 : 0.26) : 0.14) : rt.bg
+            border { width: 1; color: rt.on ? "transparent" : Theme.tileEdge }
             Icon { anchors.centerIn: parent; name: rt.info.icon || ""; tint: rt.ink }
         }
         Text {
@@ -361,11 +366,9 @@ PanelWindow {
         SliderRow { icon: "sun"; label: "Brillo"; value: Brightness.percent; onMoved: v => Brightness.set(Brightness.max * v) }
     }
 
-    Rectangle {
+    Glass {
         anchors.fill: parent
         radius: 18
-        color: Theme.window
-        border { width: 1; color: Theme.border }
 
         Column {
             id: column

@@ -143,11 +143,10 @@ PopupWindow {
         MouseArea { id: optArea; anchors.fill: parent; hoverEnabled: true; cursorShape: opt.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor; onClicked: if (opt.enabled && !opt.checked) opt.picked() }
     }
 
-    Rectangle {
+    Glass {
         anchors.fill: parent
         radius: 12
-        color: Theme.surfaceSolid
-        border { width: 1; color: Theme.border }
+        solid: Theme.surfaceSolid
         Column {
             id: col
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 6 }

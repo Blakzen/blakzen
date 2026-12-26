@@ -98,11 +98,9 @@ PanelWindow {
         Accessible.onPressAction: ab.clicked()
     }
 
-    Rectangle {
+    Glass {
         anchors.fill: parent
         radius: 18
-        color: Theme.window
-        border { width: 1; color: Theme.border }
 
         Column {
             id: column

@@ -58,7 +58,7 @@ recargar el shell desde `shell/` sin reconstruir nada. La ayuda está al princip
 | Perfil de archiso (paquetes, arranque, configuración) | `iso/` |
 | Shell (QML) | `iso/airootfs/etc/xdg/quickshell/blakzen/`, enlazado como `shell/` |
 | Comandos del sistema (`bzn-install`, `bzn-instantanea`…) | `iso/airootfs/usr/local/bin/` |
-| Paquetes propios | `packages/` (`blakzen-desktop`, `blakzen-keyring`, `blakzen-hyprbars`, `quickshell`) |
+| Paquetes propios | `packages/` (`blakzen-desktop`, `blakzen-keyring`, `blakzen-hyprbars`, `blakzen-hyprglass`, `quickshell`) |
 | Generadores de fondos, iconos, logo y temas | `tools/` |
 | Firma y publicación del repositorio | `distribucion.conf`, `tools/crear-clave.sh`, `tools/publicar.sh` |
 | Web ([blakzen.com](https://blakzen.com)) | repositorio aparte |
