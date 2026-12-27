@@ -23,8 +23,11 @@
 #   bzn-escritorio              lo lanza Hyprland al empezar la sesión (hyprland.lua, o windows.lua
 #                               para un hyprland.lua de antes). Si ya hay un shell abierto, vigila ese.
 #   bzn-escritorio reiniciar    vuelve a abrir el shell sin informe (para probar cambios)
-#   bzn-escritorio actualizado  tras actualizar blakzen-desktop: vuelve a abrir el menú, el bloqueo (si la
-#                               sesión no está bloqueada) y el shell, para que usen lo nuevo sin reiniciar
+#   bzn-escritorio actualizado  tras actualizar blakzen-desktop: recarga las reglas de Hyprland y vuelve a
+#                               abrir el menú, el bloqueo (si la sesión no está bloqueada) y el shell, para
+#                               que usen lo nuevo sin reiniciar
+#   bzn-escritorio reglas       recarga las reglas de Hyprland (windows.lua). Falla, sin tocar nada, si el
+#                               Hyprland abierto es de antes de una actualización de Hyprland
 #
 # Registro: $XDG_RUNTIME_DIR/blakzen-escritorio.log
 # Para probarlo sin tocar el escritorio: BZN_QS_SEL="-p /ruta/shell.qml" BZN_NOMBRE=prueba, y los
@@ -62,10 +65,27 @@ abiertos() {
         /"pid":/ { gsub(/[",]/, "", $2); print $2, id }'
 }
 
+# Hyprland lee windows.lua al empezar la sesión y no se entera de que una actualización lo ha cambiado:
+# sin recargarlo, el shell nuevo le pediría cosas que las reglas viejas no saben hacer (el cristal).
+# Con el propio Hyprland recién actualizado no se recarga: los plugins del disco ya son para el nuevo.
+reglas() {
+    local abierta puesta
+    abierta=$(hyprctl version 2>/dev/null | sed -n 's/^Hyprland \([0-9.]*\).*/\1/p')
+    puesta=$(pacman -Q hyprland 2>/dev/null | sed 's/^hyprland \([0-9.]*\).*/\1/')
+    if [ -z "$abierta" ] || [ "$abierta" != "$puesta" ]; then
+        registro "no recargo las reglas de Hyprland (abierta ${abierta:-?}, instalada ${puesta:-?}): se aplicarán al volver a entrar en la sesión"
+        return 1
+    fi
+    registro "recargo las reglas de Hyprland"
+    hyprctl reload >/dev/null 2>&1
+}
+
+if [ "${1:-}" = reglas ]; then reglas; exit; fi
 if [ "${1:-}" = actualizado ]; then
     # el vigilante se vuelve a lanzar al ver su archivo cambiado: se le deja hacerlo antes de avisarle
     sleep 2
     registro "actualizado: vuelvo a abrir el menú, el bloqueo y el shell"
+    reglas
     for n in $RESIDENTES; do
         [ "$n" = bloqueo ] && [ "$(cat "$run/blakzen-bloqueo" 2>/dev/null)" = 1 ] && { registro "la sesión está bloqueada: el bloqueo sigue como está"; continue; }
         qs kill -p "$QSDIR/$n.qml" >/dev/null 2>&1
@@ -82,7 +102,7 @@ if [ "${1:-}" = reiniciar ]; then
     sleep 0.5
     exec hyprctl eval 'hl.exec_cmd("bzn-escritorio")' >/dev/null
 elif [ -n "${1:-}" ]; then
-    sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'; exit 2
+    sed -n '2,37p' "$0" | sed 's/^# \{0,1\}//'; exit 2
 fi
 
 # un solo vigilante por sesión de Hyprland (el candado no pasa a los hijos: 9>&-)

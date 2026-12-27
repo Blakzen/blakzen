@@ -115,7 +115,9 @@ Singleton {
         id: glassLater
         interval: 250
         onTriggered: if (theme.loaded && !theme.greeter && Proc.core)
-            Quickshell.execDetached(["hyprctl", "eval", "if blakzen and blakzen.set_glass then blakzen.set_glass(\"" + theme.glassLevel + "\", " + theme.winGlass + ") end"])
+            // recién actualizado, Hyprland puede seguir con las reglas de antes, sin cristal: se recargan y se repite
+            Quickshell.execDetached(["sh", "-c", "hyprctl eval \"$1\" | grep -q sin-reglas && [ \"$2\" != solido ] && bzn-escritorio reglas && sleep 1 && hyprctl eval \"$1\"", "sh",
+                "if blakzen and blakzen.set_glass then blakzen.set_glass('" + theme.glassLevel + "', " + theme.winGlass + ") else error('sin-reglas') end", theme.glassLevel])
     }
 
     readonly property string ui: "Inter"
