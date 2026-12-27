@@ -1,5 +1,4 @@
 import Quickshell
-import Quickshell.Hyprland
 import QtQuick
 import QtQuick.Effects
 
@@ -18,13 +17,12 @@ PopupWindow {
     color: "transparent"
     function show(item) { pop.source = item; pop.copied = false; pop.visible = true; }
     onVisibleChanged: { TailRemote.menuOpen = visible; if (visible) TailRemote.refresh(); }
-    HyprlandFocusGrab { active: pop.visible; windows: [pop]; onCleared: pop.visible = false }
+    // clic fuera (ClickAway)
     Connections { target: Ui; function onDesktopClicked() { pop.visible = false } }
     Connections {
         target: Ui
         function onLauncherOpenChanged() { if (Ui.launcherOpen) pop.visible = false; }
         function onPanelOpenChanged() { if (Ui.panelOpen) pop.visible = false; }
-        function onAgendaOpenChanged() { if (Ui.agendaOpen) pop.visible = false; }
     }
 
     property bool copied: false

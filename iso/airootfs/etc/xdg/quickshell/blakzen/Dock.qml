@@ -211,10 +211,29 @@ Singleton {
         refreshLater.restart();
     }
 
-    // clic: si no hay ventanas, abre; si las hay, las va trayendo al frente por turnos (las
-    // minimizadas vuelven al escritorio de ahora)
-    function activate(id) {
+    // ventanas de una app que enseña una barra: todas o, si así se elige (Ajustes › Barra y menú), solo
+    // las del escritorio que tiene delante. Las minimizadas no son de ninguno: salen siempre
+    readonly property bool onlyHere: Prefs.data.barWindows === "este"
+    function windowsAt(id, desktop) {
         const w = windows[id] || [];
+        if (!onlyHere || !desktop) return w;
+        return w.filter(t => { const h = hyprOf(t); return !h || !h.workspace || h.workspace.id === desktop || h.workspace.name === minWorkspace; });
+    }
+    function itemsAt(desktop) { return onlyHere ? items.filter(id => isPinned(id) || windowsAt(id, desktop).length > 0) : items; }
+
+    // la ventana de una app que se mueve de escritorio: la activa o, si no es ninguna, la primera
+    function movable(id, desktop) { const w = windowsAt(id, desktop); return w.find(t => t.activated) ?? w[0] ?? null; }
+    function desktopOf(id, desktop) { const h = hyprOf(movable(id, desktop)); return h && h.workspace ? h.workspace.id : 0; }
+    function moveToDesktop(id, n, desktop) {
+        const h = hyprOf(movable(id, desktop));
+        if (h) Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.window.move({ workspace = " + n + ", follow = false, window = \"" + addressOf(h) + "\" })"]);
+        refreshLater.restart();
+    }
+
+    // clic: si no hay ventanas, abre; si las hay, las va trayendo al frente por turnos (las
+    // minimizadas vuelven al escritorio de ahora). «desktop»: el que tiene delante esa barra
+    function activate(id, desktop) {
+        const w = windowsAt(id, desktop);
         if (w.length === 0) { launch(id); return; }
         const k = known[id];
         if (k && k.open) { k.open(); }
@@ -223,10 +242,10 @@ Singleton {
         if (isMinimized(next)) restore(next);
         else next.activate();
     }
-    function closeAll(id) {
+    function closeAll(id, desktop) {
         const k = known[id];
         if (k && k.close) { k.close(); return; }
-        for (const t of (windows[id] || []).slice()) t.close();
+        for (const t of windowsAt(id, desktop).slice()) t.close();
     }
     function isPinned(id) { return pinned.indexOf(id) >= 0; }
     function setPinned(id, on) {

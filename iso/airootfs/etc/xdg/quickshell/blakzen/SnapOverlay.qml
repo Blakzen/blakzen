@@ -1,9 +1,11 @@
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Hyprland
 import QtQuick
 
 // Zonas sugeridas mientras se arrastra una ventana (las calcula /usr/share/blakzen/hypr/windows.lua).
-// Arriba, una barra de distribuciones: soltar sobre una celda coloca ahí la ventana.
+// Arriba, una barra de distribuciones: soltar sobre una celda coloca ahí la ventana. Debajo de ellas, los
+// escritorios: soltarla sobre un número la lleva allí.
 // Las medidas de la barra deben coincidir con BAR y LAYOUTS en windows.lua.
 PanelWindow {
     id: overlay
@@ -32,8 +34,11 @@ PanelWindow {
         bl: "Cuarto de abajo a la izquierda", br: "Cuarto de abajo a la derecha",
         max: "Pantalla completa", grid: "Volver al mosaico", tile: "Hueco del mosaico"
     })
+    // «d3»: llevarla al escritorio 3
+    readonly property int desk: /^d[1-9]$/.test(Ui.snapZone) ? Number(Ui.snapZone[1]) : 0
+    readonly property int current: Hyprland.monitorFor(overlay.screen)?.activeWorkspace?.id ?? 0
     // lo que pasará al soltar (también vale para las zonas de los bordes de la pantalla)
-    readonly property string chosen: Ui.snapAlt ? "" : (names[Ui.snapZone] ?? "")
+    readonly property string chosen: Ui.snapAlt ? "" : desk ? "Llevar al escritorio " + desk : (names[Ui.snapZone] ?? "")
 
     Item {
         id: content
@@ -44,7 +49,7 @@ PanelWindow {
         // vista previa de dónde quedará la ventana
         Rectangle {
             id: preview
-            readonly property bool shown: Ui.snapActive && Ui.snapZone !== "none" && !Ui.snapAlt
+            readonly property bool shown: Ui.snapActive && Ui.snapZone !== "none" && !overlay.desk && !Ui.snapAlt
             x: Ui.snapRect.x - (overlay.screen?.x ?? 0)
             y: Ui.snapRect.y - (overlay.screen?.y ?? 0)
             width: Ui.snapRect.width
@@ -82,11 +87,15 @@ PanelWindow {
             readonly property int split: 11      // hueco de más antes de «pantalla completa» y «mosaico»
             readonly property int splitAt: 4     // índice de la primera de las dos
             readonly property int label: 24
+            readonly property int deskH: 34      // fila de escritorios (si hay más de uno)
+            readonly property int deskGap: 12
+            readonly property int deskText: 92   // «Escritorio», a la izquierda de los números
+            readonly property int desks: Prefs.desktops > 1 ? Prefs.desktops : 0
             readonly property int count: overlay.layouts.length
             anchors.horizontalCenter: parent.horizontalCenter
             y: 14
             width: count * tileW + (count - 1) * gap + split + 2 * pad
-            height: tileH + 2 * pad + label
+            height: tileH + 2 * pad + label + (desks ? deskGap + deskH : 0)
             radius: 18
             color: Theme.alpha(Theme.window, Theme.contrast ? 1 : 0.94)
             border.color: Theme.border
@@ -157,11 +166,49 @@ PanelWindow {
                 width: 1; height: bar.tileH - 12
                 color: Theme.line
             }
+            // escritorios: el de ahora, marcado y sin rellenar (soltarla ahí no la mueve)
+            Item {
+                visible: bar.desks > 0
+                x: bar.pad; y: bar.pad + bar.tileH + bar.deskGap
+                width: bar.width - 2 * bar.pad; height: bar.deskH
+                Rectangle { y: -bar.deskGap / 2; width: parent.width; height: 1; color: Theme.line }
+                Text {
+                    x: 4; width: bar.deskText - 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    elide: Text.ElideRight
+                    text: "Escritorio"
+                    color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12.5); weight: Font.Medium }
+                }
+                Row {
+                    x: bar.deskText
+                    spacing: bar.gap
+                    Repeater {
+                        model: bar.desks
+                        Rectangle {
+                            id: deskCell
+                            required property int index
+                            readonly property bool hot: overlay.desk === index + 1 && !Ui.snapAlt
+                            readonly property bool here: overlay.current === index + 1
+                            width: (bar.width - 2 * bar.pad - bar.deskText - (bar.desks - 1) * bar.gap) / bar.desks
+                            height: bar.deskH; radius: 7
+                            color: hot ? Theme.accent : here ? "transparent" : Theme.alpha(Theme.text, Theme.contrast ? 0.3 : 0.12)
+                            border { width: here ? 1 : 0; color: Theme.alpha(Theme.text, Theme.contrast ? 1 : 0.3) }
+                            Behavior on color { ColorAnimation { duration: Theme.dur(100) } }
+                            Text {
+                                anchors.centerIn: parent
+                                text: deskCell.index + 1
+                                color: deskCell.hot ? Theme.onAccent : deskCell.here ? Theme.dim : Theme.text
+                                font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.DemiBold }
+                            }
+                        }
+                    }
+                }
+            }
             Text {
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: bar.pad - 2; leftMargin: 12; rightMargin: 12 }
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
-                text: overlay.chosen !== "" ? overlay.chosen : "Suéltala sobre una distribución"
+                text: overlay.chosen !== "" ? overlay.chosen : bar.desks ? "Suéltala sobre una distribución o un escritorio" : "Suéltala sobre una distribución"
                 color: overlay.chosen !== "" ? Theme.text : Theme.dim
                 font { family: Theme.ui; pixelSize: Theme.px(12.5); weight: Font.Medium }
             }

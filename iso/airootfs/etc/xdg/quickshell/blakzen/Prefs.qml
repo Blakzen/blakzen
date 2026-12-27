@@ -38,7 +38,7 @@ Singleton {
         printErrors: false
         watchChanges: !prefs.owner
         onFileChanged: reload()
-        onAdapterUpdated: if (prefs.owner) writeAdapter(); else prefs.changed()
+        onAdapterUpdated: if (!prefs.owner) prefs.changed(); else if (!prefs.merging) writeAdapter()
         onLoadFailed: error => { if (error === FileViewError.FileNotFound && prefs.owner) writeAdapter(); }
         onLoaded: { if (prefs.owner) { prefs.migrate(); prefs.fillMissing(); } else prefs.loadedCopy(); }
 
@@ -78,6 +78,9 @@ Singleton {
             property string menuAllView: "cuadricula"   // en «columna»: cuadricula | lista | tipo
             property bool menuSuper: true               // la tecla Super sola abre el menú elegido
             property bool barButtonText: true           // botón de la barra: logo y «Buscar o abrir…», o solo el logo
+            property int desktops: 4                    // escritorios virtuales (1 a 9)
+            property bool barDesktops: true             // su indicador en la barra
+            property string barWindows: "todos"         // apps abiertas en la barra: de «todos» los escritorios o solo de «este»
             property string powerAction: "ask"
             // fondo: clave del catálogo (Fondos.qml), «lienzo» (el dibujo que sigue al color de acento)
             // o la ruta de una imagen propia
@@ -282,11 +285,17 @@ Singleton {
         for (const k in sent) delete i[k];
         inflight = i;
     }
+    property bool merging: false
     // lo que llega de otro proceso (shell.qml, ipc «prefs merge»)
     function merge(json, andCommit) {
         let o = {};
         try { o = JSON.parse(json); } catch (e) { return; }
+        // se guarda una vez, con todo puesto: guardando a cada uno, los que venían detrás del primero se
+        // perdían (el archivo se estaba escribiendo y el valor nuevo no entraba)
+        merging = true;
         for (const k in o) if (k in adapter) adapter[k] = o[k];
+        merging = false;
+        file.writeAdapter();
         if (andCommit) commit();
     }
 
@@ -295,6 +304,9 @@ Singleton {
     FileView { id: chassisFile; path: "/sys/class/dmi/id/chassis_type"; printErrors: false }
     readonly property bool desktop: [3, 4, 5, 6, 7, 13, 15, 16, 17, 23, 24, 35].includes(parseInt(chassisFile.text()))
     readonly property bool numLockOn: adapter.numLock === null || adapter.numLock === undefined ? desktop : !!adapter.numLock
+
+    readonly property int desktops: Math.max(1, Math.min(9, adapter.desktops || 4))
+    function setDesktops(n) { adapter.desktops = Math.max(1, Math.min(9, n)); commit(); }
 
     function q(s) { return JSON.stringify(String(s)); }      // cadena válida también en Lua
     function b(v) { return v ? "true" : "false"; }
@@ -307,6 +319,8 @@ Singleton {
                 + ", sensitivity = " + Number(a.mouseSpeed).toFixed(2) + ", natural_scroll = " + b(a.mouseNatural)
                 + ", touchpad = { natural_scroll = " + b(a.touchpadNatural) + ", tap_to_click = " + b(a.tapToClick) + " } } })",
             "hl.config({ animations = { enabled = " + b(!a.reduceMotion) + " } })",
+            // cuántos escritorios hay, para pasar de uno a otro con el teclado (windows.lua)
+            "if blakzen then blakzen.desktops = " + desktops + " end",
             // solo si se ha elegido en Ajustes; si no, manda el de serie de windows.lua
             ...(a.numLock === null || a.numLock === undefined ? [] : ["hl.config({ input = { numlock_by_default = " + b(!!a.numLock) + " } })"]),
             "hl.config({ decoration = { screen_shader = " + q(ScreenColor.shader) + " } })"

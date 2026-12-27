@@ -109,10 +109,10 @@ ShellRoot {
         target: "tailscale"
         function menu(): void { Ui.tailscaleMenu() }
     }
-    // avisos y calendario: qs -c blakzen ipc call agenda toggle
+    // avisos y calendario: van en el mismo panel (qs -c blakzen ipc call agenda toggle)
     IpcHandler {
         target: "agenda"
-        function toggle(): void { Ui.toggleAgenda("") }
+        function toggle(): void { Ui.togglePanel("") }
     }
     IpcHandler {
         target: "theme"
@@ -238,7 +238,7 @@ ShellRoot {
             Wallpaper { screen: perScreen.modelData }
             Bar { id: bar; screen: perScreen.modelData }
             QuickPanel { screen: perScreen.modelData; bar: bar }
-            Agenda { screen: perScreen.modelData; bar: bar }
+            ClickAway { screen: perScreen.modelData }
             SnapOverlay { screen: perScreen.modelData }
             FadeIn { screen: perScreen.modelData }
             Dim { screen: perScreen.modelData }

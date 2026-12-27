@@ -6,10 +6,12 @@ import Quickshell.Services.Mpris
 import QtQuick
 import QtQuick.Effects
 
-// Panel rápido (controles): casillas grandes para lo que más se toca, interruptores redondos para el
+// El panel de la barra (red, sonido, batería, fecha y hora). A la izquierda, los avisos y el calendario
+// (Agenda); a la derecha, los controles; en pantallas estrechas, una cosa debajo de la otra. Si no cabe, se
+// desplaza. Controles: casillas grandes para lo que más se toca, interruptores redondos para el
 // resto, barras (volumen, brillo…), lo que suena y un pie con usuario, Ajustes, bloqueo y apagado.
 // Qué casillas y barras salen, y en qué orden, se elige en Ajustes → Panel rápido (Prefs.quickShown):
-// las cuatro primeras son las grandes. Los avisos y el calendario viven en el otro panel (Agenda).
+// las cuatro primeras son las grandes.
 PanelWindow {
     id: panel
     required property var bar
@@ -23,8 +25,11 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
     anchors { bottom: true; right: true }
     margins { bottom: Theme.barHeight + Theme.gap * 2; right: Theme.gap }
-    implicitWidth: Math.round(380 * Theme.textScale)      // crece con el texto (Accesibilidad)
-    implicitHeight: column.implicitHeight + 28
+    readonly property real colW: Math.round(352 * Theme.textScale)      // crece con el texto (Accesibilidad)
+    readonly property bool wide: (screen?.width ?? 1920) >= colW * 2 + 57 + Theme.gap * 2
+    readonly property real roomH: (screen?.height ?? 1080) - Theme.barHeight - Theme.gap * 3 - 28 - 14 * 2 - 1 - 34
+    implicitWidth: wide ? colW * 2 + 57 : colW + 28
+    implicitHeight: Math.min(columns.implicitHeight, roomH) + 28 + 14 * 2 + 1 + 34
     color: "transparent"
 
     readonly property var sink: Pipewire.defaultAudioSink
@@ -370,180 +375,215 @@ PanelWindow {
         anchors.fill: parent
         radius: 18
 
-        Column {
-            id: column
-            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
-            spacing: 14
-
-            // las cuatro casillas grandes
+        Flickable {
+            id: scroll
+            anchors { left: parent.left; right: parent.right; top: parent.top; bottom: footLine.top; margins: 14 }
+            contentHeight: columns.implicitHeight
+            clip: true
+            interactive: contentHeight > height + 1
+            boundsBehavior: Flickable.StopAtBounds
             Grid {
-                visible: panel.tiles.length > 0
-                columns: 2
-                spacing: 8
-                Repeater { model: panel.tiles.slice(0, 4); Tile {} }
-            }
+                id: columns
+                columns: panel.wide ? 2 : 1
+                columnSpacing: 29; rowSpacing: 18
 
-            // el resto, interruptores redondos
-            Grid {
-                visible: panel.tiles.length > 4
-                columns: 5
-                columnSpacing: 8; rowSpacing: 8
-                Repeater { model: panel.tiles.slice(4); RoundToggle {} }
-            }
-
-            // redes wifi
-            Column {
-                visible: panel.list === "wifi" && Net.wifi !== null && Net.wifiOn
-                width: parent.width
-                spacing: 4
-                Label { text: Net.networks.length ? "Redes wifi" : "Buscando redes…"; leftPadding: 4; bottomPadding: 4 }
-                WifiList { width: parent.width; active: panel.visible && panel.list === "wifi" }
-            }
-            Label {
-                visible: panel.list === "wifi" && Net.wifi !== null && !Net.wifiOn
-                leftPadding: 4
-                text: "La wifi está apagada"
-            }
-
-            // bluetooth
-            Column {
-                visible: panel.list === "bt" && Bt.on
-                width: parent.width
-                spacing: 4
-                Label { text: Bt.sorted.length ? "Dispositivos" : "Buscando dispositivos…"; leftPadding: 4; bottomPadding: 4 }
-                BtList { width: parent.width; devices: Bt.sorted; limit: 6; active: panel.visible && panel.list === "bt" }
-            }
-            Label {
-                visible: panel.list === "bt" && !Bt.on
-                leftPadding: 4
-                text: "El Bluetooth está apagado"
-            }
-
-            // barras: volumen, brillo y micrófono, las elegidas y en su orden
-            Column {
-                visible: panel.rows.length > 0
-                width: parent.width
-                spacing: 4
-                Repeater {
-                    model: panel.rows
-                    Loader {
-                        required property string modelData
-                        width: column.width
-                        active: modelData === "brightness" ? Brightness.available
-                              : modelData === "mic" ? !!panel.source?.audio : true
-                        visible: active
-                        sourceComponent: modelData === "brightness" ? brightnessRow
-                                       : modelData === "mic" ? micRow : volumeRow
+                Agenda {
+                    id: agendaView
+                    width: panel.colW
+                    shown: panel.visible
+                    // lo que deja libre el calendario
+                    maxList: Math.max(120, Math.min(360, panel.roomH - 360 * Theme.textScale))
+                    Rectangle {
+                        visible: panel.wide
+                        x: parent.width + 14; width: 1; height: Math.max(parent.height, column.implicitHeight)
+                        color: Theme.line
                     }
                 }
-            }
 
-            // lo que suena
-            Rectangle {
-                id: media
-                readonly property var p: panel.player
-                visible: p !== null && (p.trackTitle || p.identity || "") !== ""
-                width: parent.width; height: 64; radius: 14
-                color: Theme.alpha(Theme.text, 0.05)
-                Rectangle {
-                    id: cover
-                    anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
-                    width: 44; height: 44; radius: 9
-                    color: Theme.alpha(Theme.text, 0.10)
-                    Icon { anchors.centerIn: parent; visible: !art.visible; name: "music"; tint: Theme.dim }
-                    Image {
-                        id: art
-                        anchors.fill: parent
-                        source: media.p?.trackArtUrl ?? ""
-                        sourceSize { width: 88; height: 88 }
-                        fillMode: Image.PreserveAspectCrop
-                        asynchronous: true
-                        visible: source != "" && status === Image.Ready
-                        layer.enabled: true
-                        layer.effect: MultiEffect { maskEnabled: true; maskSource: artMask }
-                    }
-                    Rectangle { id: artMask; anchors.fill: parent; radius: 9; visible: false; layer.enabled: true }
-                }
+                // controles
                 Column {
-                    anchors { left: cover.right; leftMargin: 12; right: mediaButtons.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
-                    spacing: 1
-                    Text {
-                        width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
-                        text: media.p?.trackTitle || media.p?.identity || ""
-                        color: Theme.text
-                        font { family: Theme.ui; pixelSize: Theme.px(13.5); weight: Font.DemiBold }
+                    id: column
+                    width: panel.colW
+                    spacing: 14
+
+                    // las cuatro casillas grandes
+                    Grid {
+                        visible: panel.tiles.length > 0
+                        columns: 2
+                        spacing: 8
+                        Repeater { model: panel.tiles.slice(0, 4); Tile {} }
                     }
-                    Text {
-                        width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
-                        text: media.p ? [media.p.trackArtist, media.p.trackTitle ? media.p.identity : ""].filter(s => s).join(" · ") : ""
-                        visible: text !== ""
-                        color: Theme.dim
-                        font { family: Theme.ui; pixelSize: Theme.px(12) }
+
+                    // el resto, interruptores redondos
+                    Grid {
+                        visible: panel.tiles.length > 4
+                        columns: 5
+                        columnSpacing: 8; rowSpacing: 8
+                        Repeater { model: panel.tiles.slice(4); RoundToggle {} }
                     }
-                }
-                Row {
-                    id: mediaButtons
-                    anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
-                    spacing: 4
-                    IconButton {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 30; height: 30; radius: 9; flat: true; iconSize: 16
-                        icon: "media-previous"; label: "Anterior"
-                        enabled: media.p?.canGoPrevious ?? false; opacity: enabled ? 1 : 0.35
-                        onClicked: media.p.previous()
+
+                    // redes wifi
+                    Column {
+                        visible: panel.list === "wifi" && Net.wifi !== null && Net.wifiOn
+                        width: parent.width
+                        spacing: 4
+                        Label { text: Net.networks.length ? "Redes wifi" : "Buscando redes…"; leftPadding: 4; bottomPadding: 4 }
+                        WifiList { width: parent.width; active: panel.visible && panel.list === "wifi" }
                     }
-                    IconButton {
-                        anchors.verticalCenter: parent.verticalCenter
-                        iconSize: 16
-                        color: Theme.alpha(Theme.text, 0.10)
-                        icon: media.p?.isPlaying ? "media-pause" : "media-play"; label: media.p?.isPlaying ? "Pausa" : "Reproducir"
-                        enabled: media.p?.canTogglePlaying ?? false; opacity: enabled ? 1 : 0.35
-                        onClicked: media.p.togglePlaying()
+                    Label {
+                        visible: panel.list === "wifi" && Net.wifi !== null && !Net.wifiOn
+                        leftPadding: 4
+                        text: "La wifi está apagada"
                     }
-                    IconButton {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 30; height: 30; radius: 9; flat: true; iconSize: 16
-                        icon: "media-next"; label: "Siguiente"
-                        enabled: media.p?.canGoNext ?? false; opacity: enabled ? 1 : 0.35
-                        onClicked: media.p.next()
+
+                    // bluetooth
+                    Column {
+                        visible: panel.list === "bt" && Bt.on
+                        width: parent.width
+                        spacing: 4
+                        Label { text: Bt.sorted.length ? "Dispositivos" : "Buscando dispositivos…"; leftPadding: 4; bottomPadding: 4 }
+                        BtList { width: parent.width; devices: Bt.sorted; limit: 6; active: panel.visible && panel.list === "bt" }
                     }
+                    Label {
+                        visible: panel.list === "bt" && !Bt.on
+                        leftPadding: 4
+                        text: "El Bluetooth está apagado"
+                    }
+
+                    // barras: volumen, brillo y micrófono, las elegidas y en su orden
+                    Column {
+                        visible: panel.rows.length > 0
+                        width: parent.width
+                        spacing: 4
+                        Repeater {
+                            model: panel.rows
+                            Loader {
+                                required property string modelData
+                                width: column.width
+                                active: modelData === "brightness" ? Brightness.available
+                                      : modelData === "mic" ? !!panel.source?.audio : true
+                                visible: active
+                                sourceComponent: modelData === "brightness" ? brightnessRow
+                                               : modelData === "mic" ? micRow : volumeRow
+                            }
+                        }
+                    }
+
+                    // lo que suena
+                    Rectangle {
+                        id: media
+                        readonly property var p: panel.player
+                        visible: p !== null && (p.trackTitle || p.identity || "") !== ""
+                        width: parent.width; height: 64; radius: 14
+                        color: Theme.alpha(Theme.text, 0.05)
+                        Rectangle {
+                            id: cover
+                            anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
+                            width: 44; height: 44; radius: 9
+                            color: Theme.alpha(Theme.text, 0.10)
+                            Icon { anchors.centerIn: parent; visible: !art.visible; name: "music"; tint: Theme.dim }
+                            Image {
+                                id: art
+                                anchors.fill: parent
+                                source: media.p?.trackArtUrl ?? ""
+                                sourceSize { width: 88; height: 88 }
+                                fillMode: Image.PreserveAspectCrop
+                                asynchronous: true
+                                visible: source != "" && status === Image.Ready
+                                layer.enabled: true
+                                layer.effect: MultiEffect { maskEnabled: true; maskSource: artMask }
+                            }
+                            Rectangle { id: artMask; anchors.fill: parent; radius: 9; visible: false; layer.enabled: true }
+                        }
+                        Column {
+                            anchors { left: cover.right; leftMargin: 12; right: mediaButtons.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                            spacing: 1
+                            Text {
+                                width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                                text: media.p?.trackTitle || media.p?.identity || ""
+                                color: Theme.text
+                                font { family: Theme.ui; pixelSize: Theme.px(13.5); weight: Font.DemiBold }
+                            }
+                            Text {
+                                width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText
+                                text: media.p ? [media.p.trackArtist, media.p.trackTitle ? media.p.identity : ""].filter(s => s).join(" · ") : ""
+                                visible: text !== ""
+                                color: Theme.dim
+                                font { family: Theme.ui; pixelSize: Theme.px(12) }
+                            }
+                        }
+                        Row {
+                            id: mediaButtons
+                            anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                            spacing: 4
+                            IconButton {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 30; height: 30; radius: 9; flat: true; iconSize: 16
+                                icon: "media-previous"; label: "Anterior"
+                                enabled: media.p?.canGoPrevious ?? false; opacity: enabled ? 1 : 0.35
+                                onClicked: media.p.previous()
+                            }
+                            IconButton {
+                                anchors.verticalCenter: parent.verticalCenter
+                                iconSize: 16
+                                color: Theme.alpha(Theme.text, 0.10)
+                                icon: media.p?.isPlaying ? "media-pause" : "media-play"; label: media.p?.isPlaying ? "Pausa" : "Reproducir"
+                                enabled: media.p?.canTogglePlaying ?? false; opacity: enabled ? 1 : 0.35
+                                onClicked: media.p.togglePlaying()
+                            }
+                            IconButton {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 30; height: 30; radius: 9; flat: true; iconSize: 16
+                                icon: "media-next"; label: "Siguiente"
+                                enabled: media.p?.canGoNext ?? false; opacity: enabled ? 1 : 0.35
+                                onClicked: media.p.next()
+                            }
+                        }
+                    }
+
                 }
             }
+        }
 
-            Rectangle { width: parent.width; height: 1; color: Theme.line }
+        Rectangle {
+            id: footLine
+            anchors { left: parent.left; right: parent.right; bottom: foot.top; leftMargin: 14; rightMargin: 14; bottomMargin: 14 }
+            height: 1; color: Theme.line
+        }
 
-            // pie: usuario, Ajustes, bloqueo y apagado
-            Item {
-                width: parent.width; height: 34
-                Rectangle {
-                    id: avatar
-                    anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-                    width: 30; height: 30; radius: 15
-                    color: Theme.alpha(Theme.accent, 0.16)
-                    Text { anchors.centerIn: parent; text: Lock.userName.charAt(0).toUpperCase(); color: Theme.accent; font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.Bold } }
-                }
-                Text {
-                    anchors { left: avatar.right; leftMargin: 8; right: footButtons.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
-                    text: Lock.userName
-                    elide: Text.ElideRight
-                    color: Theme.text
-                    font { family: Theme.ui; pixelSize: Theme.px(13.5); weight: Font.Medium }
-                }
-                Row {
-                    id: footButtons
-                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                    spacing: 8
-                    IconButton { icon: "gear"; label: "Ajustes"; onClicked: { Ui.settingsOpen = true; Ui.panelOpen = false; } }
-                    IconButton { icon: "lock"; label: "Bloquear"; onClicked: { Ui.panelOpen = false; Lock.lock(); } }
-                    // el menú de apagado sale como lista junto a este botón; el panel se queda abierto
-                    IconButton {
-                        icon: "power"
-                        held: Ui.powerMenuOpen && Ui.powerMenuFromPanel
-                        label: "Apagar, reiniciar o suspender" + (held ? ": menú abierto" : "")
-                        onClicked: {
-                            if (held) { Ui.powerMenuOpen = false; return; }
-                            Ui.powerMenuFromPanel = true; Ui.powerMenuOpen = true;
-                        }
+        // pie: usuario, Ajustes, bloqueo y apagado
+        Item {
+            id: foot
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 14 }
+            height: 34
+            Rectangle {
+                id: avatar
+                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                width: 30; height: 30; radius: 15
+                color: Theme.alpha(Theme.accent, 0.16)
+                Text { anchors.centerIn: parent; text: Lock.userName.charAt(0).toUpperCase(); color: Theme.accent; font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.Bold } }
+            }
+            Text {
+                anchors { left: avatar.right; leftMargin: 8; right: footButtons.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                text: Lock.userName
+                elide: Text.ElideRight
+                color: Theme.text
+                font { family: Theme.ui; pixelSize: Theme.px(13.5); weight: Font.Medium }
+            }
+            Row {
+                id: footButtons
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                spacing: 8
+                IconButton { icon: "gear"; label: "Ajustes"; onClicked: { Ui.settingsOpen = true; Ui.panelOpen = false; } }
+                IconButton { icon: "lock"; label: "Bloquear"; onClicked: { Ui.panelOpen = false; Lock.lock(); } }
+                // el menú de apagado sale como lista junto a este botón; el panel se queda abierto
+                IconButton {
+                    icon: "power"
+                    held: Ui.powerMenuOpen && Ui.powerMenuFromPanel
+                    label: "Apagar, reiniciar o suspender" + (held ? ": menú abierto" : "")
+                    onClicked: {
+                        if (held) { Ui.powerMenuOpen = false; return; }
+                        Ui.powerMenuFromPanel = true; Ui.powerMenuOpen = true;
                     }
                 }
             }

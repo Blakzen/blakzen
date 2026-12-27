@@ -27,17 +27,9 @@ Singleton {
         panelScreen = s;
         panelOpen = true;
     }
-    // avisos y calendario: el otro panel de la barra (botón de fecha y hora). Nunca los dos a la vez
-    property bool agendaOpen: false
-    property string agendaScreen: ""
-    function toggleAgenda(screenName) {
-        const s = screenName || Hyprland.focusedMonitor?.name || "";
-        if (agendaOpen && agendaScreen === s) { agendaOpen = false; return; }
-        panelOpen = false;
-        agendaScreen = s;
-        agendaOpen = true;
-    }
-    onPanelOpenChanged: if (panelOpen) agendaOpen = false
+    // la pantalla en cuya barra hay un menú abierto (iconos de segundo plano, clic derecho…), o "": solo uno
+    // a la vez, y mientras tanto ClickAway recoge los clics de fuera
+    property string barMenuScreen: ""
     // abrir el menú de Tailscale de la barra (desde la Tienda): en la pantalla con el foco, en cuanto
     // su botón se vea (recién instalado tarda un momento)
     property string tailscaleWanted: ""

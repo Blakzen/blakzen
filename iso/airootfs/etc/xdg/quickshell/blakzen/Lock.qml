@@ -22,7 +22,7 @@ Singleton {
         onLoadFailed: lk.locked = false
     }
     readonly property bool here: Proc.name === "bloqueo"
-    onLockedChanged: if (locked && Proc.core) { Ui.panelOpen = false; Ui.agendaOpen = false; Ui.powerMenuOpen = false; }
+    onLockedChanged: if (locked && Proc.core) { Ui.panelOpen = false; Ui.powerMenuOpen = false; }
 
     // si el proceso del bloqueo no está (se ha caído), app.sh lo abre y bloquea al arrancar
     function lock() {

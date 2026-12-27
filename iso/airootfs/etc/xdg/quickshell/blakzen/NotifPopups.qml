@@ -8,18 +8,13 @@ import QtQuick
 PanelWindow {
     id: win
     screen: Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name) ?? Quickshell.screens[0]
-    // con el panel de avisos abierto ya se ven en su lista
-    visible: Notifs.shown.length > 0 && !Ui.agendaOpen
+    // con el panel abierto ya se ven en su lista
+    visible: Notifs.shown.length > 0 && !Ui.panelOpen
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "blakzen-notifs"
     exclusionMode: ExclusionMode.Ignore
     anchors { bottom: true; right: true }
-    // con el panel rápido abierto en esta pantalla salen a su izquierda, para no taparlo
-    readonly property bool besidePanel: Ui.panelOpen && Ui.panelScreen === screen?.name
-    margins {
-        bottom: Theme.barHeight + Theme.gap * 2
-        right: Theme.gap + (win.besidePanel ? Math.round(380 * Theme.textScale) + Theme.gap : 0)
-    }
+    margins { bottom: Theme.barHeight + Theme.gap * 2; right: Theme.gap }
     implicitWidth: Math.round(380 * Theme.textScale)
     implicitHeight: Math.max(1, stack.implicitHeight)
     color: "transparent"

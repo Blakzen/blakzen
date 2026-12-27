@@ -1,5 +1,4 @@
 import Quickshell
-import Quickshell.Hyprland
 import QtQuick
 import QtQuick.Effects
 
@@ -17,14 +16,13 @@ PopupWindow {
     color: "transparent"
     function show(item) { pop.source = item; pop.copied = ""; pop.visible = true; }
     onVisibleChanged: { Tailscale.menuOpen = visible; if (visible) Tailscale.refresh(); }
-    HyprlandFocusGrab { active: pop.visible; windows: [pop]; onCleared: pop.visible = false }
+    // clic fuera (ClickAway)
     Connections { target: Ui; function onDesktopClicked() { pop.visible = false } }
     // con el teclado (Super) no hay clic fuera: se cierra al abrir el lanzador o un panel
     Connections {
         target: Ui
         function onLauncherOpenChanged() { if (Ui.launcherOpen) pop.visible = false; }
         function onPanelOpenChanged() { if (Ui.panelOpen) pop.visible = false; }
-        function onAgendaOpenChanged() { if (Ui.agendaOpen) pop.visible = false; }
     }
 
     // la dirección que se acaba de copiar (su fila dice «Copiada» un momento)

@@ -120,7 +120,7 @@ Scope {
         { key: "apariencia", name: "Apariencia", svg: "palette", detail: "Fondo, modo y color de acento", words: "apariencia fondo fondos tema oscuro claro color acento" },
         { key: "actualizaciones", name: "Actualizaciones", svg: "install", detail: "Sistema, apps y firmware", words: "actualizaciones actualizar update windows update parches versión firmware bios" },
         { key: "dispositivos", name: "Dispositivos", svg: "chip", detail: "Controladores y hardware", words: "dispositivos controladores drivers nvidia gráfica tarjeta broadcom wifi firmware hardware huella impresora hp" },
-        { key: "barra", name: "Barra y menú", svg: "apps", detail: "Menú de inicio, botón de la barra y ocultarla", words: "barra menú inicio estilo windows clásico ancladas categorías pantalla completa lanzador ocultar super botón iconos bandeja" },
+        { key: "barra", name: "Barra y menú", svg: "apps", detail: "Menú de inicio, botón de la barra y ocultarla", words: "barra menú inicio escritorios virtuales estilo windows clásico ancladas categorías pantalla completa lanzador ocultar super botón iconos bandeja" },
         { key: "panel", name: "Panel rápido", svg: "toggles", detail: "Qué casillas y barras salen", words: "panel rápido casillas barras brillo volumen micrófono ordenar personalizar quitar añadir" },
         { key: "ventanas", name: "Ventanas", svg: "windows", detail: "Mosaico y colocación", words: "ventanas mosaico" },
         { key: "rendimiento", name: "Rendimiento", svg: "gauge", detail: "Notas del equipo y cuello de botella", words: "rendimiento benchmark prueba nota puntos cuello de botella velocidad procesador gráfica memoria disco" },
@@ -287,6 +287,37 @@ Scope {
         return img ? "Imagen " + img[1].toUpperCase() + " · " + img[2] + "×" + img[3] : t;
     }
 
+    // lo copiado que encaja con la búsqueda, y los emojis (el buscador y el menú de inicio)
+    function refreshClips() { clipList.running = true; }
+    function wipeClips() { Quickshell.execDetached(["cliphist", "wipe"]); clips = []; }
+    function clipItems(qq) {
+        const q = qq.toLowerCase(), out = [];
+        // primero lo fijado y después lo último copiado (sin repetir lo que ya está fijado)
+        const pinned = pins.length > 0;
+        for (const p of pins) {
+            if (q && !p.label.toLowerCase().includes(q)) continue;
+            const file = pinDir + "/" + p.id;
+            out.push({ name: p.label.replace(/\s+/g, " ").slice(0, 160), detail: "", svg: p.label.startsWith("Imagen ") ? "image" : "clipboard",
+                       group: "Fijado", pinned: true, togglePin: () => root.unpin(p.id),
+                       run: () => Quickshell.execDetached(["sh", "-c", "wl-copy < \"$1\"", "sh", file]) });
+        }
+        let n = 0;
+        for (const l of clips) {
+            const label = clipLabel(l);
+            if (q && !label.toLowerCase().includes(q)) continue;
+            if (pinned && isPinned(label)) continue;
+            out.push({ name: label.replace(/\s+/g, " ").slice(0, 160), detail: "", svg: label.startsWith("Imagen ") ? "image" : "clipboard",
+                       group: pinned ? "Recientes" : "", pinned: false, togglePin: () => root.pin(l),
+                       run: () => Quickshell.execDetached(["sh", "-c", "printf '%s' \"$1\" | cliphist decode | wl-copy", "sh", l]) });
+            if (++n >= 9) break;
+        }
+        return out;
+    }
+    function emojiItems(qq) {
+        const q = qq.toLowerCase();
+        return (q ? emojis.filter(e => e[1].toLowerCase().includes(q) || e[2].toLowerCase().includes(q)) : emojis).slice(0, 80);
+    }
+
     // tecla dibujada del pie y del mejor resultado
     component KeyChip: Rectangle {
         property alias text: chipText.text
@@ -373,37 +404,14 @@ Scope {
             } else if (root.mode === "apps") {
                 out = root.searchApps(win.q);
             } else if (root.mode === "clip") {
-                // primero lo fijado y después lo último copiado (sin repetir lo que ya está fijado)
-                const pinned = root.pins.length > 0;
-                for (const p of root.pins) {
-                    if (q && !p.label.toLowerCase().includes(q)) continue;
-                    const file = root.pinDir + "/" + p.id;
-                    out.push({ name: p.label.replace(/\s+/g, " ").slice(0, 160), detail: "", svg: p.label.startsWith("Imagen ") ? "image" : "clipboard",
-                               group: "Fijado", pinned: true, togglePin: () => root.unpin(p.id),
-                               run: () => Quickshell.execDetached(["sh", "-c", "wl-copy < \"$1\"", "sh", file]) });
-                }
-                let n = 0;
-                for (const l of root.clips) {
-                    const label = root.clipLabel(l);
-                    if (q && !label.toLowerCase().includes(q)) continue;
-                    if (pinned && root.isPinned(label)) continue;
-                    out.push({ name: label.replace(/\s+/g, " ").slice(0, 160), detail: "", svg: label.startsWith("Imagen ") ? "image" : "clipboard",
-                               group: pinned ? "Recientes" : "", pinned: false, togglePin: () => root.pin(l),
-                               run: () => Quickshell.execDetached(["sh", "-c", "printf '%s' \"$1\" | cliphist decode | wl-copy", "sh", l]) });
-                    if (++n >= 9) break;
-                }
+                out = root.clipItems(win.q);
             }
             // rótulo de cada grupo, sobre su primera fila
             for (let i = 0; i < out.length; i++)
                 out[i].label = out[i].best ? "Mejor resultado" : (i === 0 || out[i - 1].best || out[i - 1].group !== out[i].group) ? out[i].group : "";
             return out;
         }
-        readonly property var emojiResults: {
-            if (root.mode !== "emoji") return [];
-            const q = win.q.toLowerCase();
-            const all = root.emojis;
-            return (q ? all.filter(e => e[1].toLowerCase().includes(q) || e[2].toLowerCase().includes(q)) : all).slice(0, 80);
-        }
+        readonly property var emojiResults: root.mode === "emoji" ? root.emojiItems(win.q) : []
         readonly property int count: root.mode === "emoji" ? emojiResults.length : results.length
 
         function activate() {
@@ -435,7 +443,7 @@ Scope {
         readonly property string nextName: root.mode === "apps" ? "Portapapeles" : root.mode === "clip" ? "Emojis" : "Apps"
 
         onVisibleChanged: if (visible) {
-            input.text = ""; selected = 0; root.allApps = false; wipe.ask = false; input.forceActiveFocus();
+            input.text = ""; selected = 0; root.allApps = false; wipe.ask = false; powerSheet.visible = false; input.forceActiveFocus();
             if (root.mode === "clip") clipList.running = true;
             recentFind.running = true;
         }
@@ -498,7 +506,7 @@ Scope {
                         Accessible.name: root.mode === "clip" ? "Buscar en lo copiado" : root.mode === "emoji" ? "Buscar emojis" : "Buscar apps, archivos y ajustes, o hacer cuentas"
                         Accessible.description: "Flechas para elegir, Intro para abrir, Tab para cambiar entre Apps, Portapapeles y Emojis"
                         onTextChanged: { win.selected = 0; fileLater.restart(); }
-                        Keys.onEscapePressed: Ui.launcherOpen = false
+                        Keys.onEscapePressed: { if (powerSheet.visible) powerSheet.close(); else Ui.launcherOpen = false; }
                         Keys.onReturnPressed: win.activate()
                         Keys.onEnterPressed: win.activate()
                         Keys.onTabPressed: win.nextMode()
@@ -533,8 +541,8 @@ Scope {
                     }
                     Row {
                         id: modes
-                        anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
-                        spacing: 12
+                        anchors { right: powerBtn.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                        spacing: 4
                         Repeater {
                             model: [{ key: "apps", name: "Apps" }, { key: "clip", name: "Portapapeles" }, { key: "emoji", name: "Emojis" }]
                             Rectangle {
@@ -551,6 +559,28 @@ Scope {
                                     onClicked: { root.mode = modelData.key; input.forceActiveFocus(); } }
                             }
                         }
+                    }
+                    // bloquear, suspender, reiniciar, apagar…
+                    Rectangle {
+                        id: powerBtn
+                        anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                        width: 34; height: 34; radius: 10
+                        color: powerSheet.visible || powerArea.containsMouse ? Theme.hover : "transparent"
+                        Accessible.role: Accessible.Button
+                        Accessible.name: "Apagar, reiniciar o suspender"
+                        Accessible.onPressAction: powerSheet.openAt(powerBtn)
+                        Item {
+                            anchors.centerIn: parent
+                            width: 18; height: 18
+                            Image {
+                                anchors.fill: parent
+                                source: Qt.resolvedUrl("icons/power.svg")
+                                sourceSize { width: 36; height: 36 }
+                                layer.enabled: true
+                                layer.effect: MultiEffect { colorization: 1; colorizationColor: powerArea.containsMouse ? Theme.text : Theme.dim }
+                            }
+                        }
+                        MouseArea { id: powerArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: powerSheet.openAt(powerBtn) }
                     }
                 }
 
@@ -764,12 +794,13 @@ Scope {
                             onClicked: {
                                 input.forceActiveFocus();
                                 if (!wipe.ask) { wipe.ask = true; return; }
-                                wipe.ask = false; Quickshell.execDetached(["cliphist", "wipe"]); root.clips = [];
+                                wipe.ask = false; root.wipeClips();
                             } }
                     }
                 }
             }
         }
+        PowerSheet { id: powerSheet; onClosed: input.forceActiveFocus() }
     }
 
     component FootText: Text {

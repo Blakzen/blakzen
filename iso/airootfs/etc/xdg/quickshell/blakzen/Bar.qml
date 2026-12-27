@@ -18,7 +18,24 @@ PanelWindow {
     IdleInhibitor { window: bar; enabled: Ui.keepAwake }
 
     property bool hovering: false
-    readonly property bool revealed: !Ui.barHidden || hovering || Ui.panelOpen && Ui.panelScreen === bar.screen.name || Ui.agendaOpen && Ui.agendaScreen === bar.screen.name || Ui.launcherOpen || menu.visible || trayPop.visible || tsPop.visible || trPop.visible
+    readonly property bool revealed: !Ui.barHidden || hovering || Ui.panelOpen && Ui.panelScreen === bar.screen.name || Ui.launcherOpen || popOpen
+
+    // menús de la barra: uno abierto a la vez; un clic fuera (ClickAway) o en otra parte de la barra lo cierra
+    readonly property bool popOpen: menu.visible || trayPop.visible || tsPop.visible || trPop.visible
+    onPopOpenChanged: {
+        if (popOpen) Ui.barMenuScreen = bar.screen.name;
+        else if (Ui.barMenuScreen === bar.screen.name) Ui.barMenuScreen = "";
+    }
+    // cierra los que no son del botón «item» (sin él, todos)
+    function closePops(item) {
+        for (const p of [menu, trayPop, tsPop, trPop]) if (p.visible && (!item || p.source !== item)) p.visible = false;
+    }
+    Connections {
+        target: Ui
+        function onBarMenuScreenChanged() { if (Ui.barMenuScreen !== "" && Ui.barMenuScreen !== bar.screen.name) bar.closePops(null); }
+        function onLauncherOpenChanged() { if (Ui.launcherOpen) bar.closePops(null); }
+        function onPanelOpenChanged() { if (Ui.panelOpen) bar.closePops(null); }
+    }
 
     // iconos de segundo plano: las apps de la bandeja, Tailscale y TailRemote. Cada uno va en la barra, con su
     // icono, o dentro de ^ (Ajustes › Apariencia › Iconos de la barra); los que piden atención, primero
@@ -50,6 +67,7 @@ PanelWindow {
     // tiene menú (Claude) o su ventana si no; el derecho, su menú con «Ocultar en ^ / Fijar en la
     // barra»; el central, la acción secundaria de la app
     function trayClick(e, source, button, fromGrid) {
+        if (!fromGrid) closePops(source);
         if (button === Qt.RightButton) { trayPop.showMenu(e, source, fromGrid, true); return; }
         if (e.ts || e.tr) {
             const pop = e.ts ? tsPop : trPop, was = pop.visible;
@@ -63,6 +81,8 @@ PanelWindow {
         trayPop.visible = false;
     }
     // escritorios con alguna ventana
+    // el escritorio que se ve en la pantalla de esta barra
+    readonly property int desktop: Hyprland.monitorFor(bar.screen)?.activeWorkspace?.id ?? 0
     function wsBusy(n) {
         const w = Hyprland.workspaces.values.find(w => w.id === n);
         return !!w && w.toplevels.values.length > 0;
@@ -186,7 +206,6 @@ PanelWindow {
             target: bar
             function onMenuEntriesChanged() { if (trayPop.grid && bar.menuEntries.length === 0) trayPop.visible = false; }
         }
-        HyprlandFocusGrab { active: trayPop.visible; windows: [trayPop]; onCleared: trayPop.visible = false }
         Connections { target: Ui; function onDesktopClicked() { trayPop.visible = false } }
         // el menú raíz sigue abierto mientras se ve un submenú: si se cierra, se sueltan sus entradas
         QsMenuOpener { menu: trayPop.entry && trayPop.entry.item ? trayPop.entry.item.menu : null }
@@ -376,7 +395,7 @@ PanelWindow {
             }
         }
     }
-    function trayPrefs() { Ui.settingsSection = "apariencia"; Ui.settingsOpen = true; }
+    function trayPrefs() { Ui.settingsSection = "barra"; Ui.settingsOpen = true; }
 
     WlrLayershell.namespace: "blakzen-bar"
     anchors { bottom: true; left: true; right: true }
@@ -416,11 +435,10 @@ PanelWindow {
         implicitWidth: Math.round(220 * Theme.textScale)
         implicitHeight: menuCol.implicitHeight + 12
         color: "transparent"
-        function show(app, item) { menu.app = app; menu.source = item; menu.atX = -1; menu.visible = true; }
-        function showBar(item, x) { menu.app = ""; menu.source = item; menu.atX = x; menu.visible = true; }
-        readonly property int count: (Dock.windows[app] || []).length
-        // se cierra al pinchar fuera
-        HyprlandFocusGrab { active: menu.visible; windows: [menu]; onCleared: menu.visible = false }
+        function show(app, item) { bar.closePops(item); menu.app = app; menu.source = item; menu.atX = -1; menu.visible = true; }
+        function showBar(item, x) { bar.closePops(item); menu.app = ""; menu.source = item; menu.atX = x; menu.visible = true; }
+        readonly property int count: Dock.windowsAt(app, bar.desktop).length
+        // se cierra al pinchar fuera (ClickAway)
         Connections { target: Ui; function onDesktopClicked() { menu.visible = false } }
         Glass {
             anchors.fill: parent
@@ -430,18 +448,19 @@ PanelWindow {
                 id: menuCol
                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: 6 }
                 Text {
+                    visible: menu.app !== ""
                     width: parent.width; leftPadding: 10; topPadding: 6; bottomPadding: 6
-                    text: menu.app ? Dock.name(menu.app) : "Barra"; elide: Text.ElideRight
+                    text: menu.app ? Dock.name(menu.app) : ""; elide: Text.ElideRight
                     color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.DemiBold }
                 }
                 Repeater {
                     model: !menu.app ? [
                         { text: "Monitor del sistema", run: () => Ui.monitorOpen = true },
-                        { text: "Ajustes de la barra", run: () => { Ui.settingsSection = "apariencia"; Ui.settingsOpen = true; } }
+                        { text: "Ajustes de la barra", run: () => { Ui.settingsSection = "barra"; Ui.settingsOpen = true; } }
                     ] : [
                         { text: "Nueva ventana", show: menu.count > 0 && !(Dock.known[menu.app] && Dock.known[menu.app].open), run: () => Dock.launch(menu.app) },
                         { text: Dock.isPinned(menu.app) ? "Quitar de la barra" : "Anclar a la barra", show: true, run: () => Dock.setPinned(menu.app, !Dock.isPinned(menu.app)) },
-                        { text: menu.count > 1 ? "Cerrar " + menu.count + " ventanas" : "Cerrar", show: menu.count > 0, run: () => Dock.closeAll(menu.app) }
+                        { text: menu.count > 1 ? "Cerrar " + menu.count + " ventanas" : "Cerrar", show: menu.count > 0, run: () => Dock.closeAll(menu.app, bar.desktop) }
                     ].filter(o => o.show)
                     Rectangle {
                         required property var modelData
@@ -456,6 +475,39 @@ PanelWindow {
                             id: itemArea
                             anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onClicked: { menu.visible = false; modelData.run(); }
+                        }
+                    }
+                }
+                // llevar la ventana a otro escritorio (la activa de esa app, si tiene varias)
+                Column {
+                    id: deskPick
+                    visible: menu.app !== "" && menu.count > 0 && Prefs.desktops > 1
+                    width: menuCol.width
+                    readonly property int at: visible && menu.visible ? Dock.desktopOf(menu.app, bar.desktop) : 0
+                    topPadding: 4; bottomPadding: 6; spacing: 4
+                    Rectangle { x: 10; width: parent.width - 20; height: 1; color: Theme.line }
+                    Text {
+                        leftPadding: 10; topPadding: 6; bottomPadding: 2
+                        text: "Llevar al escritorio"
+                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) }
+                    }
+                    Flow {
+                        x: 8; width: parent.width - 16; spacing: 4
+                        Repeater {
+                            model: Prefs.desktops
+                            Rectangle {
+                                id: chip
+                                required property int index
+                                readonly property bool here: deskPick.at === index + 1
+                                width: 36; height: 30; radius: 8
+                                color: here ? Theme.alpha(Theme.accent, 0.18) : chipArea.containsMouse ? Theme.alpha(Theme.text, 0.16) : Theme.alpha(Theme.text, 0.06)
+                                Accessible.role: Accessible.Button
+                                Accessible.name: "Llevar al escritorio " + (index + 1) + (here ? ", está aquí" : "")
+                                Accessible.onPressAction: pick()
+                                function pick() { const app = menu.app; menu.visible = false; if (!here) Dock.moveToDesktop(app, index + 1, bar.desktop); }
+                                Text { anchors.centerIn: parent; text: chip.index + 1; color: chip.here ? Theme.accent : Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13); weight: Font.Medium } }
+                                MouseArea { id: chipArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: chip.pick() }
+                            }
                         }
                     }
                 }
@@ -540,7 +592,7 @@ PanelWindow {
             }
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: button.clicked()
+            onClicked: { bar.closePops(button); button.clicked(); }
         }
     }
 
@@ -581,8 +633,8 @@ PanelWindow {
     MouseArea {
         anchors.fill: parent
         enabled: bar.revealed
-        acceptedButtons: Qt.RightButton
-        onClicked: mouse => menu.showBar(body, mouse.x - body.x)
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onClicked: mouse => mouse.button === Qt.RightButton ? menu.showBar(body, mouse.x - body.x) : bar.closePops(null)
     }
 
     Glass {
@@ -640,23 +692,35 @@ PanelWindow {
                 }
             }
 
-            // escritorios: píldora de acento el activo, punto relleno los que tienen ventanas, anillo los vacíos
+            // escritorios: píldora de acento el activo, punto relleno los que tienen ventanas, anillo los vacíos.
+            // Cuántos hay y si se ven, en Ajustes › Barra y menú. La rueda del ratón pasa de uno a otro
             Row {
+                id: desks
+                visible: Prefs.data.barDesktops !== false
+                // los elegidos y, si queda alguna ventana en uno de más allá, también ese
+                readonly property int current: Hyprland.focusedWorkspace?.id ?? 1
+                readonly property var list: {
+                    const out = [];
+                    for (let i = 1; i <= 9; i++) if (i <= Prefs.desktops || i === current || bar.wsBusy(i)) out.push(i);
+                    return out;
+                }
+                function go(n) { Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.focus({ workspace = " + n + " })"]); }
+                function step(d) { const n = list[list.indexOf(current) + d]; if (n) go(n); }
                 anchors.verticalCenter: parent.verticalCenter
                 leftPadding: 4; rightPadding: 4
                 spacing: 2
                 Repeater {
-                    model: 4
+                    model: ScriptModel { values: desks.list }
                     Item {
                         id: ws
-                        required property int index
-                        readonly property bool active: Hyprland.focusedWorkspace !== null && Hyprland.focusedWorkspace.id === index + 1
-                        readonly property bool busy: bar.wsBusy(index + 1)
+                        required property int modelData
+                        readonly property bool active: desks.current === modelData
+                        readonly property bool busy: bar.wsBusy(modelData)
                         width: mark.width + 8; height: 30
                         Accessible.role: Accessible.Button
-                        Accessible.name: "Escritorio " + (index + 1) + (active ? ", activo" : busy ? ", con ventanas" : ", vacío")
+                        Accessible.name: "Escritorio " + modelData + (active ? ", activo" : busy ? ", con ventanas" : ", vacío")
                         Accessible.onPressAction: go()
-                        function go() { Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.focus({ workspace = " + (index + 1) + " })"]); }
+                        function go() { bar.closePops(null); desks.go(modelData); }
                         Rectangle {
                             id: mark
                             anchors.centerIn: parent
@@ -674,6 +738,7 @@ PanelWindow {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: ws.go()
+                            onWheel: wheel => desks.step(wheel.angleDelta.y > 0 ? -1 : 1)
                         }
                     }
                 }
@@ -714,17 +779,17 @@ PanelWindow {
             Item { visible: Ui.live; width: 10; height: 1 }
 
             Repeater {
-                model: Dock.items.filter(id => !(Ui.live && id === "blakzen-installer"))
+                model: ScriptModel { values: Dock.itemsAt(bar.desktop).filter(id => !(Ui.live && id === "blakzen-installer")) }
                 BarButton {
                     id: appButton
                     required property string modelData
-                    readonly property var wins: Dock.windows[modelData] || []
+                    readonly property var wins: Dock.windowsAt(modelData, bar.desktop)
                     readonly property bool running: wins.length > 0
                     readonly property bool focused: wins.some(t => t.activated)
                     width: 46; height: 46
                     lit: "transparent"
                     label: Dock.name(modelData) + (running ? (wins.length > 1 ? ", " + wins.length + " ventanas" : ", abierta") + (focused ? ", en primer plano" : "") : "")
-                    onClicked: Dock.activate(modelData)
+                    onClicked: { menu.visible = false; Dock.activate(modelData, bar.desktop); }
                     MouseArea {
                         anchors { fill: parent; topMargin: -2; bottomMargin: -(2 + Theme.gap); leftMargin: -1; rightMargin: -1 }
                         acceptedButtons: Qt.RightButton | Qt.MiddleButton
@@ -893,14 +958,20 @@ PanelWindow {
                 Rectangle { anchors.centerIn: parent; width: 1; height: 20; color: Theme.contrast ? Theme.line : Theme.alpha(Theme.text, 0.1) }
             }
 
-            // controles: red, sonido y batería; abre el panel rápido
+            // red, sonido, batería, fecha y hora: un solo botón, que abre el panel (controles, avisos y calendario);
+            // punto si hay avisos sin ver
             BarButton {
                 id: statusButton
+                readonly property var es: Qt.locale("es_ES")
                 readonly property var sink: Pipewire.defaultAudioSink?.audio ?? null
                 readonly property bool muted: sink?.muted ?? false
-                width: status.implicitWidth + 24
+                width: status.implicitWidth + 28
+                reachRight: 6 + Theme.gap
                 active: Ui.panelOpen && Ui.panelScreen === bar.screen.name
-                label: "Controles: red, " + Net.summary
+                label: "Panel: " + clock.date.toLocaleDateString(es, "dddd d 'de' MMMM") + ", " + Qt.formatDateTime(clock.date, "HH:mm")
+                       + (Notifs.unread > 0 ? ", " + Notifs.unread + (Notifs.unread === 1 ? " aviso sin ver" : " avisos sin ver") : "")
+                       + (Notifs.dnd ? ", No molestar activado" : "")
+                       + ", red, " + Net.summary
                        + (Net.vpnActive !== null ? ", VPN conectada" : "")
                        + (Bt.connected.length ? ", Bluetooth conectado" : "")
                        + (Bt.isLow(Bt.lowestPercent) ? ", " + Bt.label(Bt.lowest) + " con poca batería, " + Bt.lowestPercent + " %" : "")
@@ -947,24 +1018,7 @@ PanelWindow {
                             font { family: Theme.mono; pixelSize: Theme.px(12) }
                         }
                     }
-                }
-            }
-
-            // fecha y hora: abre los avisos y el calendario; punto si hay avisos sin ver
-            BarButton {
-                id: dateButton
-                readonly property var es: Qt.locale("es_ES")
-                width: dateRow.implicitWidth + 24
-                reachRight: 6 + Theme.gap
-                active: Ui.agendaOpen && Ui.agendaScreen === bar.screen.name
-                label: "Avisos y calendario: " + clock.date.toLocaleDateString(es, "dddd d 'de' MMMM") + ", " + Qt.formatDateTime(clock.date, "HH:mm")
-                       + (Notifs.unread > 0 ? ", " + Notifs.unread + (Notifs.unread === 1 ? " aviso sin ver" : " avisos sin ver") : "")
-                       + (Notifs.dnd ? ", No molestar activado" : "")
-                onClicked: Ui.toggleAgenda(bar.screen.name)
-                Row {
-                    id: dateRow
-                    anchors.centerIn: parent
-                    spacing: 10
+                    Item { width: 1; height: 1 }
                     // «No molestar»: campana tachada en lugar del punto
                     BarIcon { anchors.verticalCenter: parent.verticalCenter; visible: Notifs.dnd; icon: "bell-off"; size: 16; tint: Theme.dim }
                     Rectangle {
@@ -975,7 +1029,7 @@ PanelWindow {
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: clock.date.toLocaleDateString(dateButton.es, "ddd d MMM").replace(/\./g, "")
+                        text: clock.date.toLocaleDateString(statusButton.es, "ddd d MMM").replace(/\./g, "")
                         color: Theme.dim
                         font { family: Theme.ui; pixelSize: Theme.px(13.5); features: ({ "tnum": 1 }) }
                     }

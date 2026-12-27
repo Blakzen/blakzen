@@ -23,7 +23,8 @@ local TICK_MS = 16
 
 -- Barra de distribuciones (igual que en SnapOverlay.qml)
 -- split: hueco de más antes de «pantalla completa» y «mosaico»; label: renglón con el nombre de la elegida
-local BAR = { top = 14, tileW = 84, tileH = 54, spacing = 10, pad = 10, split = 11, label = 24 }
+local BAR = { top = 14, tileW = 84, tileH = 54, spacing = 10, pad = 10, split = 11, label = 24,
+              deskH = 34, deskGap = 12, deskText = 92 }      -- fila de escritorios (si hay más de uno)
 local SPLIT_AT = 5
 local LAYOUTS = {
     { { "left", 0, 0, .5, 1 }, { "right", .5, 0, .5, 1 } },
@@ -87,6 +88,12 @@ local function cellRect(name, m)
     return { x = x, y = y, w = w, h = h }
 end
 
+-- escritorios entre los que elegir al arrastrar (0: solo hay uno, no sale la fila)
+local function deskCount()
+    local n = math.floor(tonumber(O.desktops) or 4)
+    return n > 1 and math.min(n, 9) or 0
+end
+
 -- geometría de la ventana sin el borde que Hyprland dibuja por fuera
 local function inner(r)
     return { x = r.x + BORDER, y = r.y + BORDER, w = r.w - 2 * BORDER, h = r.h - 2 * BORDER }
@@ -96,14 +103,23 @@ local function barRect(m)
     local r = m.reserved or {}
     local n = #LAYOUTS
     local w = n * BAR.tileW + (n - 1) * BAR.spacing + BAR.split + 2 * BAR.pad
-    local h = BAR.tileH + 2 * BAR.pad + BAR.label
+    local h = BAR.tileH + 2 * BAR.pad + BAR.label + (deskCount() > 0 and BAR.deskGap + BAR.deskH or 0)
     return { x = m.x + (m.width - w) / 2, y = m.y + (r.top or 0) + BAR.top, w = w, h = h }
 end
 
--- Zona bajo el cursor: primero la barra de distribuciones, luego los bordes de la pantalla.
-local function zoneAt(cx, cy, m)
+-- Zona bajo el cursor: primero la barra de distribuciones (y sus escritorios: «d3» es el tercero), luego
+-- los bordes de la pantalla. «here»: el escritorio en el que está la ventana, que no cuenta.
+local function zoneAt(cx, cy, m, here)
     local b = barRect(m)
     if cx >= b.x - 6 and cx <= b.x + b.w + 6 and cy >= b.y - 6 and cy <= b.y + b.h + 6 then
+        local n = deskCount()
+        if n > 0 and cy >= b.y + BAR.pad + BAR.tileH + BAR.deskGap / 2 then
+            local x0 = b.x + BAR.pad + BAR.deskText
+            local step = (b.w - 2 * BAR.pad - BAR.deskText + BAR.spacing) / n
+            local i = math.floor((cx - x0 + BAR.spacing / 2) / step) + 1
+            if cx < x0 - BAR.spacing / 2 or i > n or i == here then return nil end
+            return "d" .. i
+        end
         for i, layout in ipairs(LAYOUTS) do
             local tx = b.x + BAR.pad + (i - 1) * (BAR.tileW + BAR.spacing) + (i >= SPLIT_AT and BAR.split or 0)
             local ty = b.y + BAR.pad
@@ -298,6 +314,10 @@ hl.config({ input = { numlock_by_default = sobremesa() } })
 -- La pantalla la apaga y la enciende el escritorio (Idle.qml). Si no contesta, que se encienda igual al
 -- mover el ratón o pulsar una tecla: si no, el equipo parece colgado
 hl.config({ misc = { mouse_move_enables_dpms = true, key_press_enables_dpms = true } })
+
+-- El puntero se queda donde está: al pulsar una app en la barra (o al cambiar de ventana o de escritorio
+-- con el teclado) Hyprland lo llevaba al centro de la ventana
+hl.config({ cursor = { no_warps = true } })
 
 -- Sin HDR automático: Hyprland pasa el monitor a HDR con un vídeo HDR a pantalla completa y lo
 -- devuelve a SDR al salir; con ese cambio de señal algunos monitores se quedan en negro (NVIDIA).
@@ -648,7 +668,19 @@ local function finish()
     local w = hl.get_window(d.sel)
     if not w then return end
     local m = hl.get_monitor_at(d.cur.x, d.cur.y) or hl.get_active_monitor()
-    if d.zone == "tile" and not d.alt then
+    local desk = d.zone and not d.alt and tonumber(d.zone:match("^d(%d)$"))
+    if desk then
+        -- a otro escritorio, sin irse con ella: la del mosaico, a su mosaico; la libre, en el sitio que
+        -- tenía antes de arrastrarla
+        if d.wasTiled and O.tiling ~= false then
+            if w.floating then dispatch(hl.dsp.window.float({ action = "disable", window = d.sel })) end
+            O.freed[tostring(w.address)] = nil
+            O.tiled[tostring(w.address)] = true
+        else
+            dispatch(hl.dsp.window.move({ x = d.from.x, y = d.from.y, window = d.sel }))
+        end
+        dispatch(hl.dsp.window.move({ workspace = desk, follow = false, window = d.sel }))
+    elseif d.zone == "tile" and not d.alt then
         -- de vuelta al mosaico, en el hueco propuesto (Hyprland la inserta bajo el cursor)
         if w.floating then dispatch(hl.dsp.window.float({ action = "disable", window = d.sel })) end
         O.freed[tostring(w.address)] = nil
@@ -705,7 +737,7 @@ local function tick()
                 sel = addr(w),
                 gx = math.max(0.05, math.min(0.95, (press.cur.x - press.at.x) / press.size.x)),
                 gy = math.max(0.02, math.min(0.5, (press.cur.y - press.at.y) / press.size.y)),
-                freeW = fw, freeH = fh, cur = { x = c.x, y = c.y },
+                freeW = fw, freeH = fh, cur = { x = c.x, y = c.y }, from = press.at,
                 wasTiled = (press.floating == false) or O.tiled[press.key] == true or O.lifted[press.key] == true,
             }
         else
@@ -715,11 +747,13 @@ local function tick()
     drag.cur = { x = c.x, y = c.y }
     drag.alt = hl.is_key_down("Alt_L") or hl.is_key_down("Alt_R")
     local m = hl.get_monitor_at(c.x, c.y) or hl.get_active_monitor()
-    local zone = (not drag.alt) and zoneAt(c.x, c.y, m) or nil
+    local zone = (not drag.alt) and zoneAt(c.x, c.y, m, w and w.workspace and w.workspace.id) or nil
     local rect = nil
     drag.target = nil
     local inTiling = drag.wasTiled and O.tiling ~= false
-    if zone and inTiling then
+    if zone and zone:match("^d%d$") then
+        rect = nil
+    elseif zone and inTiling then
         rect, drag.target = tileZoneRect(zone, press.key, m)
     elseif zone == "grid" then rect = workarea(m) elseif zone then rect = cellRect(zone, m) end
     -- un mosaico arrastrado fuera de las zonas propone su hueco en el mosaico
@@ -811,6 +845,23 @@ function O.key(dir)
     else
         dispatch(hl.dsp.window.move({ direction = dir }))
     end
+end
+
+-- ── escritorios ───────────────────────────────────────────
+-- Super + Mayús + ← →: lleva la ventana al escritorio de al lado (y se va con ella).
+-- Super + Ctrl + ← →: solo cambia de escritorio. Cuántos hay lo dice Ajustes (hypr.lua, blakzen.desktops)
+function O.desktop_step(d, carry)
+    local ws = hl.get_active_workspace()
+    if not ws or not ws.id or ws.id < 1 then return end
+    local n = ws.id + d
+    if n < 1 or (d > 0 and n > (O.desktops or 4)) then return end
+    local w = carry and hl.get_active_window()
+    if carry and not w then return end
+    dispatch(w and hl.dsp.window.move({ workspace = n, window = addr(w) }) or hl.dsp.focus({ workspace = n }))
+end
+for key, d in pairs({ left = -1, right = 1 }) do
+    hl.bind("SUPER + SHIFT + " .. key, function() O.desktop_step(d, true) end)
+    hl.bind("SUPER + CTRL + " .. key, function() O.desktop_step(d, false) end)
 end
 
 -- ── el escritorio ─────────────────────────────────────────

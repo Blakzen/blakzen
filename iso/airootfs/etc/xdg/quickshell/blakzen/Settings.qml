@@ -41,7 +41,7 @@ FloatingWindow {
         { key: "teclado", name: "Teclado y ratón", icon: "keyboard", group: "Equipo", words: "distribución idioma del teclado bloq num bloqueo numérico teclado numérico panel táctil touchpad velocidad del puntero aceleración desplazamiento natural tocar para pulsar" },
         { key: "dispositivos", name: "Dispositivos", icon: "chip", group: "Equipo", words: "controladores drivers nvidia gráfica firmware hardware componentes tarjeta" },
         { key: "apariencia", name: "Apariencia", icon: "palette", group: "Personalizar", words: "modo claro oscuro automático tema color de acento fondo de pantalla foto wallpaper cristal transparencia transparente desenfoque esmerilado líquido blur glass" },
-        { key: "barra", name: "Barra y menú", icon: "apps", group: "Personalizar", words: "barra ocultar la barra menú de inicio inicio estilo windows clásico ancladas todas las apps categorías pantalla completa lanzador buscador tecla super botón logo recientes iconos bandeja segundo plano" },
+        { key: "barra", name: "Barra y menú", icon: "apps", group: "Personalizar", words: "barra ocultar la barra menú de inicio inicio estilo windows clásico ancladas todas las apps categorías pantalla completa lanzador buscador tecla super botón logo icono recientes iconos bandeja segundo plano escritorios virtuales número indicador" },
         { key: "panel", name: "Panel rápido", icon: "toggles", group: "Personalizar", words: "casillas barras orden interruptores accesos panel de la hora" },
         { key: "ventanas", name: "Ventanas", icon: "windows", group: "Personalizar", words: "mosaico libres ordenar atajos de teclado teclas escritorios colocar" },
         { key: "notificaciones", name: "Notificaciones", icon: "bell", group: "Personalizar", words: "avisos no molestar silenciar apps segundo plano bandeja sonidos" },
@@ -3344,7 +3344,7 @@ FloatingWindow {
                     Label { text: "Menú de inicio"; topPadding: 0 }
                     Text {
                         width: parent.width; wrapMode: Text.WordWrap
-                        text: "Lo que abren el botón de la barra y la tecla Super. Super + Espacio abre siempre el buscador, con Portapapeles y Emojis."
+                        text: "Lo que abren el botón de la barra y la tecla Super. Todos llevan Portapapeles, Emojis y el botón de apagar. Super + Espacio abre siempre el buscador."
                         color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
                     }
                     Grid {
@@ -3419,10 +3419,10 @@ FloatingWindow {
                             }
                         }
                         Setting {
-                            title: "Botón de la barra"
-                            subtitle: "El logo solo deja más sitio a las apps."
+                            title: "Botón de inicio"
+                            subtitle: "Junto al campo de búsqueda, o solo el icono para dejar más sitio a las apps."
                             Segmented {
-                                options: [{ label: "Logo y texto", value: true }, { label: "Solo el logo", value: false }]
+                                options: [{ label: "Con búsqueda", value: true }, { label: "Solo el icono", value: false }]
                                 current: Prefs.data.barButtonText !== false
                                 onPicked: value => Prefs.data.barButtonText = value
                             }
@@ -3442,6 +3442,38 @@ FloatingWindow {
                             subtitle: "Deja toda la pantalla para las ventanas: la barra asoma al llevar el ratón al borde de abajo."
                             Switch { checked: Ui.barHidden; onToggled: Ui.barHidden = !Ui.barHidden }
                         }
+                    }
+                    Label { text: "Escritorios" }
+                    Card {
+                        Setting {
+                            first: true
+                            title: "Número de escritorios"
+                            subtitle: "Las ventanas que queden en uno que quites no se cierran: su punto sigue en la barra hasta que las muevas."
+                            Segmented {
+                                options: [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => ({ label: String(n), value: n }))
+                                current: Prefs.desktops
+                                onPicked: value => Prefs.setDesktops(value)
+                            }
+                        }
+                        Setting {
+                            title: "Mostrar los escritorios en la barra"
+                            subtitle: "Los puntos junto al botón de inicio. Sin ellos se cambia con Super + Ctrl + ← →."
+                            Switch { checked: Prefs.data.barDesktops !== false; onToggled: Prefs.data.barDesktops = !checked }
+                        }
+                        Setting {
+                            title: "Apps abiertas en la barra"
+                            subtitle: "Las de todos los escritorios, o solo las del que tienes delante. Las ancladas salen siempre."
+                            Segmented {
+                                options: [{ label: "De todos", value: "todos" }, { label: "Solo de este", value: "este" }]
+                                current: Prefs.data.barWindows
+                                onPicked: value => Prefs.data.barWindows = value
+                            }
+                        }
+                    }
+                    Text {
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "Para llevar una ventana a otro escritorio, arrástrala y suéltala sobre su número, arriba. También con Super + Mayús + ← →, o con el clic derecho en su icono de la barra."
+                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) }
                     }
 
                     // iconos de segundo plano: en la barra (con su icono), dentro de ^ o sin mostrar
@@ -3876,6 +3908,8 @@ FloatingWindow {
                                 ["Super + V", "Ventana libre o en el mosaico"],
                                 ["Super + ← → ↑ ↓", "Colocar la ventana"],
                                 ["Super + Alt + flechas", "Pasar a otra ventana"],
+                                ["Super + Ctrl + ← →", "Ir al escritorio de al lado"],
+                                ["Super + Mayús + ← →", "Llevar la ventana al escritorio de al lado"],
                                 ["Super + 1 … 9", "Ir a un escritorio"],
                                 ["Super + Mayús + 1 … 9", "Llevar la ventana a un escritorio"],
                                 ["Super + arrastrar", "Mover la ventana"],

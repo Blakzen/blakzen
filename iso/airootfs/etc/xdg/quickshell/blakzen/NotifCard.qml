@@ -44,7 +44,7 @@ Glass {
         hoverEnabled: true
         cursorShape: card.defaultAction ? Qt.PointingHandCursor : Qt.ArrowCursor
         onClicked: {
-            if (card.defaultAction) { card.defaultAction.invoke(); Ui.panelOpen = false; Ui.agendaOpen = false; }
+            if (card.defaultAction) { card.defaultAction.invoke(); Ui.panelOpen = false; }
             else if (card.popup) card.timedOut();
         }
     }

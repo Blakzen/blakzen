@@ -1,7 +1,7 @@
 #!/usr/bin/gawk -f
 # bzn-stats [segundos] — métricas del sistema para el monitor de Blakzen.
 # Escribe una línea JSON por intervalo, leyendo solo /proc y /sys (sin dependencias; la gráfica
-# de NVIDIA, con nvidia-smi si está).
+# de NVIDIA, con nvidia-smi si está; la red de cada proceso, con ss; los discos, con lsblk).
 # Uso: bzn-stats 1
 
 @load "time"   # sleep() sin lanzar un proceso por muestra
@@ -83,20 +83,79 @@ function net(dt,    line, f, rx, tx, ifs, name, out) {
     return out
 }
 
-# ── disco: bytes/s de los discos enteros, y ocupación de / ───
-function disk(dt,    line, f, rd, wr, names, out, df) {
-    rd = 0; wr = 0; names = ""
+# ── disco: bytes/s de los discos enteros, en conjunto y uno a uno, y ocupación de / ───
+# De cada disco: modelo, tipo, tamaño, lo que lee y escribe, el % del tiempo que está ocupado y sus
+# particiones con sistema de archivos (lo que cambia poco lo mira diskInfo cada cinco muestras).
+function disk(dt,    line, f, rd, wr, names, out, d, r, w, b) {
+    rd = 0; wr = 0; names = ""; diskList = ""
     while ((getline line < "/proc/diskstats") > 0) {
-        split(line, f, " ")
-        if (f[3] ~ /^(sd[a-z]+|vd[a-z]+|xvd[a-z]+|hd[a-z]+|nvme[0-9]+n[0-9]+|mmcblk[0-9]+)$/) {
-            rd += f[6] * 512; wr += f[10] * 512
-            names = names (names == "" ? "" : " ") f[3]
-        }
+        split(line, f, " "); d = f[3]
+        if (d !~ /^(sd[a-z]+|vd[a-z]+|xvd[a-z]+|hd[a-z]+|nvme[0-9]+n[0-9]+|mmcblk[0-9]+)$/) continue
+        rd += f[6] * 512; wr += f[10] * 512
+        names = names (names == "" ? "" : " ") d
+        r = w = b = 0
+        if (d in dkr) { r = (f[6] - dkr[d]) * 512 / dt; w = (f[10] - dkw[d]) * 512 / dt; b = (f[13] - dkb[d]) / dt / 10 }
+        dkr[d] = f[6]; dkw[d] = f[10]; dkb[d] = f[13]
+        # recién enchufado: aún sin mirar. Los lectores de tarjetas vacíos (tamaño 0) no cuentan
+        if (!(d in dkInfo)) diskInfo()
+        if (dkInfo[d] == "") continue
+        diskList = diskList (diskList == "" ? "" : ",") sprintf("{\"dev\":\"%s\",\"read\":%.0f,\"write\":%.0f,\"busy\":%s,%s}",
+            d, r < 0 ? 0 : r, w < 0 ? 0 : w, num(b < 0 ? 0 : b > 100 ? 100 : b), dkInfo[d])
     }
     close("/proc/diskstats")
     out = sprintf("{\"read\":%.0f,\"write\":%.0f,\"devices\":\"%s\",\"used\":%.0f,\"size\":%.0f}",
-        prd != "" ? (rd - prd) / dt : 0, pwr != "" ? (wr - pwr) / dt : 0, esc(names), dfUsed, dfSize)
+        prd != "" && rd >= prd ? (rd - prd) / dt : 0, pwr != "" && wr >= pwr ? (wr - pwr) / dt : 0, esc(names), dfUsed, dfSize)
     prd = rd; pwr = wr
+    return out
+}
+
+# valor de CAMPO="…" en una línea de lsblk -P (escapa lo raro como \xNN)
+function field(line, key,    m, s, out) {
+    if (!match(line, "(^| )" key "=\"[^\"]*\"", m)) return ""
+    s = m[0]; sub(/^[^"]*"/, "", s); sub(/"$/, "", s)
+    out = ""
+    while (match(s, /\\x[0-9a-f][0-9a-f]/)) {
+        out = out substr(s, 1, RSTART - 1) sprintf("%c", strtonum("0x" substr(s, RSTART + 2, 2)))
+        s = substr(s, RSTART + 4)
+    }
+    s = out s
+    gsub(/^[ \t]+|[ \t]+$/, "", s)
+    return s
+}
+function diskInfo(    cmd, line, k, d, i, n, up, kind, info, parts, fss, m, seenFs) {
+    split("", dkInfo)
+    cmd = "lsblk -bPno KNAME,PKNAME,TYPE,FSTYPE,FSSIZE,FSUSED,MOUNTPOINTS,LABEL,MODEL,TRAN,ROTA,SIZE 2>/dev/null"
+    while ((cmd | getline line) > 0) {
+        k = field(line, "KNAME"); if (k == "") continue
+        if (field(line, "PKNAME") != "") up[k] = field(line, "PKNAME")
+        if (field(line, "TYPE") == "disk") {
+            if (field(line, "SIZE") + 0 > 0)
+                info[k] = sprintf("\"model\":\"%s\",\"bus\":\"%s\",\"rot\":%s,\"size\":%.0f", esc(field(line, "MODEL")),
+                    esc(field(line, "TRAN")), field(line, "ROTA") == "1" ? "true" : "false", field(line, "SIZE"))
+        }
+        # un mismo cifrado o LVM puede salir varias veces: cuenta una
+        if (field(line, "FSSIZE") + 0 > 0 && !(k in seenFs)) {
+            seenFs[k] = 1
+            m = field(line, "MOUNTPOINTS"); gsub(/\n/, "\t", m)
+            fss[++n] = k
+            parts[n] = sprintf("{\"dev\":\"%s\",\"label\":\"%s\",\"fs\":\"%s\",\"size\":%.0f,\"used\":%.0f,\"mounts\":[%s]}", k,
+                esc(field(line, "LABEL")), esc(field(line, "FSTYPE")), field(line, "FSSIZE"), field(line, "FSUSED"), mountList(m))
+        }
+    }
+    close(cmd)
+    for (d in info) {
+        line = ""
+        for (i = 1; i <= n; i++) {
+            k = fss[i]
+            for (kind = 0; kind < 8 && k != d && (k in up); kind++) k = up[k]
+            if (k == d) line = line (line == "" ? "" : ",") parts[i]
+        }
+        dkInfo[d] = info[d] ",\"parts\":[" line "]"
+    }
+}
+function mountList(s,    a, n, i, out) {
+    n = split(s, a, "\t"); out = ""
+    for (i = 1; i <= n; i++) if (a[i] != "") out = out (out == "" ? "" : ",") "\"" esc(a[i]) "\""
     return out
 }
 
@@ -109,6 +168,7 @@ function slow(    line, f, cmd) {
     cmd = "ip -4 -o addr show scope global 2>/dev/null"
     if ((cmd | getline line) > 0) { split(line, f, " "); ip = f[4]; sub(/\/.*/, "", ip) }
     close(cmd)
+    diskInfo()
 }
 
 # ── temperatura: la más alta de las zonas térmicas y sensores ─
@@ -144,6 +204,7 @@ function gpuStart(    cmd, dir, line) {
     system(cmd)
     cmd = "for d in /sys/class/drm/card[0-9]*/device; do [ -r \"$d/gpu_busy_percent\" ] || continue; echo \"$d\";" \
         " lspci -s \"$(basename \"$(readlink -f \"$d\")\")\" 2>/dev/null | sed 's/^[^:]*:[^:]*: //; s/ (rev .*//'; break; done"
+    procGpuStart(dir)
     amdPath = ""; amdName = ""
     if ((cmd | getline line) > 0) { amdPath = line; if ((cmd | getline line) > 0) amdName = line }
     close(cmd)
@@ -164,6 +225,126 @@ function gpu(    line, f, cmd, t) {
     cmd | getline t; close(cmd)
     return sprintf("{\"usage\":%d,\"memUsed\":%.0f,\"memTotal\":%.0f,\"temp\":%s,\"name\":\"%s\"}",
         line, first(amdPath "/mem_info_vram_used"), first(amdPath "/mem_info_vram_total"), t ~ /^[0-9]/ ? num(t / 1000) : "null", esc(amdName))
+}
+
+# ── qué gasta cada proceso de la gráfica ─────────────────────
+# NVIDIA: `nvidia-smi pmon` en bucle, que deja en un archivo una línea por proceso (pid, % y memoria).
+# AMD e Intel: lo que el controlador cuenta en /proc/PID/fdinfo de cada proceso que tiene abierta la
+# gráfica (solo los propios: los demás no se pueden leer).
+function procGpuStart(dir,    cmd, line) {
+    pgFile = dir "/bzn-stats-gpu-procs." PROCINFO["pid"]; pgKind = ""
+    cmd = "for f in '" dir "'/bzn-stats-gpu-procs.*; do [ -e \"$f\" ] || continue; kill -0 \"${f##*.}\" 2>/dev/null || rm -f \"$f\"; done;" \
+        " command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi >/dev/null 2>&1 && echo nvidia;" \
+        " grep -lE '0x(1002|8086)' /sys/class/drm/card*/device/vendor 2>/dev/null | head -n 1"
+    while ((cmd | getline line) > 0) { if (line == "nvidia") pgNvidia = 1; else pgDrm = 1 }
+    close(cmd)
+    if (pgDrm) pgKind = "drm"
+    if (!pgNvidia) return
+    pgKind = "nvidia"
+    # una muestra acaba cuando vuelve a salir un pid (o la línea vacía de «no hay procesos»); las
+    # columnas cambian según la versión: se buscan por su nombre
+    cmd = "nvidia-smi pmon -i 0 -s um -d " (interval < 1 ? 1 : int(interval)) " 2>/dev/null </dev/null | gawk -v me=" PROCINFO["pid"] " -v out='" pgFile "' '" \
+        "function flush_() { printf \"%s.\\n\", buf > out; close(out); buf = \"\"; split(\"\", seen);" \
+        " alive = (getline l < (\"/proc/\" me \"/stat\")); close(\"/proc/\" me \"/stat\"); if (alive <= 0) exit }" \
+        "/^#/ { if ($2 == \"gpu\") for (i = 2; i <= NF; i++) col[$i] = i - 1; next }" \
+        "{ p = $(col[\"pid\"]); if (p in seen) flush_(); seen[p] = 1; if (p !~ /^[0-9]+$/) next; u = 0;" \
+        " n = split(\"sm enc dec\", e, \" \"); for (i = 1; i <= n; i++) if ((e[i] in col) && $(col[e[i]]) + 0 > u) u = $(col[e[i]]) + 0;" \
+        " buf = buf p \" \" u \" \" ((\"fb\" in col) ? $(col[\"fb\"]) + 0 : 0) \"\\n\" }" \
+        "END { system(\"rm -f \" out) }' >/dev/null 2>&1 &"
+    system(cmd)
+}
+function procGpu(dt,    cmd, line, f, n, i, path, id, eng, cap, mem, vram, sum, c, e, u, cl, p, ok, use, got) {
+    split("", pgUse); split("", pgMem)
+    if (pgNvidia) {
+        n = 0; ok = 0
+        while ((getline line < pgFile) > 0) { if (line == ".") ok = 1; else got[++n] = line }
+        close(pgFile)
+        # a medio escribir: vale la muestra anterior
+        if (ok) { pgN = n; for (i = 1; i <= n; i++) pgLast[i] = got[i] }
+        for (i = 1; i <= pgN; i++) { split(pgLast[i], f, " "); pgUse[f[1]] = f[2]; pgMem[f[1]] = f[3] * 1048576 }
+    }
+    if (!pgDrm) return
+    if (tick % 5 == 0) {
+        pgFds = 0
+        cmd = "find /proc/[0-9]*/fd -lname '/dev/dri/*' 2>/dev/null"
+        while ((cmd | getline line) > 0) pgFd[++pgFds] = line
+        close(cmd)
+    }
+    for (i = 1; i <= pgFds; i++) {
+        path = pgFd[i]; split(path, f, "/"); p = f[3]; sub(/\/fd\//, "/fdinfo/", path)
+        id = ""; split("", eng); split("", cap); mem = 0; vram = 0
+        while ((getline line < path) > 0) {
+            split(line, f, /:[ \t]*/)
+            if (f[1] == "drm-client-id") id = f[2]
+            else if (f[1] == "drm-pdev") id = id "@" f[2]
+            else if (f[1] ~ /^drm-engine-capacity-/) cap[substr(f[1], 21)] = f[2] + 0
+            else if (f[1] ~ /^drm-engine-/) eng[substr(f[1], 12)] = f[2] + 0
+            else if (f[1] ~ /^drm-cycles-/) eng["c:" substr(f[1], 12)] = f[2] + 0
+            else if (f[1] ~ /^drm-total-cycles-/) eng["t:" substr(f[1], 18)] = f[2] + 0
+            else if (f[1] ~ /^drm-(memory-vram|resident-(vram|local)[0-9]*)$/) vram = bytesOf(f[2])
+            else if (f[1] ~ /^drm-(memory-gtt|resident-(gtt|system|smem)[0-9]*)$/) mem += bytesOf(f[2])
+        }
+        close(path)
+        if (id == "" || (id in cl)) continue         # el mismo cliente abierto dos veces: cuenta una
+        cl[id] = 1
+        pgMem[p] += vram + mem
+        for (e in eng) {
+            if (e ~ /^t:/) continue
+            c = id SUBSEP e; use = 0
+            if (c in pgEng) {
+                u = eng[e] - pgEng[c]
+                if (e ~ /^c:/) { u = (eng["t:" substr(e, 3)] - pgEng[id, "t:" substr(e, 3)]); use = u > 0 ? (eng[e] - pgEng[c]) * 100 / u : 0 }
+                else use = u / (dt * 1e7) / (cap[e] > 1 ? cap[e] : 1)
+            }
+            if (use > 0) sum[p, e] += use
+            if (sum[p, e] > pgUse[p]) pgUse[p] = sum[p, e] > 100 ? 100 : sum[p, e]
+        }
+        for (e in eng) pgEng[id, e] = eng[e]
+    }
+    # los clientes que ya no están
+    for (c in pgEng) { split(c, f, SUBSEP); if (!(f[1] in cl)) delete pgEng[c] }
+}
+function bytesOf(s,    f) {
+    split(s, f, " ")
+    return f[1] * (f[2] == "KiB" ? 1024 : f[2] == "MiB" ? 1048576 : f[2] == "GiB" ? 1073741824 : 1)
+}
+
+# ── red de cada proceso: lo que cuenta el kernel en cada conexión TCP (sin contar las del propio
+# equipo). De UDP (llamadas, HTTP/3) no hay cuenta por proceso sin ser administrador.
+function procNet(dt,    cmd, line, f, m, key, pid, rx, tx, now) {
+    split("", pnRx); split("", pnTx)
+    cmd = "ss -tinpHO state established 2>/dev/null"
+    while ((cmd | getline line) > 0) {
+        if (!match(line, /pid=([0-9]+)/, m)) continue
+        pid = m[1]
+        split(line, f, " ")
+        if (f[4] ~ /^(127\.|\[::1\]|\[::ffff:127\.)/) continue
+        key = f[3] ">" f[4]
+        tx = match(line, /bytes_sent:([0-9]+)/, m) ? m[1] : 0
+        rx = match(line, /bytes_received:([0-9]+)/, m) ? m[1] : 0
+        now[key] = 1
+        # una conexión nueva cuenta entera, salvo en la primera muestra (puede llevar horas abierta)
+        if (tick > 0 && rx >= pnr[key] + 0) pnRx[pid] += (rx - pnr[key]) / dt
+        if (tick > 0 && tx >= pnt[key] + 0) pnTx[pid] += (tx - pnt[key]) / dt
+        pnr[key] = rx; pnt[key] = tx
+    }
+    close(cmd)
+    for (key in pnr) if (!(key in now)) { delete pnr[key]; delete pnt[key] }
+}
+
+# ── disco de cada proceso: bytes/s leídos y escritos de verdad en el disco. Solo de los propios
+# (de los demás, el kernel no lo deja ver): sin dato
+function procIo(pid, dt,    line, f, rd, wr, path, out) {
+    path = "/proc/" pid "/io"; rd = ""
+    while ((getline line < path) > 0) {
+        split(line, f, ": ")
+        if (f[1] == "read_bytes") rd = f[2]; else if (f[1] == "write_bytes") wr = f[2]
+    }
+    close(path)
+    if (rd == "") return ""
+    out = sprintf(",\"rd\":%.0f,\"wr\":%.0f", (pid in pir) && rd >= pir[pid] ? (rd - pir[pid]) / dt : 0, (pid in piw) && wr >= piw[pid] ? (wr - piw[pid]) / dt : 0)
+    pir[pid] = rd; piw[pid] = wr
+    return out
 }
 
 # ── consumo en vatios por componente: lo calcula el servicio bzn-energia (como root, por el contador
@@ -196,7 +377,9 @@ function fullname(pid, short,    old, arg, n) {
 }
 
 # ── procesos: % de CPU sobre el total de la máquina y memoria residente ──
-function procs(    cmd, pid, s, rest, name, f, t, out, n, i, cpu, threads) {
+function procs(dt,    cmd, pid, s, rest, name, f, t, out, n, i, cpu, threads, more, me) {
+    procGpu(dt); procNet(dt)
+    me = PROCINFO["uid"]
     split("", seen)
     n = 0; threads = 0
     cmd = "cd /proc && echo [0-9]*"
@@ -218,10 +401,15 @@ function procs(    cmd, pid, s, rest, name, f, t, out, n, i, cpu, threads) {
         if (cpu < 0) cpu = 0
         pt[pid] = t; seen[pid] = 1
         n++
-        row[n] = sprintf("{\"pid\":%d,\"ppid\":%d,\"uid\":%d,\"name\":\"%s\",\"cpu\":%s,\"mem\":%d,\"state\":\"%s\",\"threads\":%d}",
-            pid, f[2], owner(pid), esc(name), num(cpu), f[22] * pagesize, f[1], f[18])
+        # solo se escribe lo que hay: sin «rd» no se puede saber; sin «rx» o «gpu», cero
+        more = owner(pid) == me ? procIo(pid, dt) : ""
+        if (pnRx[pid] + pnTx[pid] > 0) more = more sprintf(",\"rx\":%.0f,\"tx\":%.0f", pnRx[pid], pnTx[pid])
+        if (pgUse[pid] > 0) more = more ",\"gpu\":" num(pgUse[pid])
+        if (pgMem[pid] > 0) more = more sprintf(",\"vram\":%.0f", pgMem[pid])
+        row[n] = sprintf("{\"pid\":%d,\"ppid\":%d,\"uid\":%d,\"name\":\"%s\",\"cpu\":%s,\"mem\":%d,\"state\":\"%s\",\"threads\":%d%s}",
+            pid, f[2], owner(pid), esc(name), num(cpu), f[22] * pagesize, f[1], f[18], more)
     }
-    for (pid in pt) if (!(pid in seen)) { delete pt[pid]; delete names[pid]; delete uids[pid] }
+    for (pid in pt) if (!(pid in seen)) { delete pt[pid]; delete names[pid]; delete uids[pid]; delete pir[pid]; delete piw[pid] }
     procCount = n; threadCount = threads
     out = ""
     for (i = 1; i <= n; i++) out = out (i > 1 ? "," : "") row[i]
@@ -244,10 +432,11 @@ BEGIN {
         mhz = cpuinfo()
         split(first("/proc/loadavg"), la, " ")
         split(first("/proc/uptime"), up, " ")
-        plist = procs()
-        printf "{\"cpu\":%s,\"cores\":[%s],\"mhz\":%.0f,\"model\":\"%s\",\"load\":[%s,%s,%s],\"uptime\":%.0f,\"running\":%d,\"procCount\":%d,\"threads\":%d,\"mem\":%s,\"net\":%s,\"disk\":%s,\"temp\":%s,\"gpu\":%s,\"battery\":%s,\"power\":%s,\"uid\":%d,\"kernel\":\"%s\",\"host\":\"%s\",\"first\":%s,\"procs\":[%s]}\n",
+        plist = procs(interval)
+        diskAll = disk(interval)
+        printf "{\"cpu\":%s,\"cores\":[%s],\"mhz\":%.0f,\"model\":\"%s\",\"load\":[%s,%s,%s],\"uptime\":%.0f,\"running\":%d,\"procCount\":%d,\"threads\":%d,\"mem\":%s,\"net\":%s,\"disk\":%s,\"disks\":[%s],\"procGpu\":%s,\"temp\":%s,\"gpu\":%s,\"battery\":%s,\"power\":%s,\"uid\":%d,\"kernel\":\"%s\",\"host\":\"%s\",\"first\":%s,\"procs\":[%s]}\n",
             num(cpuTotal), cores, mhz, esc(model), la[1], la[2], la[3], up[1], running, procCount, threadCount,
-            mem(), net(interval), disk(interval), temp(), gpu(), battery(), power(), PROCINFO["uid"], esc(kernel), esc(hostname),
+            mem(), net(interval), diskAll, diskList, pgKind == "" ? "null" : "\"" pgKind "\"", temp(), gpu(), battery(), power(), PROCINFO["uid"], esc(kernel), esc(hostname),
             tick == 0 ? "true" : "false", plist
         fflush()
         tick++

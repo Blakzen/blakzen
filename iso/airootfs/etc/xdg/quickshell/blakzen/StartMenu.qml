@@ -10,7 +10,8 @@ import QtQuick.Effects
 //  · columna: ancladas, recientes y, debajo, la lista entera, en cuadrícula, lista o por tipo.
 //  · tipo: ancladas y la lista entera en carpetas por tipo, que se abren en el sitio.
 //  · completo: todas a pantalla completa, con filtros por tipo.
-// Escribir busca con el mismo motor que el buscador (Launcher.searchApps). Clic derecho en una app:
+// Escribir busca con el mismo motor que el buscador (Launcher.searchApps), y como en él, Tab o las pestañas
+// pasan al portapapeles y a los emojis. Clic derecho en una app:
 // anclarla al inicio o a la barra. Va en el proceso del menú (menu.qml), junto al buscador.
 Scope {
     id: sm
@@ -75,8 +76,21 @@ Scope {
 
     // ── búsqueda ──
     property string q: ""
-    readonly property var results: q === "" ? [] : launcher.searchApps(q)
-    Timer { id: fileLater; interval: 220; onTriggered: sm.launcher.wantFiles(sm.q) }
+    // apps (el estilo elegido y la búsqueda), clip (lo copiado) o emoji
+    property string mode: "apps"
+    readonly property bool listing: q !== "" || mode !== "apps"     // se ve una lista en vez del estilo
+    readonly property int emojiCols: 10
+    readonly property var results: mode === "clip" ? launcher.clipItems(q) : mode === "emoji" || q === "" ? [] : launcher.searchApps(q)
+    readonly property var emojis: mode === "emoji" ? launcher.emojiItems(q) : []
+    Timer { id: fileLater; interval: 220; onTriggered: if (sm.mode === "apps") sm.launcher.wantFiles(sm.q) }
+    function setMode(m) {
+        mode = m; input.text = ""; byKeys = m !== "apps"; sel = m === "apps" ? -1 : 0; wipeAsk = false;
+        if (m === "clip") launcher.refreshClips();
+        input.forceActiveFocus();
+    }
+    function nextMode() { const o = ["apps", "clip", "emoji"]; setMode(o[(o.indexOf(mode) + 1) % 3]); }
+    property bool wipeAsk: false          // «Borrar historial» pide un segundo clic
+    Timer { interval: 4000; running: sm.wipeAsk; onTriggered: sm.wipeAsk = false }
 
     // ── teclado ──
     // sin escribir: las flechas recorren lo que se ve (ancladas y después la lista entera); escribiendo,
@@ -91,7 +105,8 @@ Scope {
     readonly property int pinCols: style === "clasico" ? 4 : style === "tipo" ? 7 : full ? 8 : 6
     readonly property int allCols: style === "clasico" ? 1 : full ? 8 : style === "columna" && allView !== "cuadricula" ? (allView === "lista" ? 1 : 6) : 6
     readonly property var navKeys: {
-        if (q !== "") return results.map((r, i) => "r:" + i);
+        if (mode === "emoji") return emojis.map((e, i) => "e:" + i);
+        if (listing) return results.map((r, i) => "r:" + i);
         const out = (full && filter ? [] : pinned.map(p => "p:" + p.id));
         if (style === "tipo" && !az) {
             const g = groups.find(g => g.key === openCat);
@@ -105,7 +120,7 @@ Scope {
     }
     function stepOf(key) {
         const k = key ? key.slice(0, 2) : "";
-        return k === "p:" ? pinCols : k === "c:" ? 4 : k === "r:" ? 1 : allCols;
+        return k === "p:" ? pinCols : k === "c:" ? 4 : k === "r:" ? 1 : k === "e:" ? emojiCols : allCols;
     }
     function move(d) {
         if (navKeys.length === 0) return;
@@ -118,7 +133,8 @@ Scope {
         const key = navKeys[Math.max(0, sel)];
         if (!key) return;
         const v = key.slice(2);
-        if (key.startsWith("r:")) { const r = results[+v]; if (r) { r.run(); Ui.launcherOpen = false; } }
+        if (key.startsWith("e:")) { const e = emojis[+v]; if (e) launcher.copy(e[0]); Ui.launcherOpen = false; }
+        else if (key.startsWith("r:")) { const r = results[+v]; if (r) { r.run(); Ui.launcherOpen = false; } }
         else if (key.startsWith("c:")) openCat = openCat === v ? "" : v;
         else launch(v);
     }
@@ -134,7 +150,7 @@ Scope {
     }
 
     onShownChanged: if (shown) {
-        input.text = ""; sel = -1; byKeys = false; openCat = ""; az = false; filter = ""; ctx.visible = false;
+        mode = "apps"; powerSheet.visible = false; input.text = ""; sel = -1; byKeys = false; openCat = ""; az = false; filter = ""; ctx.visible = false;
         input.forceActiveFocus();
         startLater.restart();
     }
@@ -338,7 +354,7 @@ Scope {
             x: sm.full ? 0 : Theme.gap
             width: sm.full ? win.width : Math.min(win.wantW, win.width - Theme.gap * 2)
             // el clásico, siempre igual; los otros, a la medida de lo que llevan (sin pasarse de wantH)
-            readonly property real fits: 14 + 44 + 8 + 56 + Math.max(sm.q ? 420 : 0, styleView.item && styleView.item.wants ? styleView.item.wants : 600)
+            readonly property real fits: 14 + 44 + 8 + 56 + Math.max(sm.listing ? 420 : 0, styleView.item && styleView.item.wants ? styleView.item.wants : 600)
             height: sm.full ? win.height - win.barSpace : Math.min(sm.style === "clasico" ? win.wantH : Math.min(win.wantH, fits), win.height - win.barSpace - Theme.gap * 2)
             y: sm.full ? 0 : win.height - win.barSpace - height
             radius: sm.full ? 0 : 18
@@ -368,22 +384,28 @@ Scope {
                 Glyph { id: lens; anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter } name: "search"; tint: Theme.dim; size: 18 }
                 TextInput {
                     id: input
-                    anchors { left: lens.right; leftMargin: 10; right: parent.right; rightMargin: 14; top: parent.top; bottom: parent.bottom }
+                    anchors { left: lens.right; leftMargin: 10; right: tabs.left; rightMargin: 10; top: parent.top; bottom: parent.bottom }
                     verticalAlignment: TextInput.AlignVCenter
                     color: Theme.text
                     selectionColor: Theme.alpha(Theme.accent, 0.4)
                     font { family: Theme.ui; pixelSize: Theme.px(15) }
                     clip: true
-                    Accessible.name: "Buscar apps, archivos y ajustes"
-                    Accessible.description: "Flechas para elegir, Intro para abrir, Esc para cerrar"
-                    onTextChanged: { sm.q = text.trim(); sm.sel = sm.q ? 0 : -1; sm.byKeys = sm.q !== ""; fileLater.restart(); }
-                    Keys.onEscapePressed: { if (ctx.visible) ctx.visible = false; else if (text) text = ""; else Ui.launcherOpen = false; }
+                    Accessible.name: sm.mode === "clip" ? "Buscar en lo copiado" : sm.mode === "emoji" ? "Buscar emojis" : "Buscar apps, archivos y ajustes"
+                    Accessible.description: "Flechas para elegir, Intro para abrir, Tab para pasar a Portapapeles y Emojis, Esc para cerrar"
+                    onTextChanged: { sm.q = text.trim(); sm.sel = sm.listing ? 0 : -1; sm.byKeys = sm.listing; fileLater.restart(); }
+                    Keys.onTabPressed: sm.nextMode()
+                    Keys.onEscapePressed: { if (powerSheet.visible) powerSheet.close(); else if (ctx.visible) ctx.visible = false; else if (text) text = ""; else if (sm.mode !== "apps") sm.setMode("apps"); else Ui.launcherOpen = false; }
                     Keys.onReturnPressed: sm.activate()
                     Keys.onEnterPressed: sm.activate()
                     Keys.onDownPressed: sm.move(sm.sel < 0 ? 0 : sm.stepOf(sm.navKeys[sm.sel]))
                     Keys.onUpPressed: sm.move(-sm.stepOf(sm.navKeys[Math.max(0, sm.sel)]))
                     Keys.onPressed: event => {
-                        if (sm.q !== "") return;
+                        if (sm.mode === "clip" && event.key === Qt.Key_P && (event.modifiers & Qt.ControlModifier)) {
+                            const r = sm.results[Math.max(0, sm.sel)];
+                            if (r && r.togglePin) r.togglePin();
+                            event.accepted = true; return;
+                        }
+                        if (sm.q !== "" && sm.mode !== "emoji" || sm.mode === "clip") return;
                         if (event.key === Qt.Key_Right && cursorPosition === text.length) { sm.move(1); event.accepted = true; }
                         else if (event.key === Qt.Key_Left && cursorPosition === 0) { sm.move(-1); event.accepted = true; }
                     }
@@ -393,9 +415,30 @@ Scope {
                     verticalAlignment: Text.AlignVCenter
                     visible: input.text.length === 0
                     elide: Text.ElideRight
-                    text: "Escribe para buscar apps, archivos y ajustes…"
+                    text: sm.mode === "clip" ? "Buscar en lo copiado…" : sm.mode === "emoji" ? "Buscar emojis…" : "Escribe para buscar apps, archivos y ajustes…"
                     color: Theme.dim
                     font: input.font
+                }
+                // apps, lo copiado y emojis, como en el buscador
+                Row {
+                    id: tabs
+                    anchors { right: parent.right; rightMargin: field.radius > 14 ? 12 : 8; verticalCenter: parent.verticalCenter }
+                    spacing: 2
+                    Repeater {
+                        model: [{ key: "apps", name: "Apps" }, { key: "clip", name: "Portapapeles" }, { key: "emoji", name: "Emojis" }]
+                        Rectangle {
+                            required property var modelData
+                            readonly property bool on: sm.mode === modelData.key
+                            width: tabText.implicitWidth + 18; height: 28; radius: field.radius > 14 ? 14 : 8
+                            color: on ? Theme.alpha(Theme.accent, 0.16) : tabArea.containsMouse ? Theme.hover : "transparent"
+                            Accessible.role: Accessible.PageTab
+                            Accessible.name: modelData.name
+                            Accessible.selected: on
+                            Accessible.onPressAction: sm.setMode(modelData.key)
+                            Text { id: tabText; anchors.centerIn: parent; text: parent.modelData.name; color: parent.on ? Theme.accent : Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12.5); weight: Font.Medium } }
+                            MouseArea { id: tabArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: sm.setMode(parent.modelData.key) }
+                        }
+                    }
                 }
             }
 
@@ -407,7 +450,7 @@ Scope {
                 // escribiendo: los resultados (los mismos que en el buscador)
                 Flickable {
                     id: resultFlick
-                    visible: sm.q !== ""
+                    visible: sm.listing
                     x: sm.full ? (parent.width - width) / 2 : 0
                     y: sm.full ? 24 : 0
                     width: sm.full ? Math.min(720, parent.width - 32) : parent.width
@@ -418,6 +461,41 @@ Scope {
                     Column {
                         id: resultCol
                         width: parent.width
+                        // lo copiado: borrar el historial (lo fijado se queda)
+                        Heading {
+                            visible: sm.mode === "clip" && sm.launcher.clips.length > 0
+                            x: 16; width: parent.width - 32
+                            text: "Lo último que has copiado"
+                            SmallLink {
+                                text: sm.wipeAsk ? "¿Borrar todo? Pulsa otra vez" : "Borrar historial"
+                                onClicked: { if (!sm.wipeAsk) { sm.wipeAsk = true; return; } sm.wipeAsk = false; sm.launcher.wipeClips(); }
+                            }
+                        }
+                        Grid {
+                            visible: sm.mode === "emoji"
+                            x: 12; topPadding: 6
+                            columns: sm.emojiCols
+                            Repeater {
+                                model: sm.emojis
+                                Rectangle {
+                                    id: emo
+                                    required property var modelData
+                                    required property int index
+                                    readonly property bool chosen: sm.navKeys[sm.sel] === "e:" + index
+                                    onChosenChanged: if (chosen && sm.byKeys) sm.reveal(emo)
+                                    width: (resultCol.width - 24) / sm.emojiCols; height: 54; radius: 10
+                                    color: chosen ? Theme.alpha(Theme.accent, 0.14) : "transparent"
+                                    Accessible.role: Accessible.Button
+                                    Accessible.name: modelData[1]
+                                    Text { anchors.centerIn: parent; text: emo.modelData[0]; font { family: "Noto Color Emoji"; pixelSize: Theme.px(28) } }
+                                    MouseArea {
+                                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                        onPositionChanged: { sm.byKeys = false; sm.sel = emo.index; }
+                                        onClicked: { sm.sel = emo.index; sm.activate(); }
+                                    }
+                                }
+                            }
+                        }
                         Repeater {
                             model: sm.results
                             Column {
@@ -427,7 +505,7 @@ Scope {
                                 width: resultCol.width
                                 readonly property bool lead: index === 0 || sm.results[index - 1].best || sm.results[index - 1].group !== modelData.group
                                 Text {
-                                    visible: res.lead
+                                    visible: res.lead && text !== ""
                                     leftPadding: 20; topPadding: 10; bottomPadding: 6
                                     text: res.modelData.best ? "Mejor resultado" : res.modelData.group
                                     color: Theme.dim
@@ -452,7 +530,7 @@ Scope {
                                         IconImage { visible: !res.modelData.svg; anchors.centerIn: parent; implicitSize: res.modelData.best ? 30 : 22; source: res.modelData.svg ? "" : (res.modelData.src || "") }
                                     }
                                     Column {
-                                        anchors { left: resPlate.right; leftMargin: 12; right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                                        anchors { left: resPlate.right; leftMargin: 12; right: parent.right; rightMargin: resPin.visible ? 44 : 12; verticalCenter: parent.verticalCenter }
                                         Text { width: parent.width; elide: Text.ElideRight; text: res.modelData.name; color: Theme.text
                                                font { family: Theme.ui; pixelSize: Theme.px(res.modelData.best ? 15 : 14); weight: res.modelData.best ? Font.DemiBold : Font.Medium } }
                                         Text { visible: text !== ""; width: parent.width; elide: Text.ElideMiddle
@@ -466,14 +544,28 @@ Scope {
                                         onPositionChanged: { sm.byKeys = false; sm.sel = res.index; }
                                         onClicked: { sm.sel = res.index; sm.activate(); }
                                     }
+                                    // portapapeles: fijar o soltar
+                                    Rectangle {
+                                        id: resPin
+                                        visible: !!res.modelData.togglePin && (res.modelData.pinned || resRow.chosen)
+                                        anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                                        width: 28; height: 28; radius: 8
+                                        color: resPinArea.containsMouse ? Theme.hover : "transparent"
+                                        Accessible.role: Accessible.Button
+                                        Accessible.name: res.modelData.pinned ? "Soltar" : "Fijar"
+                                        Accessible.onPressAction: res.modelData.togglePin()
+                                        Glyph { anchors.centerIn: parent; name: "pin"; size: 16; tint: res.modelData.pinned ? Theme.accent : Theme.dim }
+                                        MouseArea { id: resPinArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                    onClicked: { res.modelData.togglePin(); input.forceActiveFocus(); } }
+                                    }
                                 }
                             }
                         }
                         Text {
-                            visible: sm.results.length === 0
+                            visible: sm.results.length === 0 && sm.emojis.length === 0
                             width: parent.width; height: 64
                             horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                            text: "Sin resultados"
+                            text: sm.mode === "clip" && sm.q === "" ? "Aún no has copiado nada" : "Sin resultados"
                             color: Theme.dim
                             font { family: Theme.ui; pixelSize: Theme.px(15) }
                         }
@@ -485,7 +577,7 @@ Scope {
                 Loader {
                     id: styleView
                     anchors.fill: parent
-                    visible: sm.q === ""
+                    visible: !sm.listing
                     active: sm.shown
                     sourceComponent: sm.style === "clasico" ? classic : sm.style === "tipo" ? byType : sm.full ? fullScreen : column
                 }
@@ -514,7 +606,7 @@ Scope {
                     anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
                     spacing: 4
                     FootButton { icon: "lock"; label: "Bloquear"; onClicked: { Ui.launcherOpen = false; Lock.lock(); } }
-                    FootButton { icon: "power"; label: "Apagar o reiniciar"; onClicked: { Ui.launcherOpen = false; Proc.call("lock", "powerMenu"); } }
+                    FootButton { id: powerFoot; icon: "power"; label: "Apagar, reiniciar o suspender"; onClicked: powerSheet.openAt(powerFoot) }
                 }
             }
             Row {
@@ -522,9 +614,10 @@ Scope {
                 anchors { right: parent.right; rightMargin: 24; top: parent.top; topMargin: 62 }
                 spacing: 4
                 FootButton { icon: "lock"; label: "Bloquear"; onClicked: { Ui.launcherOpen = false; Lock.lock(); } }
-                FootButton { icon: "power"; label: "Apagar o reiniciar"; onClicked: { Ui.launcherOpen = false; Proc.call("lock", "powerMenu"); } }
+                FootButton { id: powerTop; icon: "power"; label: "Apagar, reiniciar o suspender"; onClicked: powerSheet.openAt(powerTop) }
             }
         }
+        PowerSheet { id: powerSheet; onClosed: input.forceActiveFocus() }
 
         // clic derecho en una app: anclar o quitar, en el inicio y en la barra
         Rectangle {
