@@ -36,6 +36,8 @@ package() {
         done
     done < "$startdir/rutas"
     chmod 755 "$pkgdir"/usr/local/bin/*
+    # los permisos vienen de la copia de trabajo: con umask 002 el grupo podría escribir (-R no sigue enlaces)
+    chmod -R go-w "$pkgdir"
     # destino de la encuesta de hardware (BLAKZEN_ENCUESTA de distribucion.conf, vía build-repo.sh)
     sed -i "s|^URL=.*|URL=${BLAKZEN_ENCUESTA:-}|" "$pkgdir/usr/share/blakzen/encuesta.conf"
     # destino de los informes de errores (BLAKZEN_INFORMES, igual que la encuesta)
