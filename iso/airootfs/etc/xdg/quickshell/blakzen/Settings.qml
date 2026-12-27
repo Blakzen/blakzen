@@ -37,6 +37,7 @@ FloatingWindow {
         { key: "pantalla", name: "Pantalla", icon: "display", group: "Equipo", words: "resolución escala tamaño hercios hz frecuencia monitor brillo contraste saturación intensidad colores vibrance ddc luz nocturna filtro azul noche temperatura de color refresco variable vrr freesync g-sync adaptive sync hdr alto rango dinámico 10 bits" },
         { key: "sonido", name: "Sonido", icon: "volume", group: "Equipo", words: "volumen altavoces auriculares micrófono salida entrada audio silencio" },
         { key: "energia", name: "Energía", icon: "bolt", group: "Equipo", words: "batería suspender apagar pantalla reposo ahorro tapa botón de encendido rendimiento hibernar" },
+        { key: "rendimiento", name: "Rendimiento", icon: "gauge", group: "Equipo", words: "benchmark prueba puntuación puntos nota velocidad potencia cuello de botella mejorar ampliar procesador gráfica memoria disco ranuras comparar xmp expo turbo pcie resizable bar juegos uso real límite" },
         { key: "teclado", name: "Teclado y ratón", icon: "keyboard", group: "Equipo", words: "distribución idioma del teclado bloq num bloqueo numérico teclado numérico panel táctil touchpad velocidad del puntero aceleración desplazamiento natural tocar para pulsar" },
         { key: "dispositivos", name: "Dispositivos", icon: "chip", group: "Equipo", words: "controladores drivers nvidia gráfica firmware hardware componentes tarjeta" },
         { key: "apariencia", name: "Apariencia", icon: "palette", group: "Personalizar", words: "modo claro oscuro automático tema color de acento fondo de pantalla foto wallpaper cristal transparencia transparente desenfoque esmerilado líquido blur glass" },
@@ -49,7 +50,7 @@ FloatingWindow {
         { key: "apps", name: "Apps y almacenamiento", icon: "apps", group: "Sistema", words: "apps instaladas desinstalar quitar programas opcionales características añadir espacio disco almacenamiento lleno ocupa liberar limpiar limpieza basura caché papelera temporales automática por defecto navegador correo enlaces carpetas archivos fotos vídeos música pdf abrir con predeterminadas" },
         { key: "copias", name: "Copias", icon: "backup", group: "Sistema", words: "copia de seguridad respaldo backup disco usb restaurar volver atrás instantáneas cifrar" },
         { key: "actualizaciones", name: "Actualizaciones", icon: "restart", group: "Sistema", words: "actualizar sistema apps firmware historial paquetes versión nueva reiniciar" },
-        { key: "acerca", name: "Sistema", icon: "info", group: "Sistema", words: "acerca de información nombre del equipo versión procesador memoria disco gráfica informe de errores cierres cuelgues fallos encuesta de hardware estadísticas datos anónimos instalar blakzen linux hyprland rendimiento benchmark prueba puntuación velocidad potencia cuello de botella mejorar ampliar ranuras comparar xmp expo turbo pcie resizable bar hercios" }
+        { key: "acerca", name: "Sistema", icon: "info", group: "Sistema", words: "acerca de información nombre del equipo versión procesador memoria disco gráfica informe de errores cierres cuelgues fallos encuesta de hardware estadísticas datos anónimos instalar blakzen linux hyprland" }
     ]
     readonly property string section: Ui.settingsSection
     readonly property string sectionName: (sections.find(x => x.key === section) || { name: "Ajustes" }).name
@@ -837,6 +838,16 @@ FloatingWindow {
         }
     }
 
+    // nota de 0 a 10 en una barra, con la marca de la gama media (el 7)
+    component GradeBar: Rectangle {
+        id: gb
+        property real grade: 0
+        height: 6; radius: 3
+        color: Theme.alpha(Theme.text, Theme.contrast ? 0.25 : 0.1)
+        Rectangle { width: Math.max(gb.grade > 0 ? 6 : 0, gb.width * gb.grade / 10); height: 6; radius: 3; color: gb.grade < 5 ? win.warnInk : Theme.accent }
+        Rectangle { x: gb.width * 0.7 - 1; y: -4; width: 2; height: 14; radius: 1; color: Theme.text }
+    }
+
     // flecha para subir o bajar una fila del panel rápido
     component QuickMove: Rectangle {
         id: mv
@@ -1490,7 +1501,8 @@ FloatingWindow {
     }
     function longDate(ms) { return Qt.locale("es_ES").toString(new Date(ms), "d 'de' MMMM, HH:mm"); }
     property bool updAll: false        // lista del sistema entera o solo el principio
-    property string benchOpen: ""      // componente desplegado en Sistema › Tu equipo
+    property string benchOpen: ""      // pieza desplegada en Rendimiento
+    property string benchUse: "dia"    // uso elegido en Rendimiento: dia | juegos | trabajo
     property bool btUnnamed: false     // Bluetooth: enseñar también los dispositivos sin nombre
     // si alguna actualización del sistema toca lo que arranca o está en uso, se instala al reiniciar
     readonly property bool updNeedsReboot: Updates.system.some(u => Updates.critical.test(u.name))
@@ -5121,6 +5133,449 @@ FloatingWindow {
 
                 }
 
+                // ── rendimiento (Bench.qml, bzn-bench) ──
+                Column {
+                    id: perf
+                    visible: win.section === "rendimiento"
+                    width: parent.width; spacing: 12
+                    readonly property var res: Bench.result
+                    readonly property var diag: Bench.data?.diagnostico ?? null
+                    readonly property var uses: diag?.usos ?? []
+                    readonly property var use: uses.find(u => u.clave === win.benchUse) ?? uses[0] ?? null
+                    readonly property var hist: Bench.data?.historial ?? []
+                    readonly property bool ready: !!res && !!use && !Bench.running
+                    function levelColor(l) {
+                        return l === "aviso" ? win.bad : l === "importante" ? win.warnInk : l === "sugerencia" ? Theme.accent : Theme.dim;
+                    }
+                    function pts(x) { return Number(x).toLocaleString(win.es, 'f', 0); }
+                    function grade(x) { return x === null || x === undefined ? "—" : Number(x).toLocaleString(win.es, 'f', x >= 10 ? 0 : 1); }
+                    function pieceColor(k) {
+                        return Qt.color(Theme.light ? ({ procesador: "#2f6fe0", memoria: "#7a4fd6", disco: "#bd4c18", grafica: "#09805e" })[k]
+                                                    : ({ procesador: "#8ab4ff", memoria: "#c6a8ff", disco: "#ff9d6e", grafica: "#7cf5c8" })[k]);
+                    }
+                    function pieceIcon(k) { return "icons/" + ({ procesador: "chip", memoria: "ram", disco: "disk", grafica: "gpu", pantalla: "display" })[k] + ".svg"; }
+                    function clockText(s) { return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+                    Connections {
+                        target: win
+                        function onSectionChanged() { if (win.section === "rendimiento" && !Bench.running) Bench.refresh(); }
+                        function onVisibleChanged() { if (win.shows("rendimiento") && !Bench.running) Bench.refresh(); }
+                    }
+                    Component.onCompleted: if (win.section === "rendimiento") Bench.refresh()
+
+                    // ── sin puntuar ──
+                    Card {
+                        visible: !Bench.running && !!Bench.data && !perf.res
+                        Column {
+                            x: 20; width: parent.width - 40; topPadding: 20; bottomPadding: 20; spacing: 14
+                            Text { width: parent.width; wrapMode: Text.WordWrap; text: "¿Qué frena tu PC?"; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(20); weight: Font.Bold } }
+                            Text {
+                                width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
+                                text: "La prueba pone nota al procesador, la gráfica, la memoria y el disco, y dice cuál cambiaría más las cosas según para qué lo uses. Dura alrededor de un minuto y no se envía nada."
+                                color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13.5) }
+                            }
+                            Text {
+                                width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
+                                text: "Conecta el cargador y cierra lo que no uses: el equipo trabaja al máximo y el ventilador puede sonar."
+                                      + (Bench.data?.antiguas ? " Tus pruebas anteriores eran de otra versión y no se pueden comparar con esta." : "")
+                                color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12.5) }
+                            }
+                            Button { text: "Pasar la prueba"; primary: true; enabled: !Bench.analyzing; onClicked: Bench.start() }
+                        }
+                    }
+
+                    // ── durante la prueba ──
+                    Card {
+                        visible: Bench.running
+                        Column {
+                            x: 20; width: parent.width - 40; topPadding: 20; bottomPadding: 20; spacing: 14
+                            Text {
+                                width: parent.width; elide: Text.ElideRight
+                                text: Bench.step; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(20); weight: Font.Bold }
+                                Accessible.role: Accessible.StaticText
+                                Accessible.name: Bench.step + ", " + Math.round(Bench.progress * 100) + " %"
+                            }
+                            Rectangle {
+                                width: parent.width; height: 6; radius: 3
+                                color: Theme.alpha(Theme.text, 0.1)
+                                Rectangle {
+                                    width: parent.width * Bench.progress; height: parent.height; radius: 3
+                                    color: Theme.accent
+                                    Behavior on width { NumberAnimation { duration: Theme.dur(250) } }
+                                }
+                            }
+                            Repeater {
+                                model: [["procesador", "Procesador"], ["memoria", "Memoria"], ["grafica", "Gráfica"], ["disco", "Disco"]]
+                                Item {
+                                    required property var modelData
+                                    readonly property string st: Bench.pieces[modelData[0]] ?? ""
+                                    readonly property bool now: st === "midiendo"
+                                    width: parent.width; height: Math.max(20, stepName.implicitHeight)
+                                    Icon { width: 18; height: 18; anchors.verticalCenter: parent.verticalCenter; source: Qt.resolvedUrl(perf.pieceIcon(parent.modelData[0])); tint: parent.st ? Theme.text : Theme.dim }
+                                    Text { id: stepName; x: 32; anchors.verticalCenter: parent.verticalCenter; text: parent.modelData[1]; color: parent.st ? Theme.text : Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13.5); weight: parent.now ? Font.DemiBold : Font.Normal } }
+                                    Text { anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: parent.st || "después"; color: parent.st && !parent.now ? Theme.text : Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13.5); weight: parent.st && !parent.now ? Font.DemiBold : Font.Normal } }
+                                }
+                            }
+                            Text {
+                                width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2
+                                text: "No uses otras apps hasta que acabe, para que las notas sean justas."
+                                color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12.5) }
+                            }
+                            Button { text: "Cancelar"; onClicked: Bench.cancel() }
+                        }
+                    }
+                    Error { text: Bench.error }
+
+                    // ── avisos: escala de otro año, y antes y después ──
+                    Card {
+                        visible: perf.ready && !!Bench.data?.cambio_escala
+                        Setting {
+                            first: true
+                            title: "Notas al día con " + (Bench.data?.cambio_escala?.a ?? "")
+                            subtitle: "Tu PC rinde igual que antes. Los nuevos han mejorado, y la nota se mide contra ellos: "
+                                      + (Bench.data?.cambio_escala?.usos ?? []).map(u => u.nombre + ", de " + perf.grade(u.antes) + " a " + perf.grade(u.ahora)).join("; ") + ". Los puntos no cambian."
+                            Button { text: "Entendido"; onClicked: Bench.scaleSeen() }
+                        }
+                    }
+                    Card {
+                        visible: perf.ready && !!Bench.data?.comparacion
+                        Setting {
+                            first: true
+                            readonly property var c: Bench.data?.comparacion ?? null
+                            title: c?.titulo ?? ""
+                            subtitle: c ? c.texto + (c.cambios.length ? "\n" + c.cambios.join("\n") : "") + "\n" + c.usos.map(u => u.nombre + ": de " + perf.grade(u.antes) + " a " + perf.grade(u.ahora)).join(" · ") : ""
+                        }
+                    }
+
+                    // ── para qué lo usas, la nota y el cuello de botella ──
+                    Item {
+                        visible: perf.ready
+                        width: parent.width; height: Math.max(useSeg.height, againBtn.height)
+                        Segmented {
+                            id: useSeg
+                            anchors.verticalCenter: parent.verticalCenter
+                            options: perf.uses.map(u => ({ label: u.nombre, value: u.clave }))
+                            current: perf.use?.clave
+                            onPicked: v => win.benchUse = v
+                        }
+                        Button {
+                            id: againBtn
+                            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                            text: "Repetir"; enabled: !Bench.analyzing
+                            Accessible.name: "Repetir la prueba"
+                            onClicked: Bench.start()
+                        }
+                    }
+                    Card {
+                        visible: perf.ready
+                        Column {
+                            x: 20; width: parent.width - 40; topPadding: 18; bottomPadding: 18; spacing: 18
+                            Flow {
+                                id: verdict
+                                width: parent.width; spacing: 24
+                                readonly property bool wide: width - gradeCol.width - spacing >= 260
+                                Column {
+                                    id: gradeCol
+                                    spacing: 2
+                                    Row {
+                                        spacing: 10
+                                        Text { id: bigGrade; text: perf.grade(perf.use?.nota); color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(56); weight: Font.Bold; letterSpacing: -1.5 } }
+                                        Text { anchors.baseline: bigGrade.baseline; text: "de 10 · escala " + (perf.diag?.escala ?? ""); color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(13) } }
+                                    }
+                                    Text { text: perf.pts(perf.use?.puntos ?? 0) + " puntos"; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12.5) } }
+                                }
+                                Column {
+                                    width: verdict.wide ? verdict.width - gradeCol.width - verdict.spacing : verdict.width
+                                    topPadding: verdict.wide ? 14 : 0
+                                    spacing: 5
+                                    Text { width: parent.width; wrapMode: Text.WordWrap; text: perf.use?.titulo ?? ""; color: perf.use?.cuello ? win.warnInk : Theme.text; font { family: Theme.ui; pixelSize: Theme.px(19); weight: Font.Bold } }
+                                    Text { width: parent.width; wrapMode: Text.WordWrap; lineHeight: 1.2; text: perf.use?.texto ?? ""; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13.5) } }
+                                }
+                            }
+                            Column {
+                                width: parent.width; spacing: 9
+                                Text { text: "En qué se va el tiempo"; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12.5) } }
+                                Row {
+                                    id: shares
+                                    width: parent.width; spacing: 3
+                                    readonly property var parts: perf.use?.reparto ?? []
+                                    readonly property real sum: parts.reduce((a, b) => a + b.pct, 0) || 1
+                                    Repeater {
+                                        model: shares.parts
+                                        Rectangle {
+                                            required property var modelData
+                                            width: Math.max(4, (shares.width - shares.spacing * (shares.parts.length - 1)) * modelData.pct / shares.sum)
+                                            height: 14; radius: 4; color: perf.pieceColor(modelData.clave)
+                                        }
+                                    }
+                                }
+                                Flow {
+                                    width: parent.width; spacing: 18
+                                    Repeater {
+                                        model: shares.parts
+                                        Row {
+                                            required property var modelData
+                                            readonly property bool hot: modelData.clave === perf.use?.cuello
+                                            spacing: 7
+                                            Rectangle { width: 8; height: 8; radius: 3; anchors.verticalCenter: parent.verticalCenter; color: perf.pieceColor(parent.modelData.clave) }
+                                            Text { text: parent.modelData.nombre + " " + parent.modelData.pct + " %"; color: parent.hot ? Theme.text : Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12.5); weight: parent.hot ? Font.DemiBold : Font.Normal } }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        // avisos sobre la propia prueba (con batería, equipo ocupado, no válida…)
+                        Repeater {
+                            model: perf.diag?.prueba ?? []
+                            Setting {
+                                required property var modelData
+                                title: modelData.titulo
+                                subtitle: modelData.texto
+                            }
+                        }
+                    }
+
+                    // ── las piezas ──
+                    Label { visible: perf.ready; text: "Tus piezas" }
+                    Text {
+                        visible: perf.ready
+                        width: parent.width; wrapMode: Text.WordWrap; leftPadding: 2
+                        text: "La marca de cada barra es un PC nuevo de gama media de " + (perf.diag?.escala ?? "") + "."
+                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) }
+                    }
+                    Card {
+                        visible: perf.ready
+                        Repeater {
+                            model: perf.ready ? perf.diag.componentes : []
+                            Column {
+                                id: comp
+                                required property var modelData
+                                required property int index
+                                readonly property string key: modelData.clave + index
+                                readonly property bool open: win.benchOpen === key
+                                readonly property bool graded: modelData.nota !== null
+                                readonly property var worst: modelData.avisos.find(a => a.nivel !== "info") ?? null
+                                readonly property bool neck: perf.use?.cuello === modelData.clave && modelData.puntos !== null
+                                width: parent.width
+                                function toggle() { win.benchOpen = open ? "" : key; }
+
+                                Item {
+                                    id: compHead
+                                    readonly property bool isSettingRow: true
+                                    readonly property string title: comp.modelData.nombre
+                                    readonly property string subtitle: comp.modelData.valor
+                                    width: parent.width; height: Math.max(62, compTexts.implicitHeight + 24)
+                                    activeFocusOnTab: true
+                                    Accessible.role: Accessible.Button
+                                    Accessible.name: comp.modelData.nombre + ": " + comp.modelData.valor
+                                                     + (comp.graded ? ", nota " + perf.grade(comp.modelData.nota) + " de 10" : "")
+                                                     + (comp.neck ? ", cuello de botella" : "") + (comp.worst ? ", " + comp.worst.titulo : "")
+                                    Accessible.focusable: true
+                                    Accessible.onPressAction: comp.toggle()
+                                    Keys.onSpacePressed: comp.toggle()
+                                    Keys.onReturnPressed: comp.toggle()
+                                    FocusRing { anchors.margins: 1 }
+                                    Rectangle { anchors.fill: parent; anchors.margins: 1; radius: 11; color: compArea.containsMouse ? Theme.hover : "transparent" }
+                                    Divider { visible: comp.index > 0 }
+                                    Icon { id: compIcon; x: 16; width: 20; height: 20; anchors.verticalCenter: parent.verticalCenter; source: Qt.resolvedUrl(perf.pieceIcon(comp.modelData.clave)); tint: Theme.dim }
+                                    Column {
+                                        id: compTexts
+                                        anchors { left: compIcon.right; leftMargin: 14; right: compRight.left; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                                        spacing: 3
+                                        Text { width: parent.width; text: comp.modelData.nombre; elide: Text.ElideRight; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.Medium } }
+                                        Text { width: parent.width; text: comp.modelData.valor; elide: Text.ElideRight; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12.5) } }
+                                        Text { width: parent.width; visible: comp.neck || comp.worst !== null; text: comp.neck ? "Cuello de botella" : comp.worst?.titulo ?? ""; elide: Text.ElideRight; color: comp.neck ? win.warnInk : perf.levelColor(comp.worst?.nivel ?? ""); font { family: Theme.ui; pixelSize: Theme.px(12); weight: Font.DemiBold } }
+                                    }
+                                    Row {
+                                        id: compRight
+                                        anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
+                                        spacing: 14
+                                        GradeBar {
+                                            visible: comp.graded && compHead.width > 520
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: Math.min(210, compHead.width * 0.24); grade: comp.modelData.nota ?? 0
+                                        }
+                                        Column {
+                                            visible: comp.graded
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: Theme.px(84)
+                                            Text { width: parent.width; horizontalAlignment: Text.AlignRight; text: perf.grade(comp.modelData.nota); color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(19); weight: Font.Bold } }
+                                            Text { width: parent.width; horizontalAlignment: Text.AlignRight; text: perf.pts(comp.modelData.puntos ?? 0) + " puntos"; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(11.5) } }
+                                        }
+                                        Icon {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: 14; height: 14
+                                            source: Qt.resolvedUrl("icons/chevron.svg"); tint: Theme.dim
+                                            rotation: comp.open ? 90 : 0
+                                            Behavior on rotation { NumberAnimation { duration: Theme.dur(150) } }
+                                        }
+                                    }
+                                    MouseArea { id: compArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: comp.toggle() }
+                                }
+
+                                // desplegada: de qué sale la nota, los datos y los avisos
+                                Column {
+                                    visible: comp.open
+                                    x: 50; width: parent.width - 66
+                                    spacing: 7
+                                    topPadding: 4; bottomPadding: 16
+                                    Repeater {
+                                        model: comp.open ? comp.modelData.partes : []
+                                        Item {
+                                            id: part
+                                            required property var modelData
+                                            width: parent.width; height: Math.max(22, partName.implicitHeight)
+                                            Text { id: partName; width: Math.min(220, parent.width * 0.38); anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight; text: part.modelData.nombre; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(12.5) } }
+                                            GradeBar { anchors { left: partName.right; leftMargin: 12; right: partGrade.left; rightMargin: 12; verticalCenter: parent.verticalCenter } grade: part.modelData.nota ?? 0 }
+                                            Text { id: partGrade; width: Theme.px(34); anchors { right: parent.right; verticalCenter: parent.verticalCenter } horizontalAlignment: Text.AlignRight; text: perf.grade(part.modelData.nota); color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(12.5); weight: Font.DemiBold } }
+                                        }
+                                    }
+                                    Item { visible: comp.modelData.partes.length > 0; width: 1; height: 2 }
+                                    Repeater {
+                                        model: comp.open ? comp.modelData.datos : []
+                                        Item {
+                                            required property var modelData
+                                            width: parent.width; height: Math.max(dT.implicitHeight, dV.implicitHeight)
+                                            Text { id: dT; width: Math.min(220, parent.width * 0.38); wrapMode: Text.WordWrap; text: modelData[0]; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12.5) } }
+                                            Text { id: dV; anchors { left: dT.right; leftMargin: 12; right: parent.right } text: modelData[1]; wrapMode: Text.WordWrap; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(12.5) } }
+                                        }
+                                    }
+                                    Text { visible: text !== ""; width: parent.width; wrapMode: Text.WordWrap; text: comp.modelData.aclaracion ?? ""; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12.5) } }
+                                    Text { visible: comp.modelData.avisos.length === 0; width: parent.width; wrapMode: Text.WordWrap; topPadding: 4; text: comp.neck ? "Bien configurado: para ir más rápido habría que cambiar la pieza." : "Bien configurado: nada que cambiar."; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12.5) } }
+                                    Repeater {
+                                        model: comp.open ? comp.modelData.avisos : []
+                                        Item {
+                                            id: av
+                                            required property var modelData
+                                            readonly property bool slotsRow: modelData.titulo.indexOf("anuras de memoria") >= 0
+                                            width: parent.width; height: Math.max(avTexts.implicitHeight, avBtn.visible ? 34 : 0) + 10
+                                            Rectangle { x: 0; y: 13; width: 8; height: 8; radius: 4; color: perf.levelColor(av.modelData.nivel) }
+                                            Column {
+                                                id: avTexts
+                                                x: 18; y: 8
+                                                width: parent.width - 18 - (avBtn.visible ? avBtn.width + 12 : 0)
+                                                spacing: 2
+                                                Text { width: parent.width; text: av.modelData.titulo; wrapMode: Text.WordWrap; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13.5); weight: Font.Medium } }
+                                                Text { width: parent.width; text: av.modelData.texto; wrapMode: Text.WordWrap; color: Theme.dim; lineHeight: 1.15; font { family: Theme.ui; pixelSize: Theme.px(12.5) } }
+                                            }
+                                            Button { id: avBtn; visible: av.slotsRow; anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: Bench.slotsBusy ? "Leyendo…" : "Comprobar"; enabled: !Bench.slotsBusy; onClicked: Bench.checkSlots() }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // ── qué hacer, con lo gratis primero ──
+                    Label { visible: perf.ready; text: "Qué hacer, empezando por lo gratis" }
+                    Card {
+                        visible: perf.ready
+                        Setting {
+                            visible: (perf.use?.acciones ?? []).length === 0
+                            first: true
+                            title: "Nada que cambiar"
+                            subtitle: "Está bien configurado para este uso y ninguna pieza lo frena."
+                        }
+                        Repeater {
+                            model: perf.ready ? perf.use.acciones : []
+                            Setting {
+                                id: act
+                                required property var modelData
+                                required property int index
+                                readonly property bool slotsRow: modelData.titulo.indexOf("anuras de memoria") >= 0
+                                first: index === 0
+                                title: modelData.titulo
+                                subtitle: ({ gratis: "Gratis", ampliar: "Ampliar", cambiar: "Cambiar la pieza" })[modelData.coste] + " · " + modelData.texto
+                                Text {
+                                    visible: act.modelData.gana > 0
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: act.modelData.gana >= 100 ? "unas " + perf.grade(Math.round(act.modelData.gana / 10) / 10 + 1).replace(",0", "") + " veces más" : "+" + act.modelData.gana + " %"
+                                    color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13.5); weight: Font.DemiBold }
+                                }
+                                Button { visible: act.slotsRow; text: Bench.slotsBusy ? "Leyendo…" : "Comprobar"; enabled: !Bench.slotsBusy; onClicked: Bench.checkSlots() }
+                            }
+                        }
+                    }
+
+                    // ── uso real ──
+                    Label { visible: !Bench.running && !!Bench.data; text: "En uso real" }
+                    Card {
+                        visible: !Bench.running && !!Bench.data
+                        Setting {
+                            first: true
+                            title: Bench.analyzing ? "Analizando · " + perf.clockText(Bench.seconds) : "Analizar mientras uso el PC"
+                            subtitle: !Bench.analyzing ? "Juega o trabaja como siempre y te dirá qué pieza llega al límite. No sale nada del equipo."
+                                    : "Puedes cerrar esta ventana: sigue solo. Ahora: "
+                                      + [["grafica", "gráfica"], ["procesador", "procesador"], ["disco", "disco"]].filter(k => (Bench.live?.uso?.[k[0]] ?? null) !== null)
+                                        .map(k => k[1] + " " + Bench.live.uso[k[0]] + " %").join(", ")
+                            Button {
+                                text: Bench.stopping ? "Terminando…" : Bench.analyzing ? "Terminar" : "Empezar"
+                                primary: Bench.analyzing || (perf.ready && !perf.use.cuello)
+                                enabled: !Bench.stopping
+                                onClicked: Bench.analyzing ? Bench.stopAnalysis() : Bench.analyze()
+                            }
+                        }
+                        Item {
+                            visible: !!Bench.summary && !Bench.analyzing
+                            width: parent.width; height: visible ? sumCol.implicitHeight : 0
+                            Divider {}
+                            Column {
+                                id: sumCol
+                                x: 16; width: parent.width - 32; topPadding: 16; bottomPadding: 16; spacing: 9
+                                Text { width: parent.width; wrapMode: Text.WordWrap; text: Bench.summary?.titulo ?? ""; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(17); weight: Font.Bold } }
+                                Text { width: parent.width; wrapMode: Text.WordWrap; bottomPadding: 4; text: Bench.summary?.texto ?? ""; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13) } }
+                                Repeater {
+                                    model: Bench.summary?.piezas ?? []
+                                    Item {
+                                        id: lane
+                                        required property var modelData
+                                        width: parent.width; height: Math.max(22, laneName.implicitHeight)
+                                        Accessible.role: Accessible.StaticText
+                                        Accessible.name: modelData.nombre + ", al límite el " + modelData.pct + " % del tiempo"
+                                        Text { id: laneName; width: Theme.px(88); anchors.verticalCenter: parent.verticalCenter; text: lane.modelData.nombre; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(12.5) } }
+                                        Row {
+                                            id: cells
+                                            anchors { left: laneName.right; right: lanePct.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                                            spacing: 2
+                                            Repeater {
+                                                model: lane.modelData.tramos
+                                                Rectangle {
+                                                    required property real modelData
+                                                    width: (cells.width - 2 * (lane.modelData.tramos.length - 1)) / lane.modelData.tramos.length; height: 20; radius: 2
+                                                    color: modelData > 0 ? Theme.alpha(perf.pieceColor(lane.modelData.clave), 0.3 + 0.7 * modelData) : Theme.alpha(Theme.text, 0.08)
+                                                }
+                                            }
+                                        }
+                                        Text { id: lanePct; width: Theme.px(42); anchors { right: parent.right; verticalCenter: parent.verticalCenter } horizontalAlignment: Text.AlignRight; text: lane.modelData.pct + " %"; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(12.5); weight: Font.DemiBold } }
+                                    }
+                                }
+                                Text { width: parent.width; wrapMode: Text.WordWrap; topPadding: 2; text: "Tiempo que cada pieza ha estado al límite, de principio a fin." + (Bench.summary?.nota ? " " + Bench.summary.nota : ""); color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) } }
+                                Button { text: "Descartar"; onClicked: Bench.discard() }
+                            }
+                        }
+                    }
+
+                    Label { text: "Pruebas anteriores"; visible: perf.ready && perf.hist.length > 1 }
+                    Card {
+                        visible: perf.ready && perf.hist.length > 1
+                        Repeater {
+                            model: perf.hist.slice(0, 8)
+                            Spec {
+                                required property var modelData
+                                required property int index
+                                first: index === 0
+                                title: win.longDate(Date.parse(modelData.fecha))
+                                value: perf.uses.filter(u => modelData.notas[u.clave] !== undefined).map(u => u.nombre + " " + perf.grade(modelData.notas[u.clave])).join(" · ") + (modelData.completa ? "" : " (incompleta)")
+                            }
+                        }
+                    }
+                    Text {
+                        visible: perf.ready
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "La nota compara tu PC con los nuevos de " + (perf.diag?.escala ?? "") + ": 7 es la gama media y el doble de rendimiento suma 2. Los puntos son lo que rinde cada pieza y no cambian con los años: 1.000 es un Intel Core i5-12600K con 32 GB DDR5, SSD WD_BLACK SN770 y RTX 4070 SUPER. Las mejoras son estimaciones. Blakzen Bench 2 · no se envía nada."
+                        color: Theme.dim; lineHeight: 1.2; font { family: Theme.ui; pixelSize: Theme.px(12) }
+                    }
+                }
+
                 // ── acerca de ──
                 Column {
                     visible: win.section === "acerca"
@@ -5155,103 +5610,8 @@ FloatingWindow {
                         }
                     }
 
-                    // ── rendimiento y tu equipo (Bench.qml, bzn-bench) ──
-                    Item {
-                        id: sysInfo
-                        width: parent.width; height: 0
-                        readonly property var res: Bench.result
-                        readonly property var diag: Bench.data?.diagnostico ?? null
-                        readonly property var hist: Bench.data?.historial ?? []
-                        function levelColor(l) {
-                            return l === "aviso" ? win.bad : l === "importante" ? (Theme.light ? "#b0620a" : "#f2a54a")
-                                 : l === "sugerencia" ? Theme.accent : Theme.dim;
-                        }
-                        function pts(x) { return Number(x).toLocaleString(win.es, 'f', 0); }
-                        Connections {
-                            target: win
-                            function onSectionChanged() { if (win.section === "acerca" && !Bench.running) Bench.refresh(); }
-                            function onVisibleChanged() { if (win.visible && win.section === "acerca" && !Bench.running) Bench.refresh(); }
-                        }
-                        Component.onCompleted: if (win.section === "acerca") Bench.refresh()
-                    }
-
-                    Label { text: "Rendimiento" }
-                    Card {
-                        Item {
-                            width: parent.width
-                            height: Math.max(scoreCol.implicitHeight, 34) + 36
-                            Column {
-                                id: scoreCol
-                                x: 18; anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width - benchBtn.width - 52
-                                spacing: 2
-                                Text {
-                                    text: sysInfo.res ? sysInfo.pts(sysInfo.res.puntos.total) : "Sin puntuar"
-                                    color: sysInfo.res ? Theme.text : Theme.dim
-                                    font { family: Theme.ui; pixelSize: Theme.px(sysInfo.res ? 40 : 22); weight: Font.Bold }
-                                }
-                                Text {
-                                    width: parent.width; wrapMode: Text.WordWrap
-                                    text: sysInfo.res ? "puntos · Blakzen Bench 1 · " + win.longDate(Date.parse(sysInfo.res.fecha))
-                                                        + (sysInfo.res.puntos.completa ? "" : " · incompleta: no se puede comparar")
-                                                      : "Una prueba de menos de un minuto que puntúa el procesador, la memoria y el disco."
-                                    color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12.5) }
-                                }
-                                Text {
-                                    visible: !!sysInfo.res && !!sysInfo.diag?.podria_total && sysInfo.diag.podria_total > sysInfo.res.puntos.total * 1.05
-                                    width: parent.width; wrapMode: Text.WordWrap; topPadding: 4
-                                    text: "Con lo que se indica abajo podría llegar a unos " + sysInfo.pts(sysInfo.diag?.podria_total ?? 0) + " puntos."
-                                    color: Theme.accent; font { family: Theme.ui; pixelSize: Theme.px(12.5); weight: Font.DemiBold }
-                                }
-                            }
-                            Button {
-                                id: benchBtn
-                                anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
-                                text: Bench.running ? "Cancelar" : sysInfo.res ? "Repetir la prueba" : "Pasar la prueba"
-                                primary: !Bench.running
-                                onClicked: Bench.running ? Bench.cancel() : Bench.start()
-                            }
-                        }
-                        Item {
-                            visible: Bench.running
-                            width: parent.width; height: 58
-                            Divider {}
-                            Text {
-                                x: 18; y: 12
-                                text: Bench.step + " · " + Math.round(Bench.progress * 100) + " %"
-                                color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13) }
-                            }
-                            Rectangle {
-                                x: 18; y: 38; width: parent.width - 36; height: 6; radius: 3
-                                color: Theme.alpha(Theme.text, 0.1)
-                                Rectangle {
-                                    width: parent.width * Bench.progress; height: parent.height; radius: 3
-                                    color: Theme.accent
-                                    Behavior on width { NumberAnimation { duration: 250 } }
-                                }
-                            }
-                        }
-                        Setting {
-                            visible: !Bench.running && !sysInfo.res
-                            title: "Antes de empezar"
-                            subtitle: "Conecta el cargador y cierra lo que no uses: durante la prueba el equipo trabaja al máximo y el ventilador puede sonar."
-                        }
-                        // avisos sobre la propia prueba (con batería, en modo ahorro, no válida…)
-                        Repeater {
-                            model: Bench.running ? [] : (sysInfo.diag?.prueba ?? [])
-                            Setting {
-                                required property var modelData
-                                title: modelData.titulo
-                                subtitle: modelData.texto
-                            }
-                        }
-                    }
-                    Error { text: Bench.error }
-
                     Label { text: "Tu equipo" }
-                    // mientras bzn-bench lee el equipo (o si falta), la ficha sencilla
                     Card {
-                        visible: !sysInfo.diag
                         Spec { first: true; title: "Modelo"; visible: !!win.about.model; value: win.about.model || "" }
                         Spec {
                             title: "Procesador"
@@ -5270,176 +5630,12 @@ FloatingWindow {
                         Spec { title: "Hyprland"; value: win.about.hypr || "" }
                     }
                     Card {
-                        visible: !!sysInfo.diag
-                        Spec { first: true; title: "Modelo"; visible: !!win.about.model; value: win.about.model || "" }
-                        Repeater {
-                            model: sysInfo.diag?.componentes ?? []
-                            Column {
-                                id: comp
-                                required property var modelData
-                                required property int index
-                                readonly property bool open: win.benchOpen === modelData.clave + index
-                                readonly property var worst: modelData.avisos.find(a => a.nivel !== "info") ?? null
-                                readonly property int better: Object.values(modelData.podria ?? {}).length
-                                                              ? Math.round(Object.values(modelData.podria).reduce((a, b) => a * b, 1) ** (1 / Object.values(modelData.podria).length)) : 0
-                                width: parent.width
-
-                                // la fila: nombre, modelo, puntos y si hay algo que mirar
-                                Item {
-                                    id: compHead
-                                    readonly property bool isSettingRow: true
-                                    readonly property string title: comp.modelData.nombre
-                                    readonly property string subtitle: comp.modelData.valor
-                                    width: parent.width; height: Math.max(58, compTexts.implicitHeight + 24)
-                                    activeFocusOnTab: true
-                                    Accessible.role: Accessible.Button
-                                    Accessible.name: comp.modelData.nombre + ": " + comp.modelData.valor
-                                                     + (comp.modelData.puntos ? ", " + comp.modelData.puntos + " puntos" : "")
-                                                     + (comp.worst ? ", " + comp.worst.titulo : "")
-                                    Accessible.onPressAction: win.benchOpen = comp.open ? "" : comp.modelData.clave + comp.index
-                                    Keys.onSpacePressed: win.benchOpen = comp.open ? "" : comp.modelData.clave + comp.index
-                                    Keys.onReturnPressed: win.benchOpen = comp.open ? "" : comp.modelData.clave + comp.index
-                                    FocusRing { anchors.margins: 1 }
-                                    Rectangle { anchors.fill: parent; anchors.margins: 1; radius: 11; color: compArea.containsMouse ? Theme.hover : "transparent" }
-                                    Divider {}
-                                    Column {
-                                        id: compTexts
-                                        x: 16; anchors.verticalCenter: parent.verticalCenter
-                                        width: parent.width - 32 - compRight.width - 12
-                                        spacing: 3
-                                        Text { width: parent.width; text: comp.modelData.nombre; elide: Text.ElideRight; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(14); weight: Font.Medium } }
-                                        Text { width: parent.width; text: comp.modelData.valor; elide: Text.ElideRight; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12.5) } }
-                                    }
-                                    Row {
-                                        id: compRight
-                                        anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
-                                        spacing: 10
-                                        Rectangle {
-                                            visible: comp.worst !== null
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            width: 8; height: 8; radius: 4
-                                            color: sysInfo.levelColor(comp.worst?.nivel ?? "")
-                                        }
-                                        Text {
-                                            visible: comp.modelData.puntos !== null
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            text: comp.modelData.puntos !== null ? sysInfo.pts(comp.modelData.puntos) : ""
-                                            color: Theme.text; font { family: Theme.mono; pixelSize: Theme.px(14); weight: Font.DemiBold }
-                                        }
-                                        Icon {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            width: 14; height: 14
-                                            source: Qt.resolvedUrl("icons/chevron.svg"); tint: Theme.dim
-                                            rotation: comp.open ? 90 : 0
-                                            Behavior on rotation { NumberAnimation { duration: 150 } }
-                                        }
-                                    }
-                                    MouseArea {
-                                        id: compArea
-                                        anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                        onClicked: win.benchOpen = comp.open ? "" : comp.modelData.clave + comp.index
-                                    }
-                                }
-
-                                // desplegado: los datos, lo que podría dar y los avisos
-                                Column {
-                                    visible: comp.open
-                                    x: 16; width: parent.width - 32
-                                    spacing: 6
-                                    bottomPadding: 16
-                                    Repeater {
-                                        model: comp.modelData.datos
-                                        Item {
-                                            required property var modelData
-                                            width: parent.width; height: Math.max(dT.implicitHeight, dV.implicitHeight)
-                                            Text {
-                                                id: dT
-                                                width: Math.min(220, parent.width * 0.38); wrapMode: Text.WordWrap
-                                                text: modelData[0]; color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12.5) }
-                                            }
-                                            Text {
-                                                id: dV
-                                                anchors { left: dT.right; leftMargin: 12; right: parent.right }
-                                                text: modelData[1]; wrapMode: Text.WordWrap
-                                                color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(12.5) }
-                                            }
-                                        }
-                                    }
-                                    Text {
-                                        visible: comp.modelData.partes.length > 0
-                                        width: parent.width; wrapMode: Text.WordWrap; topPadding: 2
-                                        text: comp.modelData.partes.map(x => x[0] + ": " + sysInfo.pts(x[1]) + " puntos").join(" · ")
-                                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12.5) }
-                                    }
-                                    Text {
-                                        visible: comp.better > 0 && comp.modelData.puntos !== null
-                                        width: parent.width; wrapMode: Text.WordWrap
-                                        text: "Ahora " + sysInfo.pts(comp.modelData.puntos ?? 0) + " puntos · bien configurado, unos " + sysInfo.pts(comp.better) + " (aproximado)"
-                                        color: Theme.accent; font { family: Theme.ui; pixelSize: Theme.px(12.5); weight: Font.DemiBold }
-                                    }
-                                    Text {
-                                        visible: !!comp.modelData.nota
-                                        width: parent.width; wrapMode: Text.WordWrap
-                                        text: comp.modelData.nota ?? ""
-                                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12) }
-                                    }
-                                    Text {
-                                        visible: comp.modelData.avisos.length === 0
-                                        width: parent.width; wrapMode: Text.WordWrap; topPadding: 4
-                                        text: "Bien configurado: nada que cambiar."
-                                        color: Theme.dim; font { family: Theme.ui; pixelSize: Theme.px(12.5) }
-                                    }
-                                    Repeater {
-                                        model: comp.modelData.avisos
-                                        Item {
-                                            id: av
-                                            required property var modelData
-                                            readonly property bool slotsRow: modelData.componente === "memoria" && modelData.nivel === "info"
-                                            width: parent.width; height: Math.max(avTexts.implicitHeight, avBtn.visible ? 34 : 0) + 10
-                                            Rectangle { x: 2; y: 15; width: 8; height: 8; radius: 4; color: sysInfo.levelColor(av.modelData.nivel) }
-                                            Column {
-                                                id: avTexts
-                                                x: 20; y: 8
-                                                width: parent.width - 20 - (avBtn.visible ? avBtn.width + 12 : 0)
-                                                spacing: 2
-                                                Text { width: parent.width; text: av.modelData.titulo; wrapMode: Text.WordWrap; color: Theme.text; font { family: Theme.ui; pixelSize: Theme.px(13.5); weight: Font.Medium } }
-                                                Text { width: parent.width; text: av.modelData.texto; wrapMode: Text.WordWrap; color: Theme.dim; lineHeight: 1.15; font { family: Theme.ui; pixelSize: Theme.px(12.5) } }
-                                            }
-                                            Button {
-                                                id: avBtn
-                                                visible: av.slotsRow
-                                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                                                text: Bench.slotsBusy ? "Leyendo…" : "Comprobar"
-                                                enabled: !Bench.slotsBusy
-                                                onClicked: Bench.checkSlots()
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                        Setting {
+                            first: true
+                            title: "Notas y cuello de botella"
+                            subtitle: "Cómo rinde cada pieza y cuál frena el equipo."
+                            Button { text: "Ver rendimiento"; onClicked: win.open("rendimiento") }
                         }
-                        Spec { title: "Linux"; value: win.about.kernel || "" }
-                        Spec { title: "Hyprland"; value: win.about.hypr || "" }
-                    }
-
-                    Label { text: "Pruebas anteriores"; visible: sysInfo.hist.length > 1 }
-                    Card {
-                        visible: sysInfo.hist.length > 1
-                        Repeater {
-                            model: sysInfo.hist.slice(0, 8)
-                            Spec {
-                                required property var modelData
-                                required property int index
-                                first: index === 0
-                                title: win.longDate(Date.parse(modelData.fecha))
-                                value: sysInfo.pts(modelData.total) + " puntos" + (modelData.completa ? "" : " (incompleta)")
-                            }
-                        }
-                    }
-                    Text {
-                        width: parent.width; wrapMode: Text.WordWrap
-                        text: "1000 puntos es el equipo de referencia en cada prueba: Intel Core i5-12600K, 32 GB DDR5 a 4000 MT/s en dos canales y SSD NVMe WD_BLACK SN770. «Bien configurado» es una estimación. Los resultados se quedan en este equipo; el ranking mundial llegará más adelante."
-                        color: Theme.dim; lineHeight: 1.2; font { family: Theme.ui; pixelSize: Theme.px(12) }
                     }
                     Error { text: win.actionError }
                     Card {

@@ -1,17 +1,26 @@
 #!/usr/bin/env python3
 """bzn-bench: la prueba de rendimiento de Blakzen (Ajustes › Rendimiento).
 
-    bzn-bench pasar          pasa la prueba (blakzen-bench); escribe el avance como líneas JSON
-                             ({"progreso": 0…1, "texto": …}) y al final {"listo": archivo}
-    bzn-bench ultimo         la última prueba con sus puntuaciones, las recomendaciones, el equipo
-                             y el historial, en un JSON (lo que enseña Ajustes)
+    bzn-bench pasar          pasa la prueba (blakzen-bench y blakzen-bench-gpu); escribe el avance como líneas
+                             JSON ({"progreso": 0…1, "texto": …, "piezas": …}) y al final {"listo": archivo}
+    bzn-bench ultimo         la última prueba con sus notas, el cuello de botella en cada uso, qué hacer, el
+                             equipo y el historial, en un JSON (lo que enseña Ajustes)
+    bzn-bench analizar       mira qué pieza llega al límite mientras se usa el equipo, hasta que se le pare
+                             (SIGTERM o SIGINT); escribe una línea JSON por segundo y al final el resumen, que se guarda (uno solo)
+    bzn-bench descartar-uso  borra ese resumen
+    bzn-bench escala-vista   deja de avisar de que ha llegado la escala de un año nuevo
     bzn-bench ranuras        lee las ranuras de memoria (pide permiso de administrador: pkexec)
                              y lo guarda para las recomendaciones
     bzn-bench memoria-root   (como root) escribe las ranuras de memoria en JSON; lo usa «ranuras»
 
-«Blakzen Bench 1» es fija: las cargas (blakzen-bench) y las referencias de abajo no cambian nunca.
-Si algo de eso cambia, es «Blakzen Bench 2», con sus propias cifras, y no se mezclan.
-1000 puntos = el equipo de referencia en cada prueba (ver REFERENCIA).
+«Blakzen Bench 2» es fija: las cargas y las referencias de abajo no cambian nunca. Si algo de eso cambia, es
+«Blakzen Bench 3», con sus propias cifras, y no se mezclan.
+
+Puntos y nota son dos cosas distintas:
+  · puntos: lo que rinde la pieza. 1000 = el equipo de referencia (REFERENCIA). No cambian ni tienen techo.
+  · nota (0 a 10): cómo queda frente a los PCs nuevos de un año. 7 = gama media de ese año
+    (escala-rendimiento.json, que llega con las actualizaciones); el doble de puntos suma 2.
+El cuello de botella sale de los puntos, así que la escala no lo mueve.
 Todo se guarda en ~/.local/share/blakzen/rendimiento; no se envía nada.
 """
 import glob
@@ -27,26 +36,45 @@ import subprocess
 import sys
 import time
 
-BENCH = 1
+BENCH = 2
 NUCLEO = os.environ.get("BLAKZEN_BENCH") or "/usr/lib/blakzen/blakzen-bench"
+NUCLEO_GPU = os.environ.get("BLAKZEN_BENCH_GPU") or "/usr/lib/blakzen/blakzen-bench-gpu"
+ESCALA = os.environ.get("BLAKZEN_ESCALA") or "/usr/share/blakzen/escala-rendimiento.json"
 DATOS = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "blakzen", "rendimiento")
 RANURAS = os.path.join(DATOS, "memoria.json")
+USO = os.path.join(DATOS, "uso.json")          # el resumen del último análisis en uso real
 GUARDAR = 20                        # pruebas que se guardan en el historial
 
-# Equipo de referencia de la versión 1 (1000 puntos): Intel Core i5-12600K, 32 GB DDR5 a 4000 MT/s
-# en dos canales (sin XMP) y SSD NVMe WD_BLACK SN770 de 1 TB. Cifras en bruto de blakzen-bench en ese equipo.
+# Equipo de referencia de la versión 2 (1000 puntos): Intel Core i5-12600K, 32 GB DDR5 en dos canales, SSD NVMe
+# WD_BLACK SN770 de 1 TB y NVIDIA RTX 4070 SUPER. Cifras en bruto, la mediana de varias pruebas en ese equipo.
 REFERENCIA = {
-    "cpu1": {"hash": 390.0, "ordenar": 18.1, "matrices": 7.9, "comprimir": 584.0},
-    "cpun": {"hash": 3240.0, "ordenar": 200.0, "matrices": 53.5, "comprimir": 5900.0},
-    "memoria": {"lectura": 56.0, "escritura": 41.5, "copia": 51.0, "latencia": 86.0},   # GB/s y ns
-    "disco": {"lectura": 4800.0, "escritura": 4650.0, "iops": 197000.0},              # MB/s y operaciones/s
+    "cpu1": {"hash": 360.0, "ordenar": 17.2, "matrices": 7.4, "comprimir": 545.0},
+    "cpun": {"hash": 3300.0, "ordenar": 207.0, "matrices": 57.0, "comprimir": 6050.0},
+    "memoria": {"lectura": 80.0, "escritura": 57.5, "copia": 70.5, "latencia": 83.0},          # GB/s y ns
+    "disco": {"lectura": 5040.0, "escritura": 4500.0, "iops": 159000.0, "iops1": 15650.0},     # MB/s y operaciones/s
+    "grafica": {"escena": 366.0, "rayos": 328.0, "calculo": 342.0, "memoria": 407.0},          # pasadas/s y GB/s
 }
+CATS = ("cpu1", "cpun", "memoria", "grafica", "disco")
+
+# Cuánto pesa cada pieza en cada uso: la parte del tiempo que se lleva en el equipo de referencia. Son una
+# estimación. La gráfica solo cuenta en Juegos: el escritorio, la web o compilar no necesitan una mejor, y si
+# contara, cualquier portátil con gráfica integrada saldría frenado por ella. En Juegos el reparto depende de la resolución de la pantalla (ver pesos()).
+USOS = (
+    ("dia", "Día a día", {"cpu1": 0.45, "memoria": 0.15, "disco": 0.40}),
+    ("juegos", "Juegos", {"grafica": 0.65, "cpu1": 0.20, "memoria": 0.15}),
+    ("trabajo", "Trabajo pesado", {"cpun": 0.70, "memoria": 0.15, "disco": 0.15}),
+)
+CUELLO = 0.15                       # se avisa si poner la pieza al nivel del resto mejora el uso esto o más
+PIEZA = {"cpu1": "procesador", "cpun": "procesador", "memoria": "memoria", "disco": "disco", "grafica": "grafica"}
+NOMBRE = {"procesador": "Procesador", "grafica": "Gráfica", "memoria": "Memoria", "disco": "Disco"}
+EL = {"procesador": "el procesador", "grafica": "la gráfica", "memoria": "la memoria", "disco": "el disco"}
 
 FASES = {   # parte de la barra de avance de cada fase y su nombre
-    "cpu1": (0.00, 0.22, "Procesador, un núcleo"),
-    "cpun": (0.22, 0.30, "Procesador, todos los núcleos"),
-    "memoria": (0.52, 0.18, "Memoria"),
-    "disco": (0.70, 0.30, "Disco"),
+    "cpu1": (0.00, 0.20, "Procesador, un núcleo"),
+    "cpun": (0.20, 0.26, "Procesador, todos los núcleos"),
+    "memoria": (0.46, 0.09, "Memoria"),
+    "grafica": (0.55, 0.28, "Gráfica"),
+    "disco": (0.83, 0.17, "Disco"),
 }
 
 
@@ -86,23 +114,163 @@ def media_geo(vals):
 def puntuar(m):
     """De las medidas en bruto a puntos (1000 = referencia). Devuelve {categoría: {total, partes}}."""
     out = {}
-    for cat in ("cpu1", "cpun"):
-        if cat in m:
-            partes = {k: 1000 * m[cat][k] / REFERENCIA[cat][k] for k in REFERENCIA[cat]}
-            out[cat] = {"total": round(media_geo(partes.values())), "partes": {k: round(v) for k, v in partes.items()}}
-    if "memoria" in m:
-        r = REFERENCIA["memoria"]
-        ancho = media_geo([1000 * m["memoria"][k] / r[k] for k in ("lectura", "escritura", "copia")])
-        lat = 1000 * r["latencia"] / m["memoria"]["latencia"]
-        out["memoria"] = {"total": round(media_geo([ancho, lat])), "partes": {"ancho": round(ancho), "latencia": round(lat)}}
-    if "disco" in m and "omitido" not in m["disco"]:
-        partes = {k: 1000 * m["disco"][k] / REFERENCIA["disco"][k] for k in REFERENCIA["disco"]}
-        out["disco"] = {"total": round(media_geo(partes.values())), "partes": {k: round(v) for k, v in partes.items()}}
-    cats = [out[c]["total"] for c in ("cpu1", "cpun", "memoria", "disco") if c in out]
-    out["total"] = round(media_geo(cats))
-    # sin disco (sistema en vivo, sin espacio) la nota no se puede comparar con las completas
-    out["completa"] = all(c in out for c in ("cpu1", "cpun", "memoria", "disco")) and m.get("valido", False)
+    for cat in CATS:
+        if cat not in m or "omitido" in m[cat]:
+            continue
+        ref = REFERENCIA[cat]
+        partes = {k: 1000 * (ref[k] / m[cat][k] if k == "latencia" else m[cat][k] / ref[k]) for k in ref if m[cat].get(k)}
+        if cat == "memoria" and "latencia" in partes:      # el ancho de banda (tres medidas) y la latencia pesan lo mismo
+            partes = {"ancho": media_geo([v for k, v in partes.items() if k != "latencia"]), "latencia": partes["latencia"]}
+        out[cat] = {"total": round(media_geo(partes.values())), "partes": {k: round(v) for k, v in partes.items()}}
+    # sin alguna pieza (sistema en vivo, sin Vulkan…) no se puede comparar con las completas
+    out["completa"] = all(c in out for c in CATS) and m.get("valido", False)
     return out
+
+
+def escalas():
+    try:
+        d = json.loads(leer(ESCALA))
+        return {int(k): v for k, v in d.items() if k.isdigit()}
+    except (ValueError, AttributeError):
+        return {}
+
+
+def escala_de(anio=None):
+    """La escala vigente: la del último año que ya ha llegado. (año, {categoría: puntos de la gama media})"""
+    e = escalas()
+    pasados = [a for a in e if a <= (anio or time.localtime().tm_year)]
+    if pasados:
+        return max(pasados), e[max(pasados)]
+    return (min(e), e[min(e)]) if e else (2026, {})
+
+
+def nota(puntos, media=1000):
+    """0 a 10 con un decimal: 7 = la media, y el doble de puntos suma 2."""
+    if not puntos or puntos <= 0:
+        return None
+    return round(max(0.0, min(10.0, 7 + 2 * math.log2(puntos / (media or 1000)))), 1)
+
+
+# ═══ cuello de botella en cada uso ════════════════════════════════════════════════════════
+def pesos(uso, pantalla=None):
+    """Los pesos de un uso. En Juegos, a más píxeles, más trabajo para la gráfica (los de arriba son a 1440p)."""
+    w = dict(next(u[2] for u in USOS if u[0] == uso))
+    if uso == "juegos" and pantalla:
+        g = 0.55 if pantalla[0] * pantalla[1] <= 2.3e6 else 0.78 if pantalla[0] * pantalla[1] >= 7e6 else 0.65
+        resto = (1 - g) / (1 - w["grafica"])
+        w = {k: g if k == "grafica" else v * resto for k, v in w.items()}
+    return w
+
+
+def calcular_uso(puntos, w):
+    """Con los puntos de cada categoría y los pesos: {puntos, reparto, cuello, mejora}.
+    El tiempo de cada pieza es su peso entre su velocidad; el cuello es la que más ahorra al ponerla al nivel del resto."""
+    w = {k: v for k, v in w.items() if puntos.get(k)}
+    if len(w) < 2:
+        return None
+    total = sum(w.values())
+    t = {k: v / total / (puntos[k] / 1000) for k, v in w.items()}
+    suma = sum(t.values())
+    gana = {}
+    for k in t:
+        resto = media_geo([puntos[j] for j in t if j != k])
+        gana[k] = suma / (suma - t[k] + min(t[k], w[k] / total / (resto / 1000))) - 1
+    cuello = max(gana, key=gana.get)
+    return {"puntos": round(1000 / suma), "reparto": {k: v / suma for k, v in t.items()}, "cuello": cuello, "mejora": gana[cuello]}
+
+
+def nota_uso(u, w, escala):
+    """La nota de un uso: el mismo cálculo con las piezas de gama media de ese año es el 7."""
+    medio = calcular_uso({k: escala.get(k, 1000) for k in u["reparto"]}, w)
+    return nota(u["puntos"], medio["puntos"] if medio else 1000)
+
+
+def veces(m):
+    """0.13 → «un 13 % más rápido»; 2.5 → «unas 3,5 veces más rápido»."""
+    return "unas %s veces más rápido" % num(1 + m, 1).replace(",0", "") if m >= 1 else "un %d %% más rápido" % round(100 * m)
+
+
+def usos(p, eq, comps, r=None):
+    puntos = {k: p[k]["total"] for k in CATS if k in p}
+    anio, esc = escala_de()
+    pant = eq.get("pantalla")
+    acciones = {}
+    for c in comps:
+        for a in c["avisos"]:
+            if a["nivel"] in ("importante", "sugerencia"):
+                acciones.setdefault(a["titulo"], dict(a))
+    out = []
+    for clave, nombre, _ in USOS:
+        w = pesos(clave, pant)
+        u = calcular_uso(puntos, w)
+        if not u or (clave == "juegos" and "grafica" not in puntos):
+            continue
+        pieza, mejora = PIEZA[u["cuello"]], u["mejora"]
+        n = nota_uso(u, w, esc)
+        ng = nota(puntos.get("grafica"), esc.get("grafica"))
+        # en Juegos, que mande la gráfica es lo normal: solo es un problema si se queda muy corta
+        normal = clave == "juegos" and (pieza == "grafica" or mejora < CUELLO)
+        avisa = mejora >= CUELLO and not normal
+        if normal:
+            res = "%d × %d" % tuple(pant) if pant else "esta resolución"
+            if ng is not None and ng < 4.5:
+                avisa, pieza = True, "grafica"
+                titulo = "La gráfica se queda corta para jugar"
+                texto = "Los juegos actuales irán justos a %s: baja la resolución o la calidad. Es la pieza que más cambiaría las cosas." % res
+            else:
+                titulo = "Manda la gráfica, como debe ser"
+                texto = "A %s es lo normal: el procesador le da trabajo de sobra." % res
+        elif avisa:
+            titulo = {"procesador": "El procesador", "grafica": "La gráfica", "memoria": "La memoria", "disco": "El disco"}[pieza] + " frena tu PC"
+            texto = "Se lleva el %d %% de la espera. %s al nivel del resto, el equipo iría %s." % (
+                round(100 * u["reparto"][u["cuello"]]), "Con una" if pieza in ("grafica", "memoria") else "Con uno", veces(mejora))
+        else:
+            titulo = "Equilibrado"
+            texto = "Ninguna pieza frena a las demás. Lo más justo es %s: al nivel del resto daría un %d %% más." % (EL[pieza], round(100 * mejora))
+            if mejora < 0.02:
+                texto = "Ninguna pieza frena a las demás."
+        # la nota mide lo rápida que es la memoria, no si hay bastante: si falta, eso frena antes que nada
+        falta = acciones.get("Poca memoria")
+        if falta and not avisa:
+            avisa, pieza = True, "memoria"
+            titulo, texto = "Falta memoria", falta["texto"]
+        # qué hacer: lo que se puede arreglar, con lo que ganaría este uso, y lo gratis primero
+        lista = []
+        for a in acciones.values():
+            g = 0
+            if a.get("mejora"):
+                con = calcular_uso({**puntos, **{k: max(v, puntos.get(k, 0)) for k, v in a["mejora"].items()}}, w)
+                g = con["puntos"] / u["puntos"] - 1 if con else 0
+            if a.get("mejora") and g < 0.01:
+                continue                                   # a este uso no le cambia nada
+            lista.append({**a, "gana": round(100 * g)})
+        if avisa and titulo != "Falta memoria" and not any(PIEZA_DE.get(a["componente"]) == pieza and a["coste"] == "cambiar" for a in lista):
+            lista.append({"titulo": CAMBIAR[pieza][0], "texto": cambiar_texto(pieza, eq), "componente": pieza, "nivel": "importante",
+                          "coste": "cambiar", "gana": round(100 * mejora)})
+        orden_coste = {"gratis": 0, "ampliar": 1, "cambiar": 2}
+        lista.sort(key=lambda a: (orden_coste[a["coste"]], a["nivel"] != "importante", -a["gana"]))
+        rep = {}
+        for k, v in u["reparto"].items():
+            rep[PIEZA[k]] = rep.get(PIEZA[k], 0) + v
+        out.append({"clave": clave, "nombre": nombre, "puntos": u["puntos"], "nota": n, "cuello": pieza if avisa else "",
+                    "titulo": titulo, "texto": texto, "mejora": round(100 * mejora), "acciones": lista[:4],
+                    "reparto": [{"clave": k, "nombre": NOMBRE[k], "pct": round(100 * v)} for k, v in sorted(rep.items(), key=lambda x: -x[1])]})
+    return out
+
+
+PIEZA_DE = {"procesador": "procesador", "memoria": "memoria", "disco": "disco", "grafica": "grafica"}
+CAMBIAR = {
+    "procesador": ("Un procesador más rápido", "Mira cuáles admite la placa: uno más moderno del mismo zócalo evita cambiar también la placa y la memoria."),
+    "memoria": ("Memoria más rápida", "Mira en el manual de la placa qué velocidad admite antes de comprarla."),
+    "disco": ("Un SSD más rápido", "Un NVMe en una ranura M.2 libre es lo que más se nota al arrancar y abrir apps."),
+    "grafica": ("Una gráfica mejor", "Comprueba antes que cabe en la caja y que la fuente tiene potencia de sobra."),
+}
+
+
+def cambiar_texto(pieza, eq):
+    if eq.get("portatil") and pieza in ("procesador", "grafica"):
+        return "En un portátil va soldada: solo cambia al renovar el equipo." if pieza == "grafica" else "En un portátil va soldado: solo cambia al renovar el equipo."
+    return CAMBIAR[pieza][1]
 
 
 # ═══ el equipo ════════════════════════════════════════════════════════════════════════════
@@ -169,6 +337,16 @@ def perfil_energia():
     return orden(["powerprofilesctl", "get"]).strip()
 
 
+def pantalla_mayor():
+    """[ancho, alto] de la pantalla con más píxeles, o None."""
+    try:
+        m = [x for x in json.loads(orden(["hyprctl", "monitors", "-j"]) or "[]") if not x.get("disabled")]
+    except ValueError:
+        return None
+    m = [[x["width"], x["height"]] for x in m if x.get("width") and x.get("height")]
+    return max(m, key=lambda x: x[0] * x[1]) if m else None
+
+
 def equipo():
     e = encuesta()
     cpu = e.procesador() if e else {}
@@ -183,6 +361,7 @@ def equipo():
         "disco": casa, "discos": discos(),
         "libre_pct": round(100 * st.f_bavail / st.f_blocks) if st.f_blocks else None,
         "portatil": portatil(),
+        "pantalla": pantalla_mayor(),
         "cargador": con_cargador(),
         "perfil": perfil_energia(),
     }
@@ -287,14 +466,30 @@ def donde_xmp():
     return perfil, sitio
 
 
+def ranuras_viejas(ram, m, eq):
+    """¿Lo leído de las ranuras ya no cuadra? (la memoria ha cambiado o se ha activado XMP desde entonces)"""
+    mods = [x for x in (ram or {}).get("modulos", []) if x["mb"] > 0]
+    if not mods:
+        return False
+    gb = eq.get("memoria_gb", 0)
+    if gb and abs(sum(x["mb"] for x in mods) / 1024 - gb) > max(2, 0.1 * gb):
+        return True
+    vel = mods[0]["configurada"] or mods[0]["velocidad"]
+    canales = {canal(x) for x in mods}
+    n = len(canales) if None not in canales else min(len(mods), 2)
+    med = (m or {}).get("memoria", {})
+    # nada puede mover más datos de los que caben por los canales a esa velocidad
+    return bool(vel and max(med.get("lectura", 0), med.get("copia", 0)) > 1.02 * vel * 8 * n / 1000)
+
+
 # ═══ recomendaciones ═════════════════════════════════════════════════════════════════════
 def recomendaciones(r, eq, ram):
     """Lista de {nivel, componente, titulo, texto}; nivel: aviso (la prueba en sí), importante, sugerencia."""
     out = []
     m, p = r["medidas"], r["puntos"]
 
-    def add(nivel, comp, titulo, texto):
-        out.append({"nivel": nivel, "componente": comp, "titulo": titulo, "texto": texto})
+    def add(nivel, comp, titulo, texto, coste="gratis"):
+        out.append(aviso(nivel, comp, titulo, texto, coste))
 
     # ── la propia prueba ──
     if not m.get("valido", True):
@@ -307,6 +502,15 @@ def recomendaciones(r, eq, ram):
     if r.get("perfil") == "power-saver":
         add("aviso", "prueba", "Modo de ahorro de energía",
             "La prueba se pasó con el perfil de ahorro (Ajustes › Energía), que frena el procesador.")
+    if m.get("ocupado", 0) > 15:
+        add("aviso", "prueba", "El equipo estaba ocupado",
+            "Otras apps usaban el %d %% del procesador al empezar: las notas pueden salir más bajas. Ciérralas y repite la prueba." % m["ocupado"])
+    elif max(m.get("variacion", {}).values() or [0]) > 20:
+        add("aviso", "prueba", "Las medidas han variado mucho",
+            "Algo trabajaba a la vez que la prueba. Repítela con las demás apps cerradas para que las notas sean justas.")
+    if m.get("grafica", {}).get("omitido"):
+        add("aviso", "grafica", "Gráfica sin medir",
+            "No se ha podido medir: %s. Las notas de Juegos necesitan una gráfica con Vulkan." % m["grafica"]["omitido"])
     if m.get("disco", {}).get("omitido") == "en vivo":
         add("aviso", "disco", "Disco sin medir", "En el sistema en vivo los archivos están en la memoria: el disco se mide una vez instalado.")
     elif m.get("disco", {}).get("omitido") == "sin espacio":
@@ -332,7 +536,7 @@ def recomendaciones(r, eq, ram):
     if casa.get("tipo") == "HDD":
         add("importante", "disco", "El sistema está en un disco duro mecánico",
             "Es lo que más frena el equipo: arrancar, abrir apps y actualizar tardan mucho más. Un SSD es la mejora que más se nota%s."
-            % (", y ya tienes uno: %s" % nombre_disco(rapidos[0]) if rapidos else ""))
+            % (", y ya tienes uno: %s" % nombre_disco(rapidos[0]) if rapidos else ""), "gratis" if rapidos else "cambiar")
     elif casa.get("tipo") in ("SSD", "eMMC") and rapidos:
         add("importante", "disco", "Tienes un disco mucho más rápido sin usar",
             "Blakzen está en %s%s. En este mismo equipo tienes %s, varias veces más rápido: instalar el sistema en él "
@@ -342,16 +546,19 @@ def recomendaciones(r, eq, ram):
     elif casa.get("tipo") == "SSD" and casa.get("bus") == "sata":
         add("sugerencia", "disco", "Un SSD NVMe sería más rápido",
             "El sistema está en un SSD SATA, que no pasa de unos 550 MB/s. Si la placa tiene una ranura M.2, un SSD NVMe lee y "
-            "escribe entre 5 y 10 veces más rápido.")
+            "escribe entre 5 y 10 veces más rápido.", "cambiar")
     if "escritura" in md and casa.get("tipo") != "HDD" and md["escritura"] < 200 and not any(x["componente"] == "disco" and x["nivel"] == "importante" for x in out):
         add("sugerencia", "disco", "El disco escribe despacio",
-            "Escribe a %d MB/s, poco para un SSD. Pasa en los de gama baja y en los casi llenos." % md["escritura"])
+            "Escribe a %d MB/s, poco para un SSD. Pasa en los de gama baja y en los casi llenos." % md["escritura"], "cambiar")
     if eq.get("libre_pct") is not None and eq["libre_pct"] < 10:
         add("sugerencia", "disco", "Queda poco espacio",
             "Solo queda libre un %d %% del disco. Con poco espacio los SSD se vuelven más lentos." % eq["libre_pct"])
 
     # ── memoria ──
     gb = eq.get("memoria_gb", 0)
+    viejas = ranuras_viejas(ram, m, eq)
+    if viejas:
+        ram = None                    # lo leído ya no vale: mejor no aconsejar con ello
     mods = [x for x in (ram or {}).get("modulos", []) if x["mb"] > 0]
     libres = (ram or {}).get("ranuras", 0) - len(mods) if ram else None
     soldada = bool(mods) and all(x["forma"] == "soldada" for x in mods)
@@ -362,7 +569,7 @@ def recomendaciones(r, eq, ram):
             add("importante", "memoria", "La memoria trabaja en un solo canal",
                 "Tienes %s en %s. Con un módulo igual (mismo tamaño y velocidad) en la ranura del otro canal, la memoria "
                 "tendría casi el doble de ancho de banda: se nota en juegos, gráficas integradas y apps pesadas."
-                % ("un módulo" if len(mods) == 1 else "%d módulos" % len(mods), "una ranura" if len(mods) == 1 else "el mismo canal"))
+                % ("un módulo" if len(mods) == 1 else "%d módulos" % len(mods), "una ranura" if len(mods) == 1 else "el mismo canal"), "ampliar")
         # va más lenta de lo que admite: por el número de modelo (XMP/EXPO apagado) o porque la BIOS lo dice
         lentos = []
         for x in mods:
@@ -380,30 +587,17 @@ def recomendaciones(r, eq, ram):
                    puede, ganancia, perfil, " (" + sitio + ")" if sitio else ""))
     if gb and gb < 8:
         add("importante", "memoria", "Poca memoria",
-            "Con %d GB el equipo va justo con el navegador y varias apps abiertas. 16 GB es lo razonable hoy%s." % (gb, puede_ampliar(ram, libres, soldada)))
+            "Con %d GB el equipo va justo con el navegador y varias apps abiertas. 16 GB es lo razonable hoy%s." % (gb, puede_ampliar(ram, libres, soldada)), "ampliar")
     elif gb and gb < 16:
         add("sugerencia", "memoria", "Más memoria ayudaría",
-            "Con %d GB va bien para lo normal; con 16 GB o más, las apps pesadas y muchas pestañas no lo notan%s." % (gb, puede_ampliar(ram, libres, soldada)))
-    if ram is None:
+            "Con %d GB va bien para lo normal; con 16 GB o más, las apps pesadas y muchas pestañas no lo notan%s." % (gb, puede_ampliar(ram, libres, soldada)), "ampliar")
+    if viejas:
+        add("sugerencia", "memoria", "Volver a leer las ranuras de memoria",
+            "Lo medido ya no encaja con lo que se leyó: la memoria o su velocidad han cambiado desde entonces.")
+    elif ram is None:
         add("info", "memoria", "Ranuras de memoria sin comprobar",
             "Con permiso de administrador se ven las ranuras libres y si la memoria trabaja en dos canales.")
 
-    # ── equilibrio: lo que se queda atrás respecto al resto ──
-    cats = {"procesador": media_geo([p.get("cpu1", {}).get("total"), p.get("cpun", {}).get("total")]),
-            "memoria": p.get("memoria", {}).get("total", 0), "disco": p.get("disco", {}).get("total", 0)}
-    cats = {k: v for k, v in cats.items() if v}
-    if len(cats) >= 3:
-        peor = min(cats, key=cats.get)
-        resto = media_geo([v for k, v in cats.items() if k != peor])
-        ya = any(x["componente"] == peor and x["nivel"] == "importante" for x in out)
-        if cats[peor] < 0.5 * resto and not ya:
-            textos = {
-                "procesador": "El procesador es lo más lento del equipo comparado con la memoria y el disco. "
-                              "Si la placa lo admite, un procesador más moderno del mismo zócalo es la mejora con más efecto.",
-                "memoria": "La memoria es lo más lento del equipo comparada con el procesador y el disco.",
-                "disco": "El disco es lo más lento del equipo comparado con el procesador y la memoria.",
-            }
-            add("importante", peor, "Cuello de botella: " + {"procesador": "el procesador", "memoria": "la memoria", "disco": "el disco"}[peor], textos[peor])
     orden_niv = {"aviso": 0, "importante": 1, "sugerencia": 2, "info": 3}
     return sorted(out, key=lambda x: orden_niv[x["nivel"]])
 
@@ -455,8 +649,9 @@ def enlace_pci(dev):
             "gen_max": gen(leer(dev + "/max_link_speed")), "ancho_max": ancho(leer(dev + "/max_link_width", "0"))}
 
 
-def aviso(nivel, comp, titulo, texto):
-    return {"nivel": nivel, "componente": comp, "titulo": titulo, "texto": texto}
+def aviso(nivel, comp, titulo, texto, coste="gratis"):
+    """nivel: aviso | importante | sugerencia | info · coste: gratis | ampliar | cambiar"""
+    return {"nivel": nivel, "componente": comp, "titulo": titulo, "texto": texto, "coste": coste}
 
 
 def diag_procesador(r, eq, avisos):
@@ -518,6 +713,9 @@ def diag_procesador(r, eq, avisos):
 
 
 def diag_memoria(r, eq, ram, avisos):
+    leidas = ram is not None
+    if ranuras_viejas(ram, (r or {}).get("medidas", {}), eq):
+        ram = None
     m = (r or {}).get("medidas", {}).get("memoria", {})
     mods = [x for x in (ram or {}).get("modulos", []) if x["mb"] > 0]
     tipo = mods[0]["tipo"] if mods else ""
@@ -554,8 +752,8 @@ def diag_memoria(r, eq, ram, avisos):
     if m.get("latencia"):
         datos.append(["Latencia", "%s ns" % num(m["latencia"])])
     return {"clave": "memoria", "nombre": "Memoria", "valor": datos[0][1],
-            "puntos": p["memoria"]["total"] if p.get("memoria") else None, "partes": [], "podria": podria, "datos": datos,
-            "ranuras": ram is not None}
+            "puntos": p["memoria"]["total"] if p.get("memoria") else None, "partes": [["Ancho de banda", p["memoria"]["partes"]["ancho"]], ["Latencia", p["memoria"]["partes"]["latencia"]]] if p.get("memoria") and "ancho" in p["memoria"]["partes"] else [], "podria": podria, "datos": datos,
+            "ranuras": leidas and ram is not None}
 
 
 def diag_disco(r, eq, avisos):
@@ -614,11 +812,15 @@ def diag_disco(r, eq, avisos):
             podria["disco"] = aprox
     return {"clave": "disco", "nombre": "Disco del sistema",
             "valor": (casa.get("modelo") or casa["nombre"]) + " · " + (casa["tipo"] if casa["tipo"] != "SSD" else "SSD " + (casa.get("bus") or "").upper()).strip(),
-            "puntos": p["disco"]["total"] if p.get("disco") else None, "partes": [], "podria": podria, "datos": datos}
+            "puntos": p["disco"]["total"] if p.get("disco") else None,
+            "partes": [[n, p["disco"]["partes"][k]] for k, n in (("lectura", "Lectura seguida"), ("escritura", "Escritura seguida"), ("iops", "Muchas lecturas pequeñas"),
+                                                                ("iops1", "Lecturas de una en una")) if k in p["disco"]["partes"]] if p.get("disco") else [], "podria": podria, "datos": datos}
 
 
-def diag_grafica(eq, avisos):
+def diag_grafica(r, eq, avisos):
     out = []
+    medidas = (r or {}).get("medidas", {})
+    por_id = {g["dispositivo"]["id"]: g for g in medidas.get("graficas", [])}
     for d in sorted(glob.glob("/sys/bus/pci/devices/*")):
         if not leer(d + "/class").startswith("0x03"):
             continue
@@ -667,8 +869,14 @@ def diag_grafica(eq, avisos):
         elif not drv and discreta:
             avisos.append(aviso("importante", "grafica", "La gráfica no tiene controlador",
                                 "Instálalo en Ajustes › Dispositivos."))
+        med = por_id.get(ven[2:] + ":" + leer(d + "/device")[2:])
+        pg = puntuar({"grafica": med}).get("grafica") if med else None
+        if med and "memoria" in med:
+            datos.append(["Memoria de vídeo, medida", "%s GB/s" % num(med["memoria"])])
         out.append({"clave": "grafica", "nombre": "Gráfica" if not out else "Gráfica %d" % (len(out) + 1), "valor": datos[0][1],
-                    "puntos": None, "partes": [], "podria": {}, "datos": datos, "nota": "La gráfica aún no se puntúa."})
+                    "puntos": pg["total"] if pg else None,
+                    "partes": [[n, pg["partes"][k]] for k, n in (("escena", "Escena"), ("rayos", "Sombreado"), ("calculo", "Cálculo"), ("memoria", "Memoria de vídeo")) if k in pg["partes"]] if pg else [],
+                    "podria": {}, "datos": datos, "nota": "" if pg else "Sin nota: la prueba no la ha medido." if r else ""})
     return out
 
 
@@ -709,7 +917,7 @@ def diagnostico(r, eq, ram):
     avisos = recomendaciones(r, eq, ram) if r else []
     extra = []
     comps = [diag_procesador(r, eq, extra), diag_memoria(r, eq, ram, extra), diag_disco(r, eq, extra)]
-    comps += diag_grafica(eq, extra)
+    comps += diag_grafica(r, eq, extra)
     comps.append(diag_pantallas(extra))
     comps = [c for c in comps if c]
     # sin repetir: si una recomendación ya habla de lo mismo (mismo título), queda la primera
@@ -718,18 +926,277 @@ def diagnostico(r, eq, ram):
     orden_niv = {"aviso": 0, "importante": 1, "sugerencia": 2, "info": 3}
     for c in comps:
         c["avisos"] = sorted([a for a in avisos if a["componente"] == c["clave"]], key=lambda a: orden_niv[a["nivel"]])
-    # la nota que podría tener con todo bien configurado (aproximada)
-    podria_total = None
-    if r:
-        p = r["puntos"]
-        mejor = {}
-        for c in comps:
-            mejor.update(c.get("podria", {}))
-        if mejor:
-            cats = [mejor.get(k, p[k]["total"]) for k in ("cpu1", "cpun", "memoria", "disco") if k in p]
-            podria_total = round(media_geo(cats))
+    # lo que ganaría cada pieza bien configurada va con el aviso que lo arregla
+    MEJORA = {"Con un núcleo no llega a su turbo": "cpu1", "El procesador se frena por calor": "cpun", "La memoria va más lenta de lo que admite": "memoria",
+              "La memoria trabaja en un solo canal": "memoria", "Tienes un disco mucho más rápido sin usar": "disco", "El sistema está en un disco duro mecánico": "disco",
+              "Un SSD NVMe sería más rápido": "disco"}
+    anio, esc = escala_de()
+    for c in comps:
+        for a in c["avisos"]:
+            cat = MEJORA.get(a["titulo"])
+            if cat and cat in c.get("podria", {}):
+                a["mejora"] = {cat: c["podria"][cat]}
+            elif cat == "disco" and c.get("puntos") and a["coste"] == "cambiar":
+                a["mejora"] = {"disco": 1000}              # un NVMe corriente
+        media = media_geo([esc.get("cpu1", 1000), esc.get("cpun", 1000)]) if c["clave"] == "procesador" else esc.get(c["clave"], 1000)
+        c["nota"], c["aclaracion"] = nota(c["puntos"], media), c.get("nota") or ""
+        por_nucleos = {"Un núcleo": "cpu1", "Todos los núcleos": "cpun"}
+        c["partes"] = [{"nombre": n, "puntos": v, "nota": nota(v, esc.get(por_nucleos.get(n), media))} for n, v in c["partes"]]
     prueba = sorted([a for a in avisos if a["componente"] == "prueba"], key=lambda a: orden_niv[a["nivel"]])
-    return {"componentes": comps, "prueba": prueba, "podria_total": podria_total}
+    return {"componentes": comps, "prueba": prueba, "escala": anio, "usos": usos(r["puntos"], eq, comps) if r else []}
+
+
+# ═══ antes y después, y la escala de cada año ═════════════════════════════════════════════
+def comparar(nuevo, viejo, eq):
+    """Qué ha cambiado respecto a la prueba anterior (None si no hay nada que contar)."""
+    pn, pv = nuevo["puntos"], viejo["puntos"]
+    comunes = [k for k in CATS if k in pn and k in pv]
+    distintas = [k for k in comunes if abs(pn[k]["total"] / pv[k]["total"] - 1) >= 0.10]
+    if not distintas:
+        return None
+    anio, esc = escala_de()
+    filas = []
+    for clave, nombre, _ in USOS:
+        w = pesos(clave, eq.get("pantalla"))
+        a, b = (calcular_uso({k: p[k]["total"] for k in comunes}, w) for p in (pv, pn))
+        if a and b and (clave != "juegos" or "grafica" in comunes):
+            filas.append({"clave": clave, "nombre": nombre, "antes": nota_uso(a, w, esc), "ahora": nota_uso(b, w, esc), "cambio": round(100 * (b["puntos"] / a["puntos"] - 1))})
+    if not filas:
+        return None
+    mayor = max(filas, key=lambda x: abs(x["cambio"]))
+    en, ev = nuevo.get("equipo", {}), viejo.get("equipo", {})
+    cambios = []
+    for k, f in (("procesador", str), ("memoria_gb", lambda x: "%s GB" % x), ("grafica", lambda x: ", ".join(x or [])), ("disco", lambda x: (x or {}).get("modelo", ""))):
+        a, b = f(ev.get(k)), f(en.get(k))
+        if a != b:
+            cambios.append(a + " → " + b)
+    sube = mayor["cambio"] > 0
+    piezas = sorted({PIEZA[k] for k in distintas}, key=list(NOMBRE).index)
+    if abs(mayor["cambio"]) < 3:
+        return None
+    return {"titulo": "El cambio se nota" if sube and cambios else "Tu PC va más rápido" if sube else "Tu PC va más lento que antes",
+            "texto": ("En %s, el equipo va %s que en la prueba anterior." % (mayor["nombre"].lower(), veces(mayor["cambio"] / 100)) if sube
+                      else "En %s, el equipo va un %d %% más lento que en la prueba anterior. Lo que más ha cambiado: %s."
+                      % (mayor["nombre"].lower(), -mayor["cambio"], ", ".join(EL[x] for x in piezas))),
+            "sube": sube, "usos": filas, "cambios": cambios, "fecha": viejo.get("fecha", "")}
+
+
+def cambio_escala(r):
+    """Aviso de que ha llegado la escala de otro año, hasta que se da por visto."""
+    anio, esc = escala_de()
+    marca = os.path.join(DATOS, "escala-vista")
+    try:
+        vista = int(leer(marca) or 0)
+    except ValueError:
+        vista = 0
+    todas = escalas()
+    if not vista or vista not in todas:
+        if r:
+            os.makedirs(DATOS, exist_ok=True)
+            with open(marca, "w", encoding="utf-8") as f:
+                f.write(str(anio))
+        return None
+    if not r or vista >= anio:
+        return None
+    filas = []
+    for clave, nombre, _ in USOS:
+        w = pesos(clave)
+        u = calcular_uso({k: r["puntos"][k]["total"] for k in CATS if k in r["puntos"]}, w)
+        if u and (clave != "juegos" or "grafica" in r["puntos"]):
+            filas.append({"clave": clave, "nombre": nombre, "antes": nota_uso(u, w, todas[vista]), "ahora": nota_uso(u, w, esc)})
+    return {"de": vista, "a": anio, "usos": filas}
+
+
+# ═══ uso real: qué pieza llega al límite mientras se usa el equipo ═════════════════════════
+LIMITE = {"grafica": 90, "procesador": 90, "hilo": 92, "disco": 80, "memoria": 10}   # % a partir del cual va al límite
+MUESTRAS_MAX = 6 * 3600                                                              # se para solo a las seis horas
+
+
+class Grafica:
+    """Uso de la gráfica en %, sin permisos de administrador: nvidia-smi, lo que publica amdgpu o, en las
+    demás (Intel), el tiempo de dibujo que el núcleo apunta a cada programa del usuario."""
+    def __init__(self):
+        self.nv = self.amd = None
+        self.vram = self.vram_max = 0
+        self.ultimo, self.t = {}, 0
+        for d in glob.glob("/sys/class/drm/card[0-9]*/device"):
+            if os.path.exists(d + "/gpu_busy_percent"):
+                self.amd = d
+        try:
+            self.nv = subprocess.Popen(["nvidia-smi", "-i", "0", "--query-gpu=utilization.gpu,memory.used,memory.total", "--format=csv,noheader,nounits", "-lms", "1000"],
+                                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+            os.set_blocking(self.nv.stdout.fileno(), False)
+        except OSError:
+            self.nv = None
+        self.linea = ""
+
+    def leer(self):
+        if self.nv:
+            try:
+                nuevas = (os.read(self.nv.stdout.fileno(), 65536) or b"").decode(errors="replace").strip().split("\n")
+                self.linea = nuevas[-1] or self.linea
+            except BlockingIOError:
+                pass
+            v = [x.strip() for x in self.linea.split(",")]
+            if len(v) == 3 and v[0].isdigit():
+                self.vram, self.vram_max = (int(x) if x.isdigit() else 0 for x in v[1:])
+                return int(v[0])
+            if self.nv.poll() is None:
+                return None
+            self.nv = None
+        if self.amd:
+            self.vram, self.vram_max = (int(leer(self.amd + "/mem_info_vram_" + x, "0") or 0) // 1048576 for x in ("used", "total"))
+            v = leer(self.amd + "/gpu_busy_percent")
+            return int(v) if v.isdigit() else None
+        return self.fdinfo()
+
+    def fdinfo(self):
+        ahora, t = {}, time.monotonic()
+        for d in glob.glob("/proc/[0-9]*/fd"):
+            try:
+                for fd in os.scandir(d):
+                    if not os.readlink(fd.path).startswith("/dev/dri/"):
+                        continue
+                    txt = leer(d + "info/" + fd.name)
+                    c = re.search(r"^drm-client-id:\s*(\d+)", txt, re.M)
+                    e = re.search(r"^drm-engine-render:\s*(\d+) ns", txt, re.M)
+                    p = re.search(r"^drm-pdev:\s*(\S+)", txt, re.M)
+                    if c and e:
+                        ahora[(p.group(1) if p else "", c.group(1))] = int(e.group(1))
+            except OSError:
+                continue
+        uso = None
+        if self.t and ahora:
+            dt = (t - self.t) * 1e9
+            uso = min(100, round(100 * sum(max(0, v - self.ultimo.get(k, v)) for k, v in ahora.items()) / dt))
+        self.ultimo, self.t = ahora, t
+        return uso
+
+    def cerrar(self):
+        if self.nv and self.nv.poll() is None:
+            self.nv.terminate()
+
+
+class Contadores:
+    """Los contadores del núcleo que hacen falta entre dos muestras."""
+    def __init__(self, disco):
+        self.disco = disco
+        self.cpu = [int(x) for x in leer("/proc/stat").split("\n")[0].split()[1:9]]
+        self.io = 0
+        for l in leer("/proc/diskstats").split("\n"):
+            c = l.split()
+            if len(c) > 12 and c[2] == disco:
+                self.io = int(c[12])                       # ms con alguna petición en marcha
+        self.psi = {}
+        for q in ("io", "memory"):
+            m = re.search(r"^some .*total=(\d+)", leer("/proc/pressure/" + q), re.M)
+            self.psi[q] = int(m.group(1)) if m else 0      # µs con algún programa esperando
+        self.t = time.monotonic()
+        self.procs = {}
+        for d in glob.glob("/proc/[0-9]*/stat"):
+            c = leer(d).rpartition(") ")[2].split()
+            if len(c) > 12:
+                self.procs[d.split("/")[2]] = int(c[11]) + int(c[12])
+
+    def hilos(self, pid):
+        out = {}
+        for d in glob.glob("/proc/%s/task/[0-9]*/stat" % pid):
+            c = leer(d).rpartition(") ")[2].split()
+            if len(c) > 12:
+                out[d.split("/")[4]] = int(c[11]) + int(c[12])
+        return out
+
+
+def muestra(a, b, hilos_a, hilos_b, gpu):
+    """% de cada pieza entre dos lecturas y cuáles van al límite."""
+    dt = max(0.1, b.t - a.t)
+    dc = [y - x for x, y in zip(a.cpu, b.cpu)]
+    tot = sum(dc)
+    hz = os.sysconf("SC_CLK_TCK")
+    uso = {"procesador": round(100 * (tot - dc[3] - dc[4]) / tot) if tot else 0,
+           # un solo hilo a tope también frena (muchos juegos), aunque el procesador entero parezca libre
+           "hilo": min(100, round(100 * max([v - hilos_a.get(k, v) for k, v in hilos_b.items()] or [0]) / hz / dt)),
+           "disco": min(100, round((b.io - a.io) / dt / 10)),
+           "espera_disco": min(100, round((b.psi["io"] - a.psi["io"]) / dt / 1e4)),
+           "memoria": min(100, round((b.psi["memory"] - a.psi["memory"]) / dt / 1e4)),
+           "grafica": gpu}
+    lim = []
+    if gpu is not None and gpu >= LIMITE["grafica"]:
+        lim.append("grafica")
+    elif uso["hilo"] >= LIMITE["hilo"]:
+        lim.append("procesador")
+    if uso["procesador"] >= LIMITE["procesador"] and "procesador" not in lim:
+        lim.append("procesador")
+    # el disco, solo si además hay programas esperándolo (una copia en segundo plano no frena a nadie)
+    if uso["disco"] >= LIMITE["disco"] and uso["espera_disco"] >= 20:
+        lim.append("disco")
+    if uso["memoria"] >= LIMITE["memoria"]:
+        lim.append("memoria")
+    return uso, lim
+
+
+def resumen_uso(lims, con_grafica=True, vram=0, vram_max=0, tramos=48):
+    """De la lista de límites por segundo al resumen que enseña Ajustes."""
+    n = len(lims)
+    piezas = [k for k in ("grafica", "procesador", "memoria", "disco") if k != "grafica" or con_grafica]
+    tramos = min(tramos, n)
+    filas = []
+    for k in piezas:
+        v = [k in x for x in lims]
+        filas.append({"clave": k, "nombre": NOMBRE[k], "pct": round(100 * sum(v) / n) if n else 0,
+                      "tramos": [round(sum(t) / len(t), 2) for t in (v[i * n // tramos:(i + 1) * n // tramos] for i in range(tramos))]})
+    peor = max(filas, key=lambda x: x["pct"])
+    dur = "%d segundos" % n if n < 120 else "%d minutos" % round(n / 60) if n < 7200 else "%s horas" % num(n / 3600, 1)
+    if peor["pct"] < 10:
+        titulo, texto, pieza = "Nada ha llegado al límite", "En %s de uso, al equipo le ha sobrado potencia casi siempre." % dur, ""
+    else:
+        pieza = peor["clave"]
+        titulo = {"grafica": "La gráfica ha marcado el ritmo", "procesador": "El procesador ha marcado el ritmo",
+                  "memoria": "Ha faltado memoria", "disco": "El disco ha marcado el ritmo"}[pieza]
+        texto = "%s de uso. Ha estado al límite el %d %% del tiempo%s." % (
+            dur[0].upper() + dur[1:], peor["pct"], "; si era un juego, es lo normal" if pieza == "grafica" else "")
+    nota_vram = ""
+    if vram_max:
+        nota_vram = "La memoria de vídeo llegó a %s de %d GB: %s." % (num(vram / 1024, 1), round(vram_max / 1024), "va justa" if vram > 0.93 * vram_max else "queda margen")
+    if not con_grafica:
+        nota_vram = "En este equipo no se puede leer el uso de la gráfica."
+    return {"segundos": n, "titulo": titulo, "texto": texto, "pieza": pieza, "piezas": filas, "nota": nota_vram}
+
+
+def analizar():
+    parar = []
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, lambda *_: parar.append(1))
+    casa = disco_de(os.path.expanduser("~")) or {}
+    g = Grafica()
+    a = Contadores(casa.get("nombre", ""))
+    pid, hilos = "", {}
+    lims, vram, visto = [], 0, False
+    g.leer()
+    while not parar and len(lims) < MUESTRAS_MAX:
+        time.sleep(1)                                      # una señal lo despierta y sigue; se nota como mucho 1 s
+        b = Contadores(a.disco)
+        # el programa que más procesador usa: se miran sus hilos en la muestra siguiente
+        top = max(b.procs, key=lambda k: b.procs[k] - a.procs.get(k, b.procs[k]), default="")
+        ahora = a.hilos(pid) if pid else {}
+        uso, lim = muestra(a, b, hilos, ahora, g.leer())
+        if top != pid:
+            pid, ahora = top, b.hilos(top)
+        hilos, a = ahora, b
+        visto = visto or uso["grafica"] is not None
+        vram = max(vram, g.vram)
+        lims.append(lim)
+        emitir({"segundos": len(lims), "uso": uso, "limite": lim})
+    g.cerrar()
+    if len(lims) < 10:
+        emitir({"error": "Hacen falta al menos diez segundos de uso para sacar algo en claro."})
+        return 1
+    res = resumen_uso(lims, visto, vram, g.vram_max)
+    os.makedirs(DATOS, exist_ok=True)
+    with open(USO, "w", encoding="utf-8") as f:
+        json.dump(res, f, ensure_ascii=False)
+    emitir({"resumen": res})
+    return 0
 
 
 # ═══ órdenes ══════════════════════════════════════════════════════════════════════════════
@@ -745,37 +1212,100 @@ def emitir(d):
     print(json.dumps(d, ensure_ascii=False), flush=True)
 
 
+def medir_graficas(medidas, lanzar):
+    """Mide cada gráfica (en un portátil puede haber dos) y deja en «grafica» la mejor."""
+    try:
+        lista = json.loads(orden([NUCLEO_GPU, "--lista"]) or "{}").get("graficas", [])
+    except ValueError:
+        lista = []
+    lista = [g for g in lista if g["tipo"] in ("dedicada", "integrada")]
+    # la misma gráfica puede salir con dos controladores (Mesa y el del fabricante): una vez basta
+    unicas = list({g["id"]: g for g in reversed(lista)}.values())[::-1]
+    todas = []
+    for i, g in enumerate(unicas):
+        d = lanzar([NUCLEO_GPU, "--gpu", str(g["n"])], "grafica", ini=i / len(unicas), parte=1 / len(unicas))
+        if d:
+            d.setdefault("dispositivo", g)
+            todas.append(d)
+    buenas = [d for d in todas if "omitido" not in d]
+    for d in buenas:
+        medidas["valido"] = medidas["valido"] and d["valido"]
+        medidas["variacion"]["grafica"] = max(medidas["variacion"].get("grafica", 0), d.get("variacion", 0))
+    if todas:
+        medidas["graficas"] = todas
+    medidas["grafica"] = max(buenas, key=lambda d: puntuar({"grafica": d})["grafica"]["total"]) if buenas \
+        else {"omitido": todas[0]["omitido"] if todas else "no hay ninguna con Vulkan"}
+
+
 def pasar():
     os.makedirs(DATOS, exist_ok=True)
     cache = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "blakzen")
     os.makedirs(cache, exist_ok=True)
     eq = equipo()
-    emitir({"progreso": 0, "texto": "Preparando…"})
-    proc = subprocess.Popen([NUCLEO, "--dir", cache], stdout=subprocess.PIPE, text=True)
+    estado = {}                      # pieza → «midiendo», su nota o «sin medir»
+    emitir({"progreso": 0, "texto": "Preparando…", "piezas": estado})
+    proc = [None]
 
     # cancelar (Ajustes cierra el proceso): para la prueba, que borra su archivo temporal
     def parar(sig, _frame):
-        proc.terminate()
-        try:
-            proc.wait(timeout=10)
-        finally:
-            sys.exit(128 + sig)
+        if proc[0]:
+            proc[0].terminate()
+            try:
+                proc[0].wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc[0].kill()
+        os._exit(128 + sig)
     signal.signal(signal.SIGTERM, parar)
     signal.signal(signal.SIGINT, parar)
-    medidas = None
-    for linea in proc.stdout:
+
+    def lanzar(cmd, clave, fase=None, ini=0.0, parte=1.0):
+        """Pasa un programa de medida, cuenta su avance y devuelve lo que mide (None si falla)."""
+        fin = None
         try:
-            d = json.loads(linea)
-        except ValueError:
-            continue
-        if "medidas" in d:
-            medidas = d["medidas"]
-        elif d.get("fase") in FASES:
-            ini, parte, nombre = FASES[d["fase"]]
-            emitir({"progreso": round(ini + parte * d["progreso"], 3), "texto": nombre})
-    if proc.wait() != 0 or not medidas:
-        emitir({"error": "La prueba no ha terminado."})
-        return 1
+            proc[0] = subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True)
+        except OSError:
+            return None
+        for linea in proc[0].stdout:
+            try:
+                d = json.loads(linea)
+            except ValueError:
+                continue
+            if clave in d:
+                fin = d[clave]
+            elif d.get("fase") in FASES:
+                a, b, nombre = FASES[d["fase"]]
+                emitir({"progreso": round(a + b * (ini + parte * d["progreso"]), 3), "texto": nombre})
+        cod = proc[0].wait()
+        proc[0] = None
+        return fin if cod == 0 or clave == "grafica" else None
+
+    anio, esc = escala_de()
+    medidas = {"valido": True}
+
+    def anotar(pieza, cats):
+        p = puntuar(medidas)
+        n = [nota(p[c]["total"], esc.get(c)) for c in cats if c in p]
+        estado[pieza] = num(sum(n) / len(n), 1) if n else "sin medir"
+
+    for pieza, solo, cats in (("procesador", "cpu", ("cpu1", "cpun")), ("memoria", "memoria", ("memoria",)), ("grafica", None, ("grafica",)), ("disco", "disco", ("disco",))):
+        estado[pieza] = "midiendo"
+        emitir({"progreso": FASES[cats[0]][0], "texto": FASES[cats[0]][2], "piezas": estado})
+        if solo:
+            d = lanzar([NUCLEO, "--dir", cache, "--solo", solo], "medidas")
+            if not d or d.get("version") != BENCH:
+                emitir({"error": "La prueba no ha terminado."})
+                return 1
+            medidas["valido"] = medidas["valido"] and d.pop("valido")
+            var = d.pop("variacion", {})
+            medidas.setdefault("variacion", {})[pieza] = var.get(pieza, 0)
+            if solo != "cpu":
+                d.pop("ocupado", None)
+            medidas.update({k: v for k, v in d.items() if k not in ("version", "hilos")})
+            medidas["hilos"] = d.get("hilos")
+        else:
+            medir_graficas(medidas, lanzar)
+        anotar(pieza, cats)
+        emitir({"progreso": round(sum(FASES[cats[-1]][:2]), 3), "texto": FASES[cats[-1]][2], "piezas": estado})
     r = {"bench": BENCH, "fecha": time.strftime("%Y-%m-%dT%H:%M:%S"), "nucleo": huella_nucleo(),
          "medidas": medidas, "puntos": puntuar(medidas),
          "cargador": eq["cargador"], "perfil": eq["perfil"],
@@ -783,7 +1313,7 @@ def pasar():
     archivo = os.path.join(DATOS, time.strftime("%Y%m%d-%H%M%S") + ".json")
     with open(archivo, "w", encoding="utf-8") as f:
         json.dump(r, f, ensure_ascii=False, indent=1)
-    for viejo in historial_archivos()[GUARDAR:]:
+    for viejo in [f for f in historial_archivos() if (leer_prueba(f) or {}).get("bench") == BENCH][GUARDAR:]:
         os.unlink(viejo)
     emitir({"progreso": 1, "listo": archivo})
     return 0
@@ -793,25 +1323,53 @@ def historial_archivos():
     return sorted(glob.glob(os.path.join(DATOS, "2*.json")), reverse=True)
 
 
+def leer_prueba(f):
+    try:
+        d = json.loads(leer(f))
+        return d if isinstance(d, dict) and "medidas" in d and "puntos" in d else None
+    except ValueError:
+        return None
+
+
 def ultimo():
     eq = equipo()
     try:
         ram = json.loads(leer(RANURAS)) if os.path.exists(RANURAS) else None
     except ValueError:
         ram = None
-    hist = []
+    anio, esc = escala_de()
+    pruebas, antiguas = [], 0
     for f in historial_archivos():
-        try:
-            d = json.loads(leer(f))
-        except ValueError:
-            continue
-        hist.append({"archivo": f, "fecha": d.get("fecha", ""), "total": d["puntos"]["total"], "completa": d["puntos"].get("completa", False)})
-    res = None
-    if hist:
-        res = json.loads(leer(hist[0]["archivo"]))
-        res["recomendaciones"] = recomendaciones(res, eq, ram)
-    emitir({"bench": BENCH, "resultado": res, "equipo": eq, "ranuras": ram, "historial": hist,
-            "diagnostico": diagnostico(res, eq, ram)})
+        d = leer_prueba(f)
+        if d and d.get("bench") == BENCH:
+            d["puntos"] = puntuar(d["medidas"])
+            pruebas.append(d)
+        elif d:
+            antiguas += 1            # de Blakzen Bench 1: se guardan, pero sus cifras no se pueden comparar
+    try:
+        uso = json.loads(leer(USO)) if os.path.exists(USO) else None
+    except ValueError:
+        uso = None
+    hist = []
+    for d in pruebas:
+        fila = {"fecha": d.get("fecha", ""), "completa": d["puntos"]["completa"], "notas": {}}
+        for clave, _, _ in USOS:
+            w = pesos(clave, eq.get("pantalla"))
+            u = calcular_uso({k: d["puntos"][k]["total"] for k in CATS if k in d["puntos"]}, w)
+            if u and (clave != "juegos" or "grafica" in d["puntos"]):
+                fila["notas"][clave] = nota_uso(u, w, esc)
+        hist.append(fila)
+    res = pruebas[0] if pruebas else None
+    emitir({"bench": BENCH, "resultado": res, "equipo": eq, "ranuras": ram, "historial": hist, "antiguas": antiguas,
+            "diagnostico": diagnostico(res, eq, ram), "comparacion": comparar(pruebas[0], pruebas[1], eq) if len(pruebas) > 1 else None,
+            "cambio_escala": cambio_escala(res), "uso": uso})
+    return 0
+
+
+def escala_vista():
+    os.makedirs(DATOS, exist_ok=True)
+    with open(os.path.join(DATOS, "escala-vista"), "w", encoding="utf-8") as f:
+        f.write(str(escala_de()[0]))
     return 0
 
 
@@ -835,6 +1393,14 @@ def main():
         return pasar()
     if cmd == "ultimo":
         return ultimo()
+    if cmd == "analizar":
+        return analizar()
+    if cmd == "descartar-uso":
+        if os.path.exists(USO):
+            os.unlink(USO)
+        return 0
+    if cmd == "escala-vista":
+        return escala_vista()
     if cmd == "ranuras":
         return ranuras()
     if cmd == "memoria-root":

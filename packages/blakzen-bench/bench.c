@@ -1,9 +1,9 @@
-// blakzen-bench: la prueba de rendimiento de Blakzen («Blakzen Bench 1»).
+// blakzen-bench: la prueba de rendimiento de Blakzen («Blakzen Bench 2»).
 //
 // Mide el procesador (un núcleo y todos), la memoria y el disco con cargas fijas: siempre el mismo
 // trabajo, los mismos datos (generados con una semilla fija) y el mismo código, sin depender de
 // bibliotecas que puedan cambiar (ni qsort ni memcpy de libc en lo que se mide). Así las cifras de
-// la versión 1 se pueden comparar para siempre. Si cambia cualquier carga o su tamaño, es otra versión.
+// la versión 2 se pueden comparar para siempre. Si cambia cualquier carga o su tamaño, es otra versión.
 //
 // Escribe en la salida una línea JSON por paso ({"fase":…,"progreso":…}) y al final una con
 // {"medidas":…}: cifras en bruto (MB/s, ns…). La puntuación la calcula bzn-bench.
@@ -11,6 +11,12 @@
 //   blakzen-bench [--dir CARPETA] [--solo cpu|memoria|disco]
 //
 // La carpeta es donde se escribe el archivo temporal del disco (1 GiB, se borra al acabar).
+// La gráfica la mide otro programa (gpu.c), para que un fallo del controlador no tire esta prueba.
+//
+// Qué cambia respecto a la versión 1 (las cargas del procesador son las mismas): cada cosa se mide varias
+// veces y se dice cuánto varía; con todos los núcleos cuenta lo que hace cada uno (antes mandaba el más
+// lento, injusto con núcleos de dos tipos); la memoria se reparte en trozos; y el disco se lee y escribe
+// con cuatro peticiones a la vez y se mide también la lectura pequeña de una en una.
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -23,7 +29,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdatomic.h>
 #include <sys/ioctl.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/statfs.h>
 #include <sys/statvfs.h>
@@ -31,9 +39,9 @@
 #include <time.h>
 #include <unistd.h>
 
-#define VERSION 1
+#define VERSION 2
 
-// ── tamaños de las cargas: son parte de la definición de la versión 1, no se tocan ──
+// ── tamaños de las cargas: son parte de la definición de la versión 2, no se tocan ──
 #define HASH_BYTES   (8u << 20)      // 8 MiB, 16 vueltas
 #define HASH_REPS    16
 #define SORT_N       (4u << 20)      // 4 Mi enteros de 32 bits
@@ -41,12 +49,20 @@
 #define MAT_REPS     16
 #define LZ_BYTES     (16u << 20)     // 16 MiB de texto, 8 vueltas
 #define LZ_REPS      8
-#define MEM_MAX      (512ull << 20)  // memoria: hasta 512 MiB repartidos entre los hilos
+#define CPU1_REPS    5               // un núcleo: la mejor de cinco vueltas
+#define CPUN_SECS    3.0             // todos los núcleos: tres segundos por carga
+#define MEM_MAX      (1ull << 30)    // memoria: hasta 1 GiB, en trozos de 4 MiB que se reparten los hilos
+#define MEM_CHUNK    (4ull << 20)
+#define MEM_REPS     8
 #define LAT_BYTES    (128ull << 20)  // latencia: recorrido aleatorio por 128 MiB
 #define LAT_STEPS    (8u << 20)
+#define LAT_REPS     3
 #define DISK_BYTES   (1ull << 30)    // disco: 1 GiB
 #define DISK_BLOCK   (4u << 20)
-#define RAND_SECS    3.0
+#define DISK_QD      4               // peticiones a la vez en la lectura y la escritura seguidas
+#define DISK_REPS    3               // pasadas; en un disco lento, las que quepan en DISK_SECS
+#define DISK_SECS    12.0
+#define RAND_SECS    2.0
 #define RAND_THREADS 16
 
 static volatile sig_atomic_t stop_flag = 0;
@@ -83,6 +99,27 @@ static void *xalloc(size_t n) {
     void *p = NULL;
     if (posix_memalign(&p, 4096, n ? n : 1)) { fprintf(stderr, "sin memoria (%zu)\n", n); exit(2); }
     return p;
+}
+
+// cuánto se apartan las vueltas de la mejor, en % (la mediana): con otras apps trabajando sube mucho
+static int cmp_d(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return (x > y) - (x < y); }
+static double median(double *v, int n) { qsort(v, n, sizeof *v, cmp_d); return n % 2 ? v[n / 2] : (v[n / 2 - 1] + v[n / 2]) / 2; }
+
+// % del procesador que ya estaba ocupado antes de empezar
+static double cpu_busy(void) {
+    double b[2], t[2];
+    for (int k = 0; k < 2; k++) {
+        unsigned long long v[8] = {0};
+        FILE *f = fopen("/proc/stat", "r");
+        if (!f) return -1;
+        int n = fscanf(f, "cpu %llu %llu %llu %llu %llu %llu %llu %llu", v, v+1, v+2, v+3, v+4, v+5, v+6, v+7);
+        fclose(f);
+        if (n < 5) return -1;
+        t[k] = 0; for (int i = 0; i < 8; i++) t[k] += v[i];
+        b[k] = t[k] - v[3] - v[4];
+        if (!k) usleep(1000000);
+    }
+    return t[1] > t[0] ? 100 * (b[1] - b[0]) / (t[1] - t[0]) : -1;
 }
 
 // ═══ cargas del procesador ═══════════════════════════════════════════════════════════════
@@ -276,34 +313,44 @@ static int fastest_cpu(void) {
     return cpu;
 }
 
-// ── un núcleo: la mejor de tres vueltas ──
-static double cpu_single(int k, double base, double span) {
+// ── un núcleo: la mejor de las vueltas ──
+static double cpu_single(int k, double base, double span, double *spread) {
     kernel *K = &kernels[k];
-    void *ctx = calloc(1, K->ctx_size);
-    K->prep(ctx);
-    double best = 1e30;
-    for (int r = 0; r < 3; r++) {
+    double best = 1e30, all[CPU1_REPS];
+    for (int r = 0; r < CPU1_REPS; r++) {
+        // memoria nueva en cada vuelta: según qué páginas toquen, la caché rinde hasta un 15 % menos
+        void *ctx = calloc(1, K->ctx_size);
+        K->prep(ctx);
         double t = now(); uint64_t s = K->run(ctx); t = now() - t;
         check(k, s);
+        all[r] = t;
         if (t < best) best = t;
-        progress("cpu1", K->name, base + span * (r + 1) / 3);
+        K->free(ctx); free(ctx);
+        progress("cpu1", K->name, base + span * (r + 1) / CPU1_REPS);
     }
-    K->free(ctx); free(ctx);
+    *spread = 100 * (median(all, CPU1_REPS) / best - 1);
     return K->work / best;
 }
 
-// ── todos los núcleos: cada hilo hace el mismo trabajo a la vez; cuenta el total por segundo (la mejor de tres) ──
-typedef struct { int k; void *ctx; uint64_t sum; pthread_barrier_t *go, *done; int reps; } worker;
+// ── todos los núcleos: cada hilo repite la carga y cuenta las vueltas que acaba; se suma el ritmo de todos.
+// Nadie para hasta que todos tienen dos vueltas y han pasado CPUN_SECS: así el equipo está siempre lleno ──
+typedef struct { int k; pthread_barrier_t *go; atomic_int *stop, *left; double t0, last; int runs; int bad; } worker;
 static void *cpu_worker(void *p) {
     worker *w = p; kernel *K = &kernels[w->k];
-    w->ctx = calloc(1, K->ctx_size);
-    K->prep(w->ctx);
-    for (int r = 0; r < w->reps; r++) {
-        pthread_barrier_wait(w->go);
-        w->sum = K->run(w->ctx);
-        pthread_barrier_wait(w->done);
+    void *ctx = calloc(1, K->ctx_size);
+    K->prep(ctx);
+    pthread_barrier_wait(w->go);
+    w->t0 = now();
+    while (!atomic_load(w->stop)) {
+        uint64_t s = K->run(ctx);
+        double t = now();
+        if (s != K->expected) w->bad = 1;
+        // la vuelta que acaba después de la señal se hizo con el equipo ya medio parado: no cuenta
+        if (atomic_load(w->stop)) break;
+        w->last = t;
+        if (++w->runs == 2) atomic_fetch_sub(w->left, 1);
     }
-    K->free(w->ctx); free(w->ctx);
+    K->free(ctx); free(ctx);
     return NULL;
 }
 
@@ -370,49 +417,52 @@ static void *thermal_watch(void *p) {
 }
 
 static double cpu_multi(int k, int threads, double base, double span) {
-    const int reps = 3;
-    pthread_barrier_t go, done;
+    pthread_barrier_t go;
     pthread_barrier_init(&go, NULL, threads + 1);
-    pthread_barrier_init(&done, NULL, threads + 1);
+    atomic_int stop = 0, left = threads;
     worker *w = calloc(threads, sizeof *w);
     pthread_t *tid = calloc(threads, sizeof *tid);
     for (int i = 0; i < threads; i++) {
-        w[i] = (worker){k, NULL, 0, &go, &done, reps};
+        w[i] = (worker){.k = k, .go = &go, .stop = &stop, .left = &left};
         pthread_create(&tid[i], NULL, cpu_worker, &w[i]);
     }
-    double best = 1e30;
-    for (int r = 0; r < reps; r++) {
-        pthread_barrier_wait(&go);
-        double t = now();
-        pthread_barrier_wait(&done);
-        t = now() - t;
-        for (int i = 0; i < threads; i++) check(k, w[i].sum);
-        if (t < best) best = t;
-        progress("cpun", kernels[k].name, base + span * (r + 1) / reps);
+    pthread_barrier_wait(&go);
+    double t0 = now();
+    while (now() - t0 < CPUN_SECS || atomic_load(&left) > 0) {
+        usleep(100000);
+        double p = (now() - t0) / CPUN_SECS;
+        progress("cpun", kernels[k].name, base + span * (p > 1 ? 1 : p));
     }
-    for (int i = 0; i < threads; i++) pthread_join(tid[i], NULL);
-    pthread_barrier_destroy(&go); pthread_barrier_destroy(&done);
+    atomic_store(&stop, 1);
+    double rate = 0;
+    for (int i = 0; i < threads; i++) {
+        pthread_join(tid[i], NULL);
+        if (w[i].bad) valid = 0;
+        rate += kernels[k].work * w[i].runs / (w[i].last - w[i].t0);
+    }
+    pthread_barrier_destroy(&go);
     free(w); free(tid);
-    return kernels[k].work * threads / best;
+    return rate;
 }
 
 // ═══ memoria ═══════════════════════════════════════════════════════════════════════════════
-typedef struct { uint64_t *a; size_t n; int op; uint64_t out; pthread_barrier_t *go, *done; } memw;
+typedef struct { uint64_t *a; size_t chunks; atomic_size_t *next; int *op; uint64_t out; pthread_barrier_t *go, *done; } memw;
 static void *mem_worker(void *p) {
-    memw *w = p;
-    for (size_t i = 0; i < w->n; i++) w->a[i] = i;           // toca las páginas antes de medir
-    for (int op = 0; op < 3; op++) {
+    memw *w = p; const size_t n = MEM_CHUNK / 8;
+    for (;;) {
         pthread_barrier_wait(w->go);
-        uint64_t s = 0;
-        for (int pass = 0; pass < 4; pass++) {
-            if (op == 0) { for (size_t i = 0; i < w->n; i++) s += w->a[i]; }
-            else if (op == 1) { for (size_t i = 0; i < w->n; i++) w->a[i] = i + pass; }
-            else { size_t h = w->n / 2; for (size_t i = 0; i < h; i++) w->a[h + i] = w->a[i]; }
+        int op = *w->op;
+        if (op < 0) return NULL;
+        uint64_t s = 0; size_t c;
+        while ((c = atomic_fetch_add(w->next, 1)) < w->chunks) {
+            uint64_t *a = w->a + c * n;
+            if (op == 0) { for (size_t i = 0; i < n; i++) s += a[i]; }
+            else if (op == 1) { for (size_t i = 0; i < n; i++) a[i] = i + c; }
+            else { size_t h = n / 2; for (size_t i = 0; i < h; i++) a[h + i] = a[i]; }
         }
         w->out += s;
         pthread_barrier_wait(w->done);
     }
-    return NULL;
 }
 
 static size_t mem_available(void) {
@@ -423,51 +473,70 @@ static size_t mem_available(void) {
     return kb * 1024;
 }
 
-static void memory(int threads, double *rd, double *wr, double *cp, double *lat_ns) {
+static void memory(int threads, int fast, double *rd, double *wr, double *cp, double *lat_ns, double *spread) {
     size_t bytes = MEM_MAX, avail = mem_available();
     if (avail && bytes > avail / 4) bytes = avail / 4;
-    size_t per = (bytes / threads) & ~(size_t)4095;
+    size_t chunks = bytes / MEM_CHUNK;
+    if (!chunks) chunks = 1;
+    uint64_t *a = xalloc(chunks * MEM_CHUNK);
+    // páginas normales siempre: que el núcleo dé o no páginas grandes depende de lo llena que esté la memoria
+    madvise(a, chunks * MEM_CHUNK, MADV_NOHUGEPAGE);
     pthread_barrier_t go, done;
     pthread_barrier_init(&go, NULL, threads + 1);
     pthread_barrier_init(&done, NULL, threads + 1);
+    atomic_size_t next = 0; int op = 1;
     memw *w = calloc(threads, sizeof *w);
     pthread_t *tid = calloc(threads, sizeof *tid);
     for (int i = 0; i < threads; i++) {
-        w[i] = (memw){xalloc(per), per / 8, 0, 0, &go, &done};
+        w[i] = (memw){.a = a, .chunks = chunks, .next = &next, .op = &op, .go = &go, .done = &done};
         pthread_create(&tid[i], NULL, mem_worker, &w[i]);
     }
-    double res[3];
-    for (int op = 0; op < 3; op++) {
-        pthread_barrier_wait(&go);
-        double t = now();
-        pthread_barrier_wait(&done);
-        t = now() - t;
-        // cada pasada mueve todo el bloque: leerlo, escribirlo, o leer una mitad y escribir la otra
-        double moved = (double)per * threads * 4;
-        res[op] = moved / t / 1e9;
-        progress("memoria", op == 0 ? "lectura" : op == 1 ? "escritura" : "copia", 0.2 * (op + 1));
-    }
-    for (int i = 0; i < threads; i++) { pthread_join(tid[i], NULL); free(w[i].a); }
+    double res[3][MEM_REPS], best[3] = {0};
+    // la primera escritura (r = -1) solo toca las páginas; después, las tres operaciones por turnos
+    for (int r = -1; r < MEM_REPS; r++)
+        for (int o = 0; o < 3; o++) {
+            if (r < 0 && o != 1) continue;
+            op = o; atomic_store(&next, 0);
+            double t = now();
+            pthread_barrier_wait(&go);
+            pthread_barrier_wait(&done);
+            t = now() - t;
+            if (r < 0) continue;
+            res[o][r] = (double)chunks * MEM_CHUNK / t / 1e9;      // lo que se mueve: leer, escribir, o media y media
+            if (res[o][r] > best[o]) best[o] = res[o][r];
+            progress("memoria", o == 0 ? "lectura" : o == 1 ? "escritura" : "copia", 0.6 * (r * 3 + o + 1) / (MEM_REPS * 3));
+        }
+    op = -1; pthread_barrier_wait(&go);
+    for (int i = 0; i < threads; i++) pthread_join(tid[i], NULL);
     pthread_barrier_destroy(&go); pthread_barrier_destroy(&done);
-    free(w); free(tid);
-    *rd = res[0]; *wr = res[1]; *cp = res[2];
+    free(w); free(tid); free(a);
+    *rd = best[0]; *wr = best[1]; *cp = best[2];
+    *spread = 0;
+    for (int o = 0; o < 3; o++) { double v = 100 * (1 - median(res[o], MEM_REPS) / best[o]); if (v > *spread) *spread = v; }
 
-    // latencia: un único recorrido por una cadena aleatoria (Sattolo: un solo ciclo con todo)
+    // latencia: un único recorrido por una cadena aleatoria (Sattolo: un solo ciclo con todo), en el núcleo rápido
+    cpu_set_t all, one;
+    sched_getaffinity(0, sizeof all, &all);
+    if (fast >= 0 && CPU_ISSET(fast, &all)) { CPU_ZERO(&one); CPU_SET(fast, &one); sched_setaffinity(0, sizeof one, &one); }
     size_t n = LAT_BYTES / 8;
     if (avail && LAT_BYTES > avail / 4) n = avail / 4 / 8;
-    uint64_t *next = xalloc(n * 8), s = 0x5851F42D4C957F2Dull;
-    for (size_t i = 0; i < n; i++) next[i] = i;
-    for (size_t i = n - 1; i > 0; i--) { size_t j = rnd(&s) % i; uint64_t t = next[i]; next[i] = next[j]; next[j] = t; }
-    progress("memoria", "latencia", 0.8);
-    uint64_t p = 0;
-    for (unsigned i = 0; i < LAT_STEPS / 8; i++) p = next[p];  // calentar
-    double t = now();
-    for (unsigned i = 0; i < LAT_STEPS; i++) p = next[p];
-    t = now() - t;
+    uint64_t *nx = xalloc(n * 8), s = 0x5851F42D4C957F2Dull;
+    madvise(nx, n * 8, MADV_NOHUGEPAGE);
+    for (size_t i = 0; i < n; i++) nx[i] = i;
+    for (size_t i = n - 1; i > 0; i--) { size_t j = rnd(&s) % i; uint64_t t = nx[i]; nx[i] = nx[j]; nx[j] = t; }
+    uint64_t p = 0; double lat = 1e30;
+    for (unsigned i = 0; i < LAT_STEPS / 8; i++) p = nx[p];    // calentar
+    for (int r = 0; r < LAT_REPS; r++) {
+        double t = now();
+        for (unsigned i = 0; i < LAT_STEPS; i++) p = nx[p];
+        t = now() - t;
+        if (t < lat) lat = t;
+        progress("memoria", "latencia", 0.7 + 0.3 * (r + 1) / LAT_REPS);
+    }
     if (p == (uint64_t)-1) printf("#\n");                     // que no se lo salte el compilador
-    free(next);
-    *lat_ns = t / LAT_STEPS * 1e9;
-    progress("memoria", "latencia", 1.0);
+    free(nx);
+    sched_setaffinity(0, sizeof all, &all);
+    *lat_ns = lat / LAT_STEPS * 1e9;
 }
 
 // ═══ disco ═════════════════════════════════════════════════════════════════════════════════
@@ -476,7 +545,7 @@ static void *rand_worker(void *p) {
     randw *w = p; uint8_t *buf = xalloc(4096);
     size_t blocks = DISK_BYTES / 4096;
     while (now() < w->until && !stop_flag) {
-        for (int i = 0; i < 64; i++) {
+        for (int i = 0; i < 8; i++) {
             off_t off = (off_t)(rnd(&w->seed) % blocks) * 4096;
             if (pread(w->fd, buf, 4096, off) != 4096) { free(buf); return NULL; }
             w->ops++;
@@ -486,8 +555,40 @@ static void *rand_worker(void *p) {
     return NULL;
 }
 
+// lectura o escritura seguida de todo el archivo, con DISK_QD bloques en marcha a la vez
+typedef struct { int fd, write; atomic_size_t *next; atomic_int *err; } seqw;
+static void *seq_worker(void *p) {
+    seqw *w = p; uint8_t *buf = xalloc(DISK_BLOCK); uint64_t s = 0x2545F4914F6CDD1Dull; size_t b;
+    for (size_t i = 0; i < DISK_BLOCK / 8; i++) ((uint64_t *)buf)[i] = rnd(&s);   // datos que no se comprimen
+    while ((b = atomic_fetch_add(w->next, 1)) < DISK_BYTES / DISK_BLOCK && !atomic_load(w->err)) {
+        ((uint64_t *)buf)[0] = b;
+        off_t off = (off_t)b * DISK_BLOCK;
+        ssize_t n = w->write ? pwrite(w->fd, buf, DISK_BLOCK, off) : pread(w->fd, buf, DISK_BLOCK, off);
+        if (n != (ssize_t)DISK_BLOCK) atomic_store(w->err, 1);
+    }
+    free(buf);
+    return NULL;
+}
+static double seq_pass(int fd, int write) {
+    atomic_size_t next = 0; atomic_int err = 0;
+    seqw w = {fd, write, &next, &err}; pthread_t tid[DISK_QD];
+    double t = now();
+    for (int i = 0; i < DISK_QD; i++) pthread_create(&tid[i], NULL, seq_worker, &w);
+    for (int i = 0; i < DISK_QD; i++) pthread_join(tid[i], NULL);
+    if (write && fsync(fd)) return -1;
+    return err ? -1 : DISK_BYTES / (now() - t) / 1e6;
+}
+static double rand_pass(int fd, int threads) {
+    randw w[RAND_THREADS]; pthread_t tid[RAND_THREADS];
+    double t = now(), until = t + RAND_SECS;
+    for (int i = 0; i < threads; i++) { w[i] = (randw){fd, 0x9E3779B97F4A7C15ull + i, 0, until}; pthread_create(&tid[i], NULL, rand_worker, &w[i]); }
+    long ops = 0;
+    for (int i = 0; i < threads; i++) { pthread_join(tid[i], NULL); ops += w[i].ops; }
+    return ops / (now() - t);
+}
+
 // devuelve 0 si se ha medido; si no, deja el motivo en why
-static int disk(const char *dir, double *rd, double *wr, double *iops, int *direct, char *why, size_t whylen) {
+static int disk(const char *dir, double *rd, double *wr, double *iops, double *iops1, double *spread, int *direct, char *why, size_t whylen) {
     struct statfs sf;
     if (statfs(dir, &sf) == 0 && (sf.f_type == TMPFS_MAGIC || sf.f_type == OVERLAYFS_SUPER_MAGIC || sf.f_type == RAMFS_MAGIC)) {
         snprintf(why, whylen, "en vivo"); return -1;
@@ -509,42 +610,32 @@ static int disk(const char *dir, double *rd, double *wr, double *iops, int *dire
     if (fd < 0) { *direct = 0; fd = open(disk_path, O_RDWR); }
     if (fd < 0) { snprintf(why, whylen, "no se puede abrir"); unlink(disk_path); disk_path[0] = 0; return -1; }
 
-    uint8_t *buf = xalloc(DISK_BLOCK); uint64_t s = 0x2545F4914F6CDD1Dull;
-    for (size_t i = 0; i < DISK_BLOCK / 8; i++) ((uint64_t *)buf)[i] = rnd(&s);   // datos que no se comprimen
-    size_t nblk = DISK_BYTES / DISK_BLOCK;
-    double t = now();
-    for (size_t b = 0; b < nblk; b++) {
-        ((uint64_t *)buf)[0] = b;
-        if (pwrite(fd, buf, DISK_BLOCK, (off_t)b * DISK_BLOCK) != DISK_BLOCK) { snprintf(why, whylen, "error al escribir"); goto fail; }
-        if (b % 16 == 15) progress("disco", "escritura", 0.35 * (b + 1) / nblk);
+    if (seq_pass(fd, 1) < 0) { snprintf(why, whylen, "error al escribir"); goto fail; }   // crea el archivo: no cuenta
+    *spread = 0;
+    for (int wrt = 1; wrt >= 0; wrt--) {
+        double v[DISK_REPS], t0 = now(); int n = 0;
+        while (n < DISK_REPS && (n == 0 || now() - t0 < DISK_SECS)) {
+            if (!*direct) posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED);
+            v[n] = seq_pass(fd, wrt);
+            if (v[n] < 0) { snprintf(why, whylen, wrt ? "error al escribir" : "error al leer"); goto fail; }
+            n++;
+            progress("disco", wrt ? "escritura" : "lectura", (wrt ? 0.05 : 0.40) + 0.35 * n / DISK_REPS);
+        }
+        double m = median(v, n), d = n > 1 ? 100 * (v[n - 1] - v[0]) / m : 0;
+        if (d > *spread) *spread = d;
+        *(wrt ? wr : rd) = m;
     }
-    fsync(fd);
-    *wr = DISK_BYTES / (now() - t) / 1e6;
-    if (!*direct) posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED);
-
-    t = now();
-    for (size_t b = 0; b < nblk; b++) {
-        if (pread(fd, buf, DISK_BLOCK, (off_t)b * DISK_BLOCK) != DISK_BLOCK) { snprintf(why, whylen, "error al leer"); goto fail; }
-        if (b % 16 == 15) progress("disco", "lectura", 0.35 + 0.35 * (b + 1) / nblk);
-    }
-    *rd = DISK_BYTES / (now() - t) / 1e6;
-    if (!*direct) posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED);
-
-    // lectura aleatoria de bloques de 4 KiB, con 16 a la vez
-    progress("disco", "aleatoria", 0.72);
-    randw w[RAND_THREADS]; pthread_t tid[RAND_THREADS];
-    double until = now() + RAND_SECS;
-    t = now();
-    for (int i = 0; i < RAND_THREADS; i++) { w[i] = (randw){fd, 0x9E3779B97F4A7C15ull + i, 0, until}; pthread_create(&tid[i], NULL, rand_worker, &w[i]); }
-    long ops = 0;
-    for (int i = 0; i < RAND_THREADS; i++) { pthread_join(tid[i], NULL); ops += w[i].ops; }
-    *iops = ops / (now() - t);
+    // lecturas pequeñas (4 KiB) en sitios al azar: 16 a la vez, y de una en una (lo que más se nota al abrir apps)
+    progress("disco", "aleatoria", 0.78);
+    *iops = rand_pass(fd, RAND_THREADS);
+    progress("disco", "aleatoria", 0.9);
+    *iops1 = rand_pass(fd, 1);
     progress("disco", "aleatoria", 1.0);
 
-    free(buf); close(fd); unlink(disk_path); disk_path[0] = 0;
+    close(fd); unlink(disk_path); disk_path[0] = 0;
     return 0;
 fail:
-    free(buf); close(fd); unlink(disk_path); disk_path[0] = 0;
+    close(fd); unlink(disk_path); disk_path[0] = 0;
     return -1;
 }
 
@@ -561,17 +652,19 @@ int main(int argc, char **argv) {
     int threads = (int)sysconf(_SC_NPROCESSORS_ONLN);
     if (threads < 1) threads = 1;
 
+    double busy = cpu_busy();
+    int fast = fastest_cpu();
+
     int do_cpu = !only || !strcmp(only, "cpu"), do_mem = !only || !strcmp(only, "memoria"), do_disk = !only || !strcmp(only, "disco");
     double single[NK] = {0}, multi[NK] = {0};
-    int fast = -1;
+    double v1[NK] = {0}, vmem = 0, vdisk = 0;
     if (do_cpu) {
         cpu_set_t all, one;
         sched_getaffinity(0, sizeof all, &all);
-        fast = fastest_cpu();
         pthread_t tf = 0;
         if (fast >= 0) { of.cpu = fast; of.on = 1; pthread_create(&tf, NULL, onefreq_watch, NULL); }
         if (fast >= 0 && CPU_ISSET(fast, &all)) { CPU_ZERO(&one); CPU_SET(fast, &one); sched_setaffinity(0, sizeof one, &one); }
-        for (int k = 0; k < NK; k++) single[k] = cpu_single(k, (double)k / NK, 1.0 / NK);
+        for (int k = 0; k < NK; k++) single[k] = cpu_single(k, (double)k / NK, 1.0 / NK, &v1[k]);
         sched_setaffinity(0, sizeof all, &all);      // los hilos de después heredan la de todos
         if (tf) { of.on = 0; pthread_join(tf, NULL); }
         th.on = 1; th.t_max = -1;
@@ -580,9 +673,9 @@ int main(int argc, char **argv) {
         th.on = 0; pthread_join(tw, NULL);
     }
     double rd = 0, wr = 0, cp = 0, lat = 0;
-    if (do_mem) memory(threads, &rd, &wr, &cp, &lat);
-    double drd = 0, dwr = 0, diops = 0; int direct = 0; char why[64] = "";
-    int disk_ok = do_disk ? disk(dir, &drd, &dwr, &diops, &direct, why, sizeof why) : -1;
+    if (do_mem) memory(threads, fast, &rd, &wr, &cp, &lat, &vmem);
+    double drd = 0, dwr = 0, diops = 0, diops1 = 0; int direct = 0; char why[64] = "";
+    int disk_ok = do_disk ? disk(dir, &drd, &dwr, &diops, &diops1, &vdisk, &direct, why, sizeof why) : -1;
 
     printf("{\"medidas\":{\"version\":%d,\"valido\":%s,\"hilos\":%d", VERSION, valid ? "true" : "false", threads);
     if (do_cpu) {
@@ -603,9 +696,11 @@ int main(int argc, char **argv) {
     }
     if (do_mem) printf(",\"memoria\":{\"lectura\":%.3f,\"escritura\":%.3f,\"copia\":%.3f,\"latencia\":%.2f}", rd, wr, cp, lat);
     if (do_disk) {
-        if (disk_ok == 0) printf(",\"disco\":{\"lectura\":%.1f,\"escritura\":%.1f,\"iops\":%.0f,\"directo\":%s}", drd, dwr, diops, direct ? "true" : "false");
+        if (disk_ok == 0) printf(",\"disco\":{\"lectura\":%.1f,\"escritura\":%.1f,\"iops\":%.0f,\"iops1\":%.0f,\"directo\":%s}", drd, dwr, diops, diops1, direct ? "true" : "false");
         else printf(",\"disco\":{\"omitido\":\"%s\"}", why);
     }
+    double vcpu = 0; for (int k = 0; k < NK; k++) if (v1[k] > vcpu) vcpu = v1[k];
+    printf(",\"ocupado\":%.0f,\"variacion\":{\"procesador\":%.1f,\"memoria\":%.1f,\"disco\":%.1f}", busy, vcpu, vmem, vdisk);
     printf("}}\n");
     return 0;
 }

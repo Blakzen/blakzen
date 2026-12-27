@@ -123,6 +123,7 @@ Scope {
         { key: "barra", name: "Barra y menú", svg: "apps", detail: "Menú de inicio, botón de la barra y ocultarla", words: "barra menú inicio estilo windows clásico ancladas categorías pantalla completa lanzador ocultar super botón iconos bandeja" },
         { key: "panel", name: "Panel rápido", svg: "toggles", detail: "Qué casillas y barras salen", words: "panel rápido casillas barras brillo volumen micrófono ordenar personalizar quitar añadir" },
         { key: "ventanas", name: "Ventanas", svg: "windows", detail: "Mosaico y colocación", words: "ventanas mosaico" },
+        { key: "rendimiento", name: "Rendimiento", svg: "gauge", detail: "Notas del equipo y cuello de botella", words: "rendimiento benchmark prueba nota puntos cuello de botella velocidad procesador gráfica memoria disco" },
         { key: "teclado", name: "Teclado y ratón", svg: "keyboard", detail: "Distribución, ratón y panel táctil", words: "teclado ratón touchpad distribución idioma del teclado atajos" },
         { key: "fecha", name: "Idioma y hora", svg: "clock", detail: "Idioma, zona horaria y reloj", words: "idioma hora fecha zona horaria reloj" },
         { key: "apps", name: "Apps por defecto", svg: "apps", detail: "Navegador, correo y otras", words: "apps aplicaciones predeterminadas por defecto navegador correo" },

@@ -371,26 +371,31 @@ Ajustes › Accesibilidad (también desde el lanzador). `A11y.qml` lo lleva al r
   - El bloqueo al reabrirse con la sesión bloqueada, sin probar.
   - El greeter: si su shell se cierra, ya sale de Hyprland y greetd lo relanza, pero un cuelgue no se detecta.
 
-### Prueba de rendimiento: Blakzen Bench 1 (15 dic 2026)
+### Prueba de rendimiento: Blakzen Bench 2 (27 dic 2026)
 
-Va en Ajustes › Sistema (antes era una sección aparte, Rendimiento, que repetía la ficha del equipo): la nota con su botón y, en «Tu equipo», una fila por componente con sus puntos que se despliega con los datos, lo que daría bien configurado y sus avisos. También el historial. Es la fase 1; la fase 2 será el ranking mundial (servidor en el VPS, envío opcional y anónimo como la encuesta).
+Va en Ajustes › Rendimiento. La primera versión (Bench 1, 15 dic, en Ajustes › Sistema) solo daba puntos y no medía la gráfica; sus pruebas se guardan pero no se mezclan. Pendiente: el ranking mundial (servidor en el VPS, envío opcional y anónimo como la encuesta).
 
-- **Fija.** `blakzen-bench` (`packages/blakzen-bench/bench.c`, en C, sin qsort ni memcpy de libc en lo que se mide) hace siempre el mismo trabajo con datos de semilla fija y opciones de compilación fijas (`-O2 -march=x86-64 -mtune=generic -ffp-contract=off`, no las de makepkg). Cada carga tiene una suma de control: si no coincide, el resultado sale «no válido». Cambiar una carga, su tamaño, las opciones o las referencias es «Bench 2»: no se mezclan.
-- **Qué mide (unos 25 s):**
+- **Puntos y nota.** Los puntos dicen lo que rinde la pieza, no tienen techo ni cambian con los años. La nota, de 0 a 10, la compara con los PCs nuevos de un año: 7 es la gama media y el doble de puntos suma 2. La escala de cada año va en `/usr/share/blakzen/escala-rendimiento.json` y llega con las actualizaciones; al cambiar de año, Ajustes lo explica una vez. Así, dentro de diez años no tendrán todos un 10.
+- **Cuello de botella por uso** (Día a día, Juegos, Trabajo pesado). Cada uso tiene unos pesos (`USOS`, estimados): el tiempo de una pieza es su peso entre su velocidad, y el cuello es la que más ahorra al ponerla al nivel del resto. Se avisa desde el 15 %. En Juegos es normal que mande la gráfica, y su peso cambia con la resolución. Se calcula con los puntos, así que la escala no lo mueve. Los consejos salen con lo gratis primero.
+- **Uso real** (`bzn-bench analizar`): cada segundo mira qué pieza llega al límite (procesador entero o un solo hilo, gráfica, esperas de disco y de memoria) y guarda un resumen. No necesita root ni envía nada. Se para solo a las seis horas.
+
+- **Fija.** `blakzen-bench` (`packages/blakzen-bench/bench.c`, en C, sin qsort ni memcpy de libc en lo que se mide) hace siempre el mismo trabajo con datos de semilla fija y opciones de compilación fijas (`-O2 -march=x86-64 -mtune=generic -ffp-contract=off`, no las de makepkg). Cada carga tiene una suma de control: si no coincide, el resultado sale «no válido». La gráfica la mide `blakzen-bench-gpu` (`gpu.c`), con los shaders ya compilados en `shaders.h`. Cambiar una carga, su tamaño, las opciones o las referencias es «Bench 3»: no se mezclan.
+- **Qué mide (unos 45 s):**
   - procesador con un núcleo (el más rápido, por los Intel con núcleos de dos tipos) y con todos: SHA-256, ordenar, matrices y comprimir (LZ);
   - memoria: lectura, escritura, copia y latencia;
-  - disco: 1 GiB secuencial con O_DIRECT y lectura aleatoria de 4 KiB, en `~/.cache/blakzen`, sin CoW en Btrfs y con datos que no se comprimen. En el sistema en vivo o con menos de 3 GB libres no se mide y la nota sale «incompleta»;
+  - gráfica (Vulkan, sin ventana, a 2560 × 1440): una escena con mucha geometría, sombreado, cálculo y ancho de banda de su memoria. Si hay varias se miden todas y cuenta la mejor; la gráfica por software no puntúa;
+  - disco: secuencial con O_DIRECT, lectura aleatoria de 4 KiB con muchas a la vez y de una en una, en `~/.cache/blakzen`, sin CoW en Btrfs y con datos que no se comprimen. En el sistema en vivo o con menos de 3 GB libres no se mide y la nota sale «incompleta»;
   - temperatura y frecuencia con todos los núcleos trabajando, para ver si se frena por calor.
-- **Puntos.** 1000 = el equipo de referencia en cada prueba: i5-12600K, 32 GB DDR5 a 4000 MT/s en dos canales (sin XMP), NVMe WD_BLACK SN770 (el PC de desarrollo). Cada categoría es la media geométrica de sus pruebas; el total, la de las cuatro categorías. Las referencias están en `REFERENCIA` de `bzn-bench`.
-- **Recomendaciones** (`bzn-bench`): se frena por calor, sistema en disco mecánico, un NVMe sin usar en el mismo equipo, SSD SATA, disco casi lleno, poca memoria, memoria en un solo canal, memoria por debajo de su velocidad (XMP/EXPO apagado: la BIOS solo da la velocidad estándar, así que la del kit se saca del número de modelo de Corsair, G.Skill, Kingston, Crucial, TeamGroup y Patriot, con la ruta del ajuste en placas ASUS, MSI, Gigabyte y ASRock), ranuras libres o memoria soldada, y la categoría que se queda muy atrás. También avisa si se pasó con batería o en modo ahorro. Las ranuras salen de las tablas SMBIOS 16 y 17, que solo lee root: «Comprobar» pide permiso con pkexec y lo guarda; no se leen números de serie.
+- **Referencia.** 1000 puntos = i5-12600K, 32 GB DDR5 en dos canales, NVMe WD_BLACK SN770 y RTX 4070 SUPER (el PC de desarrollo). Cada categoría es la media geométrica de sus pruebas. Está en `REFERENCIA` de `bzn-bench`.
+- **Recomendaciones** (`bzn-bench`): se frena por calor, sistema en disco mecánico, un NVMe sin usar en el mismo equipo, SSD SATA, disco casi lleno, poca memoria, memoria en un solo canal, memoria por debajo de su velocidad (XMP/EXPO apagado: la BIOS solo da la velocidad estándar, así que la del kit se saca del número de modelo de Corsair, G.Skill, Kingston, Crucial, TeamGroup y Patriot, con la ruta del ajuste en placas ASUS, MSI, Gigabyte y ASRock), ranuras libres o memoria soldada. También avisa si se pasó con batería o en modo ahorro. Las ranuras salen de las tablas SMBIOS 16 y 17, que solo lee root: «Comprobar» pide permiso con pkexec y lo guarda; no se leen números de serie. Si lo medido no cabe en la velocidad leída (cambió la memoria o se activó XMP), no aconseja con ello y pide volver a leerlas.
 - **Diagnóstico por componente** (`diagnostico()` en `bzn-bench`, sin root salvo las ranuras). Lee la configuración y estima lo que daría cada pieza bien configurada (aproximado; no cambia la puntuación):
-  - procesador: turbo máximo y frecuencia real con un núcleo y con todos (las mide `blakzen-bench`, que solo añade esos datos: la versión de la prueba sigue siendo la 1), temperatura, perfil, gobernador y EPP. Avisa del turbo apagado o de no llegar a él;
+  - procesador: turbo máximo y frecuencia real con un núcleo y con todos, temperatura, perfil, gobernador y EPP. Avisa del turbo apagado o de no llegar a él;
   - memoria: módulos, ranuras, canales (también «Controller0/1» de las placas Intel con DDR5), velocidad frente a la del kit y ancho de banda medido frente al teórico;
   - disco: enlace PCIe actual frente al que admite el disco, velocidad del puerto SATA, TRIM, espacio y lo que daría en un NVMe sin usar;
-  - gráfica (sin puntos): controlador, memoria, carriles PCIe frente a los que admite y Resizable BAR. La velocidad del enlace no se juzga porque baja en reposo;
+  - gráfica: controlador, memoria, carriles PCIe frente a los que admite y Resizable BAR. La velocidad del enlace no se juzga porque baja en reposo;
   - pantalla: hercios actuales frente a los que admite en esa resolución.
 - Los resultados se quedan en `~/.local/share/blakzen/rendimiento` (los 20 últimos), con la huella SHA-256 del programa para el ranking. La prueba vive en `Bench.qml` y sigue aunque se cierre Ajustes; al acabar con Ajustes cerrado, avisa con la nota.
-- Sin probar: la lectura de ranuras con tablas reales (solo con tablas de prueba) y en equipos AMD, portátiles y con disco mecánico. La gráfica no se mide todavía.
+- Pruebas automáticas con equipos inventados: `python3 tests/test_bench.py`. Sin probar en equipos reales con gráfica AMD o Intel, con dos gráficas, portátiles ni con disco mecánico.
 
 ### Brillo y color de la pantalla (15 dic 2026)
 

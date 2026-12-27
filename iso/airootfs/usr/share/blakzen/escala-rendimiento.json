@@ -1,0 +1,4 @@
+{
+ "_": "Escala anual de la prueba de rendimiento: los puntos que saca en cada pieza un PC nuevo de gama media de ese año (nota 7). Cada año se añade una línea; las anteriores no se tocan. 2026: Ryzen 5 9600X, gráfica entre RTX 5060 Ti y RX 9070, 32 GB DDR5-6000 y NVMe PCIe 4.0; el procesador se ha estimado con comparativas públicas, sin medirlo.",
+ "2026": {"cpu1": 1350, "cpun": 1260, "memoria": 1000, "disco": 1000, "grafica": 1000}
+}
