@@ -140,7 +140,7 @@ Preparado de la etapa 3 (en local; falta decidir el alojamiento):
 
 - **Alcance.** Un escritorio es un proyecto de años. El mock y las fases existen para tener algo usable pronto y no perderse.
 - **Apps de terceros.** Electron, Flatpak y apps antiguas nunca encajarán del todo. Se mitiga con temas y eligiendo bien las apps por defecto.
-- **Rolling release.** Arch puede romper cosas. Mitigado con Arch en la fecha probada (`tools/aprobar-arch.sh`); queda decidir cada cuánto se aprueba.
+- **Rolling release.** Arch puede romper cosas. Mitigado con Arch en la fecha probada (`tools/aprobar-arch.sh`). Se mira cada semana, nunca pasan más de 14 días sin aprobar una fecha y un fallo grave de seguridad se aprueba en el momento: [ACTUALIZAR.md](ACTUALIZAR.md).
 - **Nvidia y hardware raro.** Probar pronto en hardware real, no solo en QEMU.
 - **Dependencia de Hyprland.** Mantener el shell independiente del compositor para poder cambiarlo.
 

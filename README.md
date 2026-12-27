@@ -60,6 +60,7 @@ recargar el shell desde `shell/` sin reconstruir nada. La ayuda está al princip
 | Comandos del sistema (`bzn-install`, `bzn-instantanea`…) | `iso/airootfs/usr/local/bin/` |
 | Paquetes propios | `packages/` (`blakzen-desktop`, `blakzen-keyring`, `blakzen-hyprbars`, `blakzen-hyprglass`, `quickshell`) |
 | Generadores de fondos, iconos, logo y temas | `tools/` |
+| Poner al día los paquetes de Arch | [ACTUALIZAR.md](ACTUALIZAR.md), `tools/revisar-arch.sh`, `tools/aprobar-arch.sh` |
 | Firma y publicación del repositorio | `distribucion.conf`, `tools/crear-clave.sh`, `tools/publicar.sh` |
 | Web ([blakzen.com](https://blakzen.com)) | repositorio aparte |
 | Decisiones, fases y lo pendiente | `PLANTEAMIENTO.md` |

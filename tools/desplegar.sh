@@ -8,6 +8,10 @@
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 msg="${1:?Di en una frase qué trae esta versión}"
+# publicar el escritorio no actualiza Arch (Firefox, kernel, systemd…): avisa si la fecha está vieja,
+# sin bloquear
+"$root/tools/revisar-arch.sh" || true
+echo
 dest="${BLAKZEN_REPO_DIR:-$root/../repo}"
 [ -n "${BLAKZEN_REPO_DIR:-}" ] || [ -d "$dest/.git" ] || dest="$root/../62_Repo"
 [[ -d "$dest/.git" && -d "$dest/repo/x86_64" ]] || { echo "No encuentro la copia de Blakzen/repo en $dest" >&2; exit 1; }
