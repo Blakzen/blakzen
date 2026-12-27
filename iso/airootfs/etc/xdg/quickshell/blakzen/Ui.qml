@@ -87,6 +87,9 @@ Singleton {
         const arg = flag === "settingsOpen" ? settingsSection : flag === "monitorOpen" ? monitorTab + "/" + monitorSection
                   : flag === "installerOpen" ? installLang : "";
         Proc.app("open", name, arg);
+        // lo pedido vale para esta vez: si no, al traerla delante después volvería a esa página
+        if (flag === "settingsOpen") settingsSection = "";
+        else if (flag === "monitorOpen") { monitorTab = ""; monitorSection = ""; }
         ui[flag] = false;
     }
     onSettingsOpenChanged: pulse("settingsOpen")
@@ -102,8 +105,9 @@ Singleton {
     function toggleApp(name, arg) { if (appShown(name)) closeApp(name); else openApp(name, arg); }
 
     property bool monitorOpen: false
-    property string monitorTab: "perf"        // perf | procs
-    property string monitorSection: "cpu"     // cpu | gpu | mem | disk | net | bat | power
+    // (la página de Ajustes y la del Monitor las sabe su proceso; en los demás, vacías salvo para pedir una)
+    property string monitorTab: Proc.name === "monitor" ? "perf" : ""       // perf | procs
+    property string monitorSection: Proc.name === "monitor" ? "cpu" : ""    // cpu | gpu | mem | disk | net | bat | power
     property bool installerOpen: false
     property bool settingsOpen: false
     property bool storeOpen: false
@@ -167,7 +171,7 @@ Singleton {
             } catch (e) {}
         }
     }
-    property string settingsSection: "red"   // red | pantalla | sonido | apariencia | ventanas | teclado | fecha | acerca
+    property string settingsSection: Proc.name === "ajustes" ? "red" : ""   // red | pantalla | sonido | apariencia | ventanas | teclado | fecha | acerca
 
     // arrastre de ventanas (lo alimenta /usr/share/blakzen/hypr/windows.lua)
     property bool snapActive: false
